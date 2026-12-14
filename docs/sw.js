@@ -1,0 +1,43 @@
+/* Sentinelles · poche : service worker. L'appli et les cours restent dans le téléphone. */
+const SHELL_V = 'sp-shell-3';
+const SHELL = ['./', 'index.html', 'app.js', 'style.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-180.png'];
+
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(SHELL_V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys()
+    .then(ks => Promise.all(ks.filter(k => k.startsWith('sp-shell-') && k !== SHELL_V).map(k => caches.delete(k))))
+    .then(() => self.clients.claim()));
+});
+
+self.addEventListener('fetch', e => {
+  const u = new URL(e.request.url);
+  if (e.request.method !== 'GET' || u.origin !== self.location.origin) return;
+  if (u.pathname.includes('/data/')) {
+    // index et métadonnées : le réseau d'abord ; cours (versionnés par ?v=) : le cache d'abord
+    const fresh = /\/(meta\.json|index\.enc)$/.test(u.pathname);
+    const key = fresh ? u.pathname : u.pathname + u.search;
+    e.respondWith((async () => {
+      const cache = await caches.open('sp-data');
+      if (!fresh) { const hit = await cache.match(key); if (hit) return hit; }
+      try {
+        const r = await fetch(e.request, {cache: 'no-store'});
+        if (r.ok) await cache.put(key, r.clone());
+        return r;
+      } catch (err) {
+        const hit = await cache.match(key);
+        if (hit) return hit;
+        throw err;
+      }
+    })());
+    return;
+  }
+  e.respondWith((async () => {
+    const cache = await caches.open(SHELL_V);
+    const hit = await cache.match(e.request, {ignoreSearch: true}) || (e.request.mode === 'navigate' ? await cache.match('index.html') : null);
+    if (hit) return hit;
+    try { return await fetch(e.request); } catch (err) { return (await cache.match('index.html')) || Response.error(); }
+  })());
+});

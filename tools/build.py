@@ -1,0 +1,124 @@
+"""Construit les données chiffrées de l'appli de poche Sentinelles.
+
+Le dépôt est public : tout ce qui touche aux cours y est chiffré.
+- src/sources.enc : les sources (Markdown des cours complets, fiches en JSON, état de Sentinelles), chiffrées.
+- docs/data/meta.json : public (sel, itérations, date de construction).
+- docs/data/index.enc et docs/data/c/<id>.enc : ce que lit l'appli, chiffré.
+
+Chiffrement : AES-GCM 256 bits ; clé dérivée du mot de passe par PBKDF2-HMAC-SHA256 (210 000 itérations, sel de meta.json).
+Chaque fichier chiffré = 12 octets de vecteur d'initialisation + texte chiffré avec son étiquette.
+Ne jamais changer le sel : le téléphone garde la clé dérivée, il faudrait ressaisir le mot de passe.
+
+Commandes (mot de passe dans la variable SP_PASS) :
+  python3 tools/build.py              reconstruit docs/data à partir de src/sources.enc
+  python3 tools/build.py export DIR   déchiffre les sources dans DIR (cours/*.md, fiches/*.json, state.json) pour les modifier
+  python3 tools/build.py import DIR   rechiffre les sources depuis DIR dans src/sources.enc, puis reconstruit
+"""
+import os, sys, json, base64, hashlib, secrets, datetime
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+from cryptography.hazmat.primitives import hashes
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import render
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DATA = os.path.join(ROOT, 'docs', 'data')
+SRC = os.path.join(ROOT, 'src', 'sources.enc')
+META = os.path.join(DATA, 'meta.json')
+ITER = 210000
+
+
+def get_key():
+    pw = os.environ.get('SP_PASS')
+    if not pw:
+        sys.exit('Variable SP_PASS manquante (mot de passe de l’appli).')
+    os.makedirs(DATA, exist_ok=True)
+    meta = json.load(open(META, encoding='utf-8')) if os.path.exists(META) else {'salt': base64.b64encode(secrets.token_bytes(16)).decode(), 'iter': ITER}
+    key = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=base64.b64decode(meta['salt']), iterations=meta['iter']).derive(pw.strip().encode('utf-8'))
+    return key, meta
+
+
+def seal(key, obj):
+    iv = secrets.token_bytes(12)
+    return iv + AESGCM(key).encrypt(iv, json.dumps(obj, ensure_ascii=False, separators=(',', ':')).encode('utf-8'), None)
+
+
+def unseal(key, blob):
+    return json.loads(AESGCM(key).decrypt(blob[:12], blob[12:], None).decode('utf-8'))
+
+
+def save_meta(meta):
+    json.dump(meta, open(META, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+
+
+def build(key, meta):
+    src = unseal(key, open(SRC, 'rb').read())
+    st = src['state']
+    order = lambda c: (render.MAT_ORDER.index(render.mat(c['key'])) if render.mat(c['key']) in render.MAT_ORDER else 99, c['key'])
+    os.makedirs(os.path.join(DATA, 'c'), exist_ok=True)
+    courses, seen = [], set()
+    for c in sorted(src['courses'], key=order):
+        k = c['key']
+        title, cc = render.cc_html(c['md'])
+        body = {'key': k, 'cc': cc, 'rev': render.fiche_html(c['fiche'])}
+        v = hashlib.sha256(json.dumps(body, ensure_ascii=False).encode()).hexdigest()[:12]
+        cid = render.slug(k)
+        assert cid not in seen, cid
+        seen.add(cid)
+        open(os.path.join(DATA, 'c', cid + '.enc'), 'wb').write(seal(key, body))
+        m = render.mat(k)
+        courses.append({'id': cid, 'key': k, 'mat': m, 'title': title.split(' · ', 1)[-1], 'color': render.COL.get(m, '#3b2a8f'), 'v': v, 't': c.get('t', '')})
+    for f in os.listdir(os.path.join(DATA, 'c')):
+        if f.endswith('.enc') and f[:-4] not in seen:
+            os.remove(os.path.join(DATA, 'c', f))
+    built = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+    found = [c['mat'] for c in courses]
+    mats = [m for m in render.MAT_ORDER if m in found] + [m for m in dict.fromkeys(found) if m not in render.MAT_ORDER]
+    index = {'built': built, 'courses': courses, 'mats': mats,
+             'state': {k: st.get(k, {}) for k in ('read', 'rem', 'fiche')}, 'state_ts': st['ts'],
+             'deadlines': st['deadlines'], 'conj': st['conj'], 'conj_end': st['conj_end'], 'restSunday': st['restSunday'],
+             'sentinelles': st['sentinelles_url']}
+    open(os.path.join(DATA, 'index.enc'), 'wb').write(seal(key, index))
+    meta.update({'built': built})
+    save_meta(meta)
+    print(f'{len(courses)} cours chiffrés · construit le {built}')
+
+
+def export(key, d):
+    src = unseal(key, open(SRC, 'rb').read())
+    os.makedirs(os.path.join(d, 'cours'), exist_ok=True)
+    os.makedirs(os.path.join(d, 'fiches'), exist_ok=True)
+    for c in src['courses']:
+        s = render.slug(c['key'])
+        open(os.path.join(d, 'cours', s + '.md'), 'w', encoding='utf-8').write(c['md'])
+        json.dump({'key': c['key'], 't': c.get('t', ''), 'fiche': c['fiche']}, open(os.path.join(d, 'fiches', s + '.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    json.dump(src['state'], open(os.path.join(d, 'state.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    print('sources déchiffrées dans', d)
+
+
+def import_(key, d):
+    courses = []
+    for f in sorted(os.listdir(os.path.join(d, 'fiches'))):
+        if not f.endswith('.json'):
+            continue
+        j = json.load(open(os.path.join(d, 'fiches', f), encoding='utf-8'))
+        md = open(os.path.join(d, 'cours', f[:-5] + '.md'), encoding='utf-8').read()
+        courses.append({'key': j['key'], 't': j.get('t', ''), 'md': md, 'fiche': j['fiche']})
+    state = json.load(open(os.path.join(d, 'state.json'), encoding='utf-8'))
+    os.makedirs(os.path.dirname(SRC), exist_ok=True)
+    open(SRC, 'wb').write(seal(key, {'courses': courses, 'state': state}))
+    print(len(courses), 'cours rechiffrés dans src/sources.enc')
+
+
+if __name__ == '__main__':
+    key, meta = get_key()
+    save_meta(meta)
+    a = sys.argv[1:]
+    if a[:1] == ['export']:
+        export(key, a[1])
+    elif a[:1] == ['import']:
+        import_(key, a[1])
+        build(key, meta)
+    else:
+        build(key, meta)
