@@ -48,6 +48,20 @@ def unseal(key, blob):
     return json.loads(AESGCM(key).decrypt(blob[:12], blob[12:], None).decode('utf-8'))
 
 
+def stamp_shell():
+    """Version du service worker = empreinte de l'interface : toute modification de l'appli atteint le téléphone."""
+    import re
+    docs = os.path.join(ROOT, 'docs')
+    h = hashlib.sha256()
+    for f in ['index.html', 'app.js', 'style.css', 'manifest.webmanifest'] + ['icons/' + x for x in sorted(os.listdir(os.path.join(docs, 'icons')))]:
+        h.update(open(os.path.join(docs, f), 'rb').read())
+    sw = os.path.join(docs, 'sw.js')
+    t = open(sw, encoding='utf-8').read()
+    t2 = re.sub(r"const SHELL_V = '[^']*';", "const SHELL_V = 'sp-shell-%s';" % h.hexdigest()[:10], t)
+    if t2 != t:
+        open(sw, 'w', encoding='utf-8').write(t2)
+
+
 def save_meta(meta):
     json.dump(meta, open(META, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 
@@ -82,6 +96,7 @@ def build(key, meta):
     open(os.path.join(DATA, 'index.enc'), 'wb').write(seal(key, index))
     meta.update({'built': built})
     save_meta(meta)
+    stamp_shell()
     print(f'{len(courses)} cours chiffrés · construit le {built}')
 
 

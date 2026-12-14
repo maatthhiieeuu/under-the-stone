@@ -1,5 +1,5 @@
 /* Sentinelles · poche : service worker. L'appli et les cours restent dans le téléphone. */
-const SHELL_V = 'sp-shell-3';
+const SHELL_V = 'sp-shell-7a589f8473';
 const SHELL = ['./', 'index.html', 'app.js', 'style.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-180.png'];
 
 self.addEventListener('install', e => {

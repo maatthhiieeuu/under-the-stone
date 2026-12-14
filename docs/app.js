@@ -511,10 +511,13 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => appl
 (async function boot() {
   applyPrefs(); readHash(); prune();
   if ('serviceWorker' in navigator) {
+    const hadCtl = !!navigator.serviceWorker.controller;
     try { await navigator.serviceWorker.register('sw.js'); } catch (e) {}
     let reloaded = false;
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded || !navigator.serviceWorker.controller) return; reloaded = true; if (S.view !== 'read') location.reload(); });
+    // nouvelle version de l'appli : rechargement, sauf pendant une lecture ou à la toute première installation
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded || !hadCtl) return; reloaded = true; if (S.view !== 'read') location.reload(); });
   }
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
   if (S.st.k) await openIndex(); else render();
   if (S.hashMsg) { toast(S.hashMsg); S.hashMsg = ''; }
 })();
