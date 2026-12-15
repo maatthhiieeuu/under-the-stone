@@ -12,7 +12,7 @@ const Battle = (() => {
       const L = a.c === 'major' ? 80 : 62;
       return {...a, L: L * (row ? 0.86 : 1), row, x0: 150 - col * 44 - row * 22, y: FLOOR - row * 20, dx: 0, flash: 0, dead: false, fall: 0, ph: Math.random() * 6};
     });
-    return {ants, sp: {x: 252, x0: 252, lunge: 0, hurt: 0, alpha: 1, ph: 0, away: false}, hp: res.hp0, hp0: res.hp0, fx: [], nums: [], shake: 0,
+    return {ants, sp: {x: 228, x0: 228, lunge: 0, hurt: 0, alpha: 1, ph: 0, away: false}, hp: res.hp0, hp0: res.hp0, fx: [], nums: [], shake: 0,
       ev: res.ev, i: 0, next: 2.6, slow: 1, done: false, win: res.win, title: 1, boss};
   }
   function spark(x, y, n, col) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, v = 40 + Math.random() * 90; st.fx.push({k: 'sp', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 30, life: 0.5 + Math.random() * 0.4, col}); } }
@@ -38,7 +38,7 @@ const Battle = (() => {
       sp.lunge = 1; sp.tx = a.x0 + a.L * 0.75 + 30;
       setTimeout(() => { a.flash = 1; spark(a.x0 + 10, a.y - 20, 10, '#7a2617'); st.shake = 5; if (e.dead) { a.dead = true; } }, 300);
     }
-    else if (e.k === 'retreat') { setTimeout(() => { sp.tx = 300; sp.away = true; }, 700); }
+    else if (e.k === 'retreat') { setTimeout(() => { sp.tx = 286; sp.away = true; }, 700); }
     else if (e.k === 'return') { sp.tx = sp.x0; sp.away = false; }
   }
   function frame(ts) {
@@ -55,7 +55,7 @@ const Battle = (() => {
       if (st.i >= st.ev.length) st.endAt = st.clock + 1.8;
     }
     const sp = st.sp;
-    if (sp.tx != null) { sp.x += (sp.tx - sp.x) * Math.min(1, dt * 7); if (Math.abs(sp.tx - sp.x) < 1) { if (sp.lunge && sp.tx !== 300 && sp.tx !== sp.x0) sp.tx = sp.x0; } }
+    if (sp.tx != null) { sp.x += (sp.tx - sp.x) * Math.min(1, dt * 7); if (Math.abs(sp.tx - sp.x) < 1) { if (sp.lunge && sp.tx !== 286 && sp.tx !== sp.x0) sp.tx = sp.x0; } }
     sp.lunge = Math.max(0, sp.lunge - dt * 1.6); sp.hurt = Math.max(0, sp.hurt - dt * 3); sp.ph += dt * (sp.tx != null && Math.abs(sp.tx - sp.x) > 2 ? 14 : 1.5);
     if (st.endAt && st.clock > st.endAt - 1.2 && !st.outro) {
       st.outro = true;
