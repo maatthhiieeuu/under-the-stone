@@ -2,7 +2,7 @@
 /* Sous la pierre (Under the Stone) — l'appli de poche de Matt : ses cours du Master lisibles sans réseau,
    et la colonie de Camponotus cruentatus que ses révisions font vivre. Les cours sont chiffrés (AES-GCM) ;
    la clé reste dans le téléphone. Les lectures se reportent dans Sentinelles par un code. */
-const APP_V = '2.1.0';
+const APP_V = '2.1.1';
 
 /* ---------- outils ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -45,8 +45,18 @@ async function openBuf(key, buf) {
   const pt = await crypto.subtle.decrypt({name: 'AES-GCM', iv: u.slice(0, 12)}, key, u.slice(12));
   return JSON.parse(new TextDecoder().decode(pt));
 }
-async function getJSON(url) { const r = await fetch(url, {cache: 'no-store'}); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }
-async function getEnc(url, key = S.key) { const r = await fetch(url); if (!r.ok) throw new Error('HTTP ' + r.status); return openBuf(key, await r.arrayBuffer()); }
+/* les données vont aussi dans le cache hors ligne depuis la page, avec la même clé que le service worker :
+   à la première visite, il ne contrôle pas encore la page et ne verrait pas passer ces fichiers */
+async function keepOffline(url, r) {
+  try {
+    const u = new URL(url, location.href), fresh = /\/(meta\.json|index\.enc)$/.test(u.pathname);
+    await (await caches.open('sp-data')).put(fresh ? u.pathname : u.pathname + u.search, r);
+    return true;
+  } catch (e) { return false; }
+}
+async function getJSON(url) { const r = await fetch(url, {cache: 'no-store'}); if (!r.ok) throw new Error('HTTP ' + r.status); if (url.startsWith('data/')) await keepOffline(url, r.clone()); return r.json(); }
+async function getEnc(url, key = S.key) { const r = await fetch(url); if (!r.ok) throw new Error('HTTP ' + r.status); if (url.startsWith('data/')) await keepOffline(url, r.clone()); return openBuf(key, await r.arrayBuffer()); }
+const allOffline = () => allHere() && !!(navigator.serviceWorker && navigator.serviceWorker.controller);
 const courseUrl = c => `data/c/${c.id}.enc?v=${c.v}`;
 const course = id => S.idx.courses.find(c => c.id === id);
 const byKey = k => S.idx.courses.find(c => c.key === k);
@@ -387,7 +397,7 @@ async function fetchAll() {
   if (!navigator.onLine) { render(); return; }
   S.dl = {n: 0, of: todo.length}; render();
   for (const c of todo) {
-    try { const r = await fetch(courseUrl(c)); if (r.ok) { await r.arrayBuffer(); S.st.have[c.id] = c.v; save(); } } catch (e) {}
+    try { const r = await fetch(courseUrl(c)); if (r.ok && await keepOffline(courseUrl(c), r.clone())) { await r.arrayBuffer(); S.st.have[c.id] = c.v; save(); } } catch (e) {}
     S.dl.n++; const el = $('#dl'); if (el) el.textContent = `${S.dl.n} / ${S.dl.of}`;
   }
   S.dl = null;
@@ -507,7 +517,7 @@ function homeView() {
       ${m.items.length ? `<div class="prog"><i style="width:${Math.round(100 * done / m.items.length)}%"></i></div>` : ''}${items}${eng}
       ${m.items.length && done === m.items.length ? `<p class="small" style="margin:10px 0 0">${t('mission_done')}</p>` : ''}</section>
     <section class="card"><h2>${t('next_days')}</h2><ul class="days">${days}</ul></section>
-    <p class="muted small center">${t('courses_of', esc(fmtD(S.idx.built.slice(0, 10))), allHere() ? t('all_offline') : t('dl_incomplete'))}</p></main>`;
+    <p class="muted small center">${t('courses_of', esc(fmtD(S.idx.built.slice(0, 10))), allOffline() ? t('all_offline') : allHere() ? t('sw_wait') : t('dl_incomplete'))}</p></main>`;
 }
 function coursesView() {
   const st = S.ctx ? S.ctx.st : effective();
@@ -777,7 +787,9 @@ setInterval(() => { if (S.idx && G && !document.hidden) { gameUpdate(); if (S.vi
        pendant une lecture ou une fenêtre ouverte, on recharge seulement au retour (render) */
     let reloaded = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (reloaded || !hadCtl) return;
+      // première installation : on met à jour l'écran du jour seulement (jamais l'écran de mot de passe en cours de saisie)
+      if (!hadCtl) { if (S.key && S.idx && S.view === 'home' && !S.over) render(); return; }
+      if (reloaded) return;
       if (S.view !== 'read' && !S.over) { reloaded = true; location.reload(); } else S.updPending = true;
     });
     try { await navigator.serviceWorker.register('sw.js'); } catch (e) {}

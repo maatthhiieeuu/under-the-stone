@@ -96,6 +96,7 @@ const TX = {
   // leçons
   fn_t: ['Field Note', 'Field Note'], fn_show_fr: ['Show the French translation', 'Afficher la traduction française'], fn_hide_fr: ['Hide the translation', 'Masquer la traduction'],
   fn_check: ['Check my answers', 'Vérifier mes réponses'], fn_ok: ['{0}/3 correct. +{1} nectar.', '{0}/3 justes. +{1} nectar.'], fn_ko: ['{0}/3 correct. Read again and retry tomorrow, or do your “Let’s go” session.', '{0}/3 justes. Relis et réessaie demain, ou fais ta séance « Let’s go ».'],
+  sw_wait: ['the app is still installing itself for offline use…', 'l’appli finit de s’installer pour marcher sans réseau…'],
   hw_t: ['Homework', 'Devoirs'], hw_btn: ['Session done', 'Séance faite'], hw_due: ['due {0}', 'pour le {0}'], hw_nodate: ['no due date', 'sans échéance'],
   hw_left: ['{0} min left of {1}', 'reste {0} min sur {1}'], hw_next: ['next session {0}', 'prochaine séance {0}'], hw_short: ['homework {0} min', 'devoir {0} min'],
   hw_label: ['homework session', 'séance de devoir'], hw_noted: ['Homework session noted.', 'Séance de devoir notée.'], hw_finished: ['Homework finished: no more sessions planned.', 'Devoir terminé : plus de séance prévue.'],
