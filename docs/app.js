@@ -2,7 +2,7 @@
 /* Sous la pierre (Under the Stone) — l'appli de poche de Matt : ses cours du Master lisibles sans réseau,
    et la colonie de Camponotus cruentatus que ses révisions font vivre. Les cours sont chiffrés (AES-GCM) ;
    la clé reste dans le téléphone. Les lectures se reportent dans Sentinelles par un code. */
-const APP_V = '2.0.2';
+const APP_V = '2.1.0';
 
 /* ---------- outils ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -72,10 +72,75 @@ function base() {
   if (s && ts > ta) return {state: s, ts, deadlines: s.deadlines || a.deadlines, restSunday: s.restSunday != null ? s.restSunday : a.restSunday, ids: new Set(s.ids || [])};
   return {state: a.state, ts: ta, deadlines: a.deadlines, restSunday: a.restSunday, ids: new Set()};
 }
+/* ---------- calendrier de l'alternance (donné par Matt le 15/12/2026) ----------
+   semaines ISO : cours, partiels (cours et examens), vacances ; toutes les autres sont en entreprise.
+   Les nouvelles règles de charge valent à partir de V2_FROM ; avant, celles de Sentinelles (dimanche de repos),
+   pour que les séries déjà acquises ne cassent pas. */
+const CAL = {cours: ['2026-51', '2027-04', '2027-06', '2027-10', '2027-14', '2027-19', '2027-22'], partiels: ['2027-08', '2027-24'], vacances: ['2026-53']};
+const FERIES = ['2026-12-25', '2026-12-26', '2027-01-01', '2027-03-26', '2027-03-29', '2027-05-01', '2027-05-06', '2027-05-08', '2027-05-17', '2027-07-14', '2027-08-15', '2027-11-01', '2027-11-11', '2027-12-25', '2027-12-26'];
+const V2_FROM = '2026-12-16';
+function isoWeek(D) {
+  const d = parseD(D), wd = (d.getDay() + 6) % 7, th = new Date(d.getFullYear(), d.getMonth(), d.getDate() - wd + 3);
+  const y = th.getFullYear(), j4 = new Date(y, 0, 4), mon1 = new Date(y, 0, 4 - (j4.getDay() + 6) % 7);
+  return y + '-' + pad(Math.floor((th - mon1) / 6048e5) + 1);
+}
+function weekType(D) { const w = isoWeek(D); for (const k of ['partiels', 'cours', 'vacances']) if (CAL[k].includes(w)) return k; return 'entreprise'; }
+function prePartiels(D) { for (let i = 1; i <= 3; i++) if (CAL.partiels.includes(isoWeek(addDays(D, 7 * i)))) return true; return false; }
+// sunday | holiday (vacances, jour férié) | saturday | cours | partiels | entreprise
+function dayKind(D) {
+  const wd = parseD(D).getDay(), ty = weekType(D);
+  if (wd === 0) return 'sunday';
+  if (FERIES.includes(D) || ty === 'vacances') return 'holiday';
+  return wd === 6 ? 'saturday' : ty;
+}
 function capFor(D, allRead) {
-  const wd = parseD(D).getDay();
-  if (wd === 0 && base().restSunday) return 0;
-  return allRead ? (wd === 6 ? CAPS.sat2 : CAPS.wk2) : (wd === 6 ? CAPS.sat : CAPS.wk);
+  if (D < V2_FROM) {
+    const wd = parseD(D).getDay();
+    if (wd === 0 && base().restSunday) return 0;
+    return allRead ? (wd === 6 ? CAPS.sat2 : CAPS.wk2) : (wd === 6 ? CAPS.sat : CAPS.wk);
+  }
+  const k = dayKind(D), pre = prePartiels(D);
+  return k === 'sunday' ? 20 : k === 'holiday' ? 90 : k === 'saturday' ? (pre ? 120 : 90) : k === 'cours' ? 30 : k === 'partiels' ? 45 : pre ? 60 : 45;
+}
+// premières lectures : pas le dimanche, ni les jours d'école ou de partiels
+function readOK(D) { if (D < V2_FROM) return true; const k = dayKind(D); return k !== 'sunday' && k !== 'cours' && k !== 'partiels'; }
+
+/* ---------- devoirs, projets et exercices ----------
+   Le temps estimé d'un devoir daté est réparti en séances avant son échéance, en chargeant d'abord
+   les vacances et jours fériés, puis les samedis, puis les soirs en entreprise ; jamais le dimanche, et les
+   jours d'école seulement si l'échéance l'exige. Chaque jour garde au moins MIN_REV minutes de rappels. */
+const HW_MIN = 15, HW_BASE = 15;
+const hwList = () => ((S.idx && S.idx.hw) || []).filter(h => h && h.id && h.title);
+const hwById = id => hwList().find(h => h.id === id);
+const hwDoneMin = (id, before) => S.st.log.filter(a => a.t === 'hw' && a.k === id && (!before || a.d < before)).reduce((n, a) => n + (+a.min || 0), 0);
+const hwEnded = (id, before) => S.st.log.some(a => a.t === 'hwend' && a.k === id && (!before || a.d < before));
+function hwWeight(D) { const k = dayKind(D); return k === 'sunday' ? 0 : k === 'holiday' ? 3 : k === 'saturday' ? 2 : k === 'entreprise' ? 1 : 0.5; }
+function hwFill(list, days, k) {
+  const left = list.map(h => h.need), out = {};
+  for (const D of days) {
+    let a = Math.min(Math.max(0, capFor(D, false) - MIN_REV), Math.round(k * hwWeight(D) / 5) * 5);
+    if (a < HW_MIN) continue;
+    for (let i = 0; i < list.length && a >= 5; i++) {
+      if (left[i] <= 0 || list[i].due <= D) continue;
+      const m = Math.min(a, left[i]);
+      (out[D] = out[D] || []).push({id: list[i].id, min: m}); left[i] -= m; a -= m;
+    }
+  }
+  return {out, ok: left.every(x => x <= 0), short: left.reduce((n, x) => n + Math.max(0, x), 0)};
+}
+// au jour « from » : minutes de devoir à faire chaque jour, par devoir (la plus petite charge qui tient toutes les échéances)
+function hwAlloc(from) {
+  const list = hwList().filter(h => h.due && +h.est > 0 && h.due > from && (!h.from || h.from <= from) && !hwEnded(h.id, from))
+    .map(h => ({id: h.id, due: h.due, ord: +h.ord || 0, need: Math.max(0, +h.est - hwDoneMin(h.id, from))})).filter(h => h.need > 0)
+    .sort((a, b) => a.due.localeCompare(b.due) || a.ord - b.ord);
+  if (!list.length) return {};
+  const days = [], last = addDays(list[list.length - 1].due, -1);
+  for (let D = from; D <= last; D = addDays(D, 1)) days.push(D);
+  let best = hwFill(list, days, 600);
+  if (!best.ok) return best.out;
+  let lo = 0, hi = 600;
+  for (let i = 0; i < 14; i++) { const mid = (lo + hi) / 2, r = hwFill(list, days, mid); if (r.ok) { hi = mid; best = r; } else lo = mid; }
+  return best.out;
 }
 function deadlineFor(m, D) {
   let best = null;
@@ -91,6 +156,7 @@ function effective() {
   const B = base(), b = B.state || {}, st = {read: {...(b.read || {})}, rem: JSON.parse(JSON.stringify(b.rem || {})), fiche: JSON.parse(JSON.stringify(b.fiche || {}))};
   S.idx.courses.forEach((c, i) => { c.i = i; });
   for (const a of S.st.log.slice().sort((x, y) => x.ts - y.ts)) {
+    if (a.t !== 'cc' && a.t !== 'rev') continue;
     if (B.ids.has(a.id) || (a.sent && a.sent <= B.ts)) continue;
     const c = byKey(a.k); if (!c) continue;
     if (a.t === 'cc') { if (!st.read[a.k]) st.read[a.k] = a.d; continue; }
@@ -109,14 +175,15 @@ function buildPlan(days, st, from) {
   const read = {...st.read}, rem = {};
   for (const c of cs) rem[c.key] = JSON.parse(JSON.stringify(st.rem[c.key] || {}));
   const order = c => c.t || '';
-  const out = [];
+  const out = [], alloc = hwAlloc(t0 < V2_FROM ? V2_FROM : t0);
   for (let i = 0; i < days; i++) {
     const D = addDays(t0, i);
     const unread = cs.filter(c => !read[c.key]), cap = capFor(D, !unread.length);
     if (!cap) { out.push({date: D, rest: true, items: [], min: 0}); continue; }
     const near = c => { const d = deadlineFor(c.mat, D); return d ? diffDays(D, d.date) : 999; };
     const items = []; let min = 0;
-    if (unread.length && cap >= MIN_READ) {
+    for (const a of (alloc[D] || [])) { items.push({type: 'hw', key: a.id, min: a.min}); min += a.min; }
+    if (unread.length && readOK(D) && cap - min >= MIN_READ) {
       const c = unread.slice().sort((a, b) => near(a) - near(b) || order(a).localeCompare(order(b)) || a.key.localeCompare(b.key, 'fr'))[0];
       items.push({type: 'read', key: c.key, min: MIN_READ}); min += MIN_READ; read[c.key] = D;
     }
@@ -147,27 +214,30 @@ function strip(st, D) {
   return o;
 }
 const doneOn = (R, D) => Object.keys(R || {}).some(s => s === 'x' ? (R.x || []).includes(D) : R[s] === D);
-// mission du jour : celle de Sentinelles si son état est d'aujourd'hui, sinon le même calcul fait ici
+// mission du jour : Under the Stone tient le planning ; la mission est figée au premier calcul du jour
 function mission() {
-  const t = today(), full = effective(), sm = base().state.mission, fromS = !!(sm && sm.date === t && Array.isArray(sm.items));
-  let m;
-  if (fromS) {
-    const items = sm.items.filter(it => it.type === 'rituel' || byKey(it.key)).map(it => ({...it}));
-    m = {date: t, rest: !!sm.rest, items, min: items.reduce((a, it) => a + (+it.min || 0), 0)};
-  } else m = buildPlan(1, strip(full, t), t)[0];
-  for (const it of m.items) it.done = !!(fromS && sm.done && sm.done[it.id]) || (it.type === 'read' ? !!full.read[it.key] : it.type === 'rev' ? (doneOn(full.rem[it.key], t) || !!actOn('rev', it.key, t)) : false);
-  return m;
+  const t = today(), full = effective();
+  S.st.mis = S.st.mis || {};
+  let f = S.st.mis[t];
+  if (!f) {
+    const p = buildPlan(1, strip(full, t), t)[0];
+    f = S.st.mis[t] = {rest: !!p.rest, items: p.items.map(it => ({type: it.type, key: it.key, stage: it.stage, min: it.min, late: it.late}))};
+    save();
+  }
+  const items = f.items.filter(it => it.type === 'hw' ? !!hwById(it.key) : !!byKey(it.key)).map(it => ({...it}));
+  for (const it of items) it.done = it.type === 'read' ? !!full.read[it.key] : it.type === 'rev' ? (doneOn(full.rem[it.key], t) || !!actOn('rev', it.key, t)) : it.type === 'hw' ? (!!actOn('hw', it.key, t) || hwEnded(it.key, addDays(t, 1))) : false;
+  return {date: t, rest: f.rest, items, min: items.reduce((n, it) => n + (+it.min || 0), 0)};
 }
 
 /* ---------- révisions : historique, séries, crédits du jeu ---------- */
 const MINS = {cc: 30, rev: 10, fiche: 5};
 function studyCtx() {
   const st = effective(), d0 = today(), cache = {};
-  const missionOn = d => cache[d] || (cache[d] = d === d0 ? mission() : buildPlan(1, strip(st, d), d)[0]);
+  const missionOn = d => cache[d] || (cache[d] = d === d0 ? mission() : S.st.mis && S.st.mis[d] ? {rest: S.st.mis[d].rest, items: S.st.mis[d].items} : buildPlan(1, strip(st, d), d)[0]);
   const ratio = d => {
-    const m = missionOn(d), items = m.items.filter(it => it.type === 'read' || it.type === 'rev');
+    const m = missionOn(d), items = m.items.filter(it => it.type === 'read' || it.type === 'rev' || it.type === 'hw');
     if (m.rest || !items.length) return null;
-    const ok = items.filter(it => it.type === 'read' ? st.read[it.key] === d : (doneOn(st.rem[it.key], d) || (st.fiche[it.key] && (st.fiche[it.key].last === d || st.fiche[it.key].d === d)))).length;
+    const ok = items.filter(it => it.type === 'read' ? st.read[it.key] === d : it.type === 'hw' ? (!!actOn('hw', it.key, d) || hwEnded(it.key, addDays(d, 1))) : (doneOn(st.rem[it.key], d) || (st.fiche[it.key] && (st.fiche[it.key].last === d || st.fiche[it.key].d === d)))).length;
     return ok / items.length;
   };
   /* série : jours de mission complète d'affilée (repos neutres) */
@@ -189,12 +259,13 @@ function studyCtx() {
   for (const key in st.read) add('cc|' + key, 'cc', key, st.read[key]);
   for (const key in st.rem) { const R = st.rem[key] || {}; for (const s of ['3', '7', '14', '30', 'F']) if (R[s]) add(`rv|${key}|${s}`, 'rev', key, R[s], s); for (const x of R.x || []) add(`rv|${key}|x|${x}`, 'rev', key, x, 'x'); }
   for (const key in st.fiche) { const f = st.fiche[key]; for (const dd of new Set([f.d, f.last])) if (!ev.some(e => e.t === 'rev' && e.k === key && e.d === dd)) add(`fi|${key}|${dd}`, 'fiche', key, dd); }
+  for (const a of S.st.log) if (a.t === 'hw' && a.d >= GAME_START && a.d <= d0 && hwById(a.k)) ev.push({id: 'hw|' + a.id, t: 'hw', k: a.k, d: a.d, base: HW_BASE, min: +a.min || 0, en: !!a.en});
   const minutes = {};
   for (const e of ev) {
     const m = missionOn(e.d);
-    e.planned = m.items.some(it => it.key === e.k && (e.t === 'cc' ? it.type === 'read' : it.type === 'rev'));
-    e.en = !!S.st.log.find(a => a.k === e.k && a.d === e.d && a.en && (e.t === 'cc' ? a.t === 'cc' : a.t === 'rev'));
-    const mm = minutes[e.d] || (minutes[e.d] = {on: 0, off: 0}); mm[e.planned ? 'on' : 'off'] += e.base;
+    e.planned = m.items.some(it => it.key === e.k && (e.t === 'cc' ? it.type === 'read' : e.t === 'hw' ? it.type === 'hw' : it.type === 'rev'));
+    if (e.t !== 'hw') e.en = !!S.st.log.find(a => a.k === e.k && a.d === e.d && a.en && (e.t === 'cc' ? a.t === 'cc' : a.t === 'rev'));
+    const mm = minutes[e.d] || (minutes[e.d] = {on: 0, off: 0}); mm[e.planned ? 'on' : 'off'] += e.t === 'hw' ? e.min : e.base;
   }
   return {st, events: ev, streak, best, trail: Math.max(0.5, Math.min(1.1, trail)), rate7: rate(7), rate30: rate(30), missionDays, minutes, missionOn};
 }
@@ -206,7 +277,7 @@ function gameUpdate() {
   gSim(S.ctx);
   const lay = gTryLay(false); if (lay) pendingToasts.push(t('laid_toast', G.name, lay));
   const cr = gCredit(S.ctx.events, S.ctx.streak);
-  for (const e of cr.slice(-3)) pendingToasts.push(t('credit', e.p, e.k + (e.t === 'cc' ? '-CC' : '-Rev')) + (e.planned ? '' : ' ' + t('off_plan_note')));
+  for (const e of cr.slice(-3)) pendingToasts.push(t('credit', e.p, e.t === 'hw' ? t('hw_label') : e.k + (e.t === 'cc' ? '-CC' : '-Rev')) + (e.planned ? '' : ' ' + t('off_plan_note')));
   const qd = gQuests({...S.ctx, lang: lang()});
   for (const q of qd) pendingToasts.push(`${t('plate', q.plate)} · ${L(q.title)} ✓`);
   gSave();
@@ -214,6 +285,17 @@ function gameUpdate() {
 }
 
 /* ---------- actions ---------- */
+function hwSession(id, min) {
+  const d = today();
+  if (!hwById(id) || actOn('hw', id, d)) return;
+  S.st.log.push({id: rid(), t: 'hw', k: id, d, ts: Date.now(), en: lang() === 'en', min: Math.max(5, Math.min(240, min || HW_MIN))});
+  save(); toast(t('hw_noted')); gameUpdate(); render();
+}
+function hwFinish(id) {
+  if (!hwById(id) || hwEnded(id)) return;
+  S.st.log.push({id: rid(), t: 'hwend', k: id, d: today(), ts: Date.now()});
+  save(); toast(t('hw_finished')); gameUpdate(); render();
+}
 function act(ty, k) {
   const d = today();
   if (actOn(ty, k, d)) return;
@@ -226,7 +308,7 @@ function undo(ty, k) {
   const d = today(), i = S.st.log.findIndex(a => a.t === ty && a.k === k && a.d === d && !a.sent);
   if (i >= 0) { S.st.log.splice(i, 1); save(); toast(t('undone')); render(); }
 }
-const pending = () => S.st.log.filter(a => !a.sent);
+const pending = () => S.st.log.filter(a => !a.sent && (a.t === 'cc' || a.t === 'rev'));
 function b64urlDec(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return new TextDecoder().decode(unb64(s)); }
 function importSnap(code) {
   const m = String(code || '').match(/SS1\.([A-Za-z0-9_-]+)/); if (!m) return 'bad';
@@ -248,7 +330,8 @@ function readHash() {
 }
 function prune() {
   const lim = Date.now() - 120 * 864e5, n = S.st.log.length;
-  S.st.log = S.st.log.filter(a => !a.sent || a.ts > lim);
+  S.st.log = S.st.log.filter(a => !a.sent || a.ts > lim || a.t === 'hw' || a.t === 'hwend');
+  if (S.st.mis) { const old = ymd(new Date(Date.now() - 130 * 864e5)); for (const d of Object.keys(S.st.mis)) if (d < old) delete S.st.mis[d]; }
   if (S.st.log.length !== n) save();
 }
 function syncCode() {
@@ -394,13 +477,18 @@ function statusLine(c, st) {
   return (r ? t('read_on', fmtD(r)) : t('not_read')) + (f ? t('sheet_on', fmtD(f.last)) : '');
 }
 function gain(it) {
-  const base = it.type === 'read' ? 30 : 10, v = Math.round(base * comboMult(S.ctx ? S.ctx.streak : 0) * (lang() === 'en' ? EN_BONUS : 1));
+  const base = it.type === 'read' ? 30 : it.type === 'hw' ? HW_BASE : 10, v = Math.round(base * comboMult(S.ctx ? S.ctx.streak : 0) * (lang() === 'en' ? EN_BONUS : 1));
   return `<em class="gain">${ICON.P}+${v}</em>`;
 }
 function homeView() {
   const m = mission(), done = m.items.filter(i => i.done).length, pend = pending().length, st = S.ctx ? S.ctx.st : effective();
   const next = buildPlan(7, st, addDays(today(), 1)), j = diffDays(today(), S.idx.conj);
   const items = m.rest ? `<p class="muted">${t('rest_day')}</p>` : m.items.length ? m.items.map(it => {
+    if (it.type === 'hw') {
+      const h = hwById(it.key); if (!h) return '';
+      return `<div class="item ${it.done ? 'done' : ''}"><div class="ico">✎</div><div class="t"><b>${esc(h.title)}</b><span>${esc(h.mat)}${h.due ? ' · ' + t('hw_due', fmtD(h.due)) : ''} · ${it.min} min ${it.done ? '' : gain(it)}</span></div>
+        ${it.done ? '<span class="okmark">✓</span>' : `<button class="btn small primary" data-act="hwdone" data-id="${esc(h.id)}" data-min="${it.min}">${t('hw_btn')}</button>`}</div>`;
+    }
     if (it.type === 'rituel') return `<div class="item ${it.done ? 'done' : ''}"><div class="ico">✦</div><div class="t"><b>${t('ritual')}</b><span>${t('ritual_sub', it.min)}</span></div>${it.done ? '<span class="okmark">✓</span>' : ''}</div>`;
     const c = byKey(it.key); if (!c) return '';
     const doc = it.type === 'read' ? c.key + '-CC' : c.key + '-Rev', what = it.type === 'read' ? t('first_read') : stageTxt(it.stage);
@@ -409,13 +497,13 @@ function homeView() {
   }).join('') : `<p class="muted">${t('nothing_today')}</p>`;
   const engDone = G && G.eng[today()];
   const eng = G ? `<div class="item ${engDone ? 'done' : ''}"><div class="ico">${ICON.N}</div><div class="t"><b>${t('eng_item')}</b><span>${t('eng_sub')}</span></div>${engDone ? '<span class="okmark">✓</span>' : `<button class="btn small primary" data-act="fn">${t('read_btn')}</button>`}</div>` : '';
-  const days = next.map(d => `<li><b>${esc(dayShort(d.date))}</b><span>${d.rest ? t('rest') : d.items.length ? d.items.map(it => esc(it.type === 'read' ? it.key + '-CC' : it.key + '-Rev')).join(', ') : t('nothing')}</span></li>`).join('');
+  const days = next.map(d => `<li><b>${esc(dayShort(d.date))}</b><span>${d.rest ? t('rest') : d.items.length ? d.items.map(it => esc(it.type === 'hw' ? t('hw_short', it.min) : it.type === 'read' ? it.key + '-CC' : it.key + '-Rev')).join(', ') : t('nothing')}</span></li>`).join('');
   const inst = S.inst && !matchMedia('(display-mode: standalone)').matches ? `<div class="banner"><b>${t('install')}</b><button class="btn small primary" data-act="install">${t('install_btn')}</button></div>` : '';
   const dl = S.dl ? `<div class="banner"><b>${t('dl_prog')}<span id="dl">${S.dl.n} / ${S.dl.of}</span></b></div>`
     : !allHere() ? `<div class="banner"><b>${navigator.onLine ? t('dl_miss') : t('dl_miss_off')}</b>${navigator.onLine ? `<button class="btn small" data-act="fetch">${t('dl_btn')}</button>` : ''}</div>` : '';
   const sync = pend ? `<div class="banner"><b>${t('to_report', pend)}</b><button class="btn small" data-act="nav" data-v="sync">${t('report_btn')}</button></div>` : '';
   return hdr(t('nav_today'), j > 0 ? `<p class="sub">${t('countdown', j)}</p>` : '') + `<main>${inst}${dl}${sync}
-    <section class="card"><h2>${t('mission')}</h2><p class="muted small">${esc(capF(dateLong(today())))}${m.items.length ? ` · ${done} / ${m.items.length} · ${m.min} min` : ''}</p>
+    <section class="card"><h2>${t('mission')}</h2><p class="muted small">${esc(capF(dateLong(today())))} · ${t('wk_' + (today() < V2_FROM ? weekType(today()) : dayKind(today()) === 'holiday' && weekType(today()) !== 'vacances' ? 'ferie' : weekType(today())))}${m.items.length ? ` · ${done} / ${m.items.length} · ${m.min} min` : ''}</p>
       ${m.items.length ? `<div class="prog"><i style="width:${Math.round(100 * done / m.items.length)}%"></i></div>` : ''}${items}${eng}
       ${m.items.length && done === m.items.length ? `<p class="small" style="margin:10px 0 0">${t('mission_done')}</p>` : ''}</section>
     <section class="card"><h2>${t('next_days')}</h2><ul class="days">${days}</ul></section>
@@ -477,13 +565,24 @@ function syncView() {
       <p class="small muted" style="margin:10px 0 0">${t('recv_from', esc(fmtD((S.st.snap && Date.parse(S.st.snap.ts) > Date.parse(S.idx.state_ts) ? S.st.snap.ts : S.idx.state_ts).slice(0, 10))))}</p></section>
     ${sent.length ? `<section class="card"><h2>${t('already_sent')}</h2><ul class="log">${sent.map(li).join('')}</ul></section>` : ''}</main>`;
 }
+function hwCard() {
+  const list = hwList().slice().sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999') || (+a.ord || 0) - (+b.ord || 0));
+  const plan = hwAlloc(today()), next = id => Object.keys(plan).sort().find(d => plan[d].some(x => x.id === id));
+  return `<section class="card" id="hwcard"><h2>${t('hw_t')}</h2>${list.length ? list.map(h => {
+    const est = +h.est || 0, done = hwDoneMin(h.id), end = hwEnded(h.id), pct = est ? Math.min(100, Math.round(100 * done / est)) : 0, nx = end ? '' : next(h.id);
+    return `<div class="item ${end ? 'done' : ''}"><div class="ico">✎</div><div class="t"><b>${esc(h.title)}</b><span>${esc(h.mat)} · ${h.due ? t('hw_due', fmtD(h.due)) : t('hw_nodate')}${est ? ' · ' + t('hw_left', Math.max(0, est - done), est) : ''}${nx ? ' · ' + t('hw_next', esc(dayShort(nx))) : ''}</span>${est ? `<div class="prog"><i style="width:${pct}%"></i></div>` : ''}</div>
+      ${end ? '<span class="okmark">✓</span>' : `<button class="btn small" data-act="hwend" data-id="${esc(h.id)}">${S.conf === 'hwend:' + h.id ? t('hw_end_conf') : t('hw_end')}</button>`}</div>`;
+  }).join('') : `<p class="muted">${t('hw_none')}</p>`}<p class="muted small">${t('hw_note')}</p></section>`;
+}
 function moreView() {
   const fs = S.st.prefs.fs, th = S.st.prefs.theme, lt = G ? lessonToday() : null, pend = pending().length;
   return hdr(t('nav_more')) + `<main>
     <div class="menu">${G ? `<button class="entry" data-act="fn"><span class="pl">${t('notes')}</span><b>${lt ? esc(lt.title) : fnLimit() ? t('fn_tomorrow') : '—'}</b><i>${t('eng_item')}</i></button>
       <button class="entry" data-act="guide"><span class="pl">${t('guide')}</span><b>${Object.keys(GUIDE).length}</b><i>${lang() === 'fr' ? 'planches naturalistes' : 'naturalist plates'}</i></button>
       <button class="entry" data-act="journal"><span class="pl">${t('journal')}</span><b>${QUESTS.filter(q => G.q.done[q.id]).length}/${QUESTS.length}</b><i>${t('chapter1')}</i></button>` : ''}
+      <button class="entry" data-act="hwlist"><span class="pl">${t('hw_t')}</span><b>${hwList().filter(h => !hwEnded(h.id)).length}</b><i>${t('hw_sub2')}</i></button>
       <button class="entry" data-act="nav" data-v="sync"><span class="pl">${t('sync_t')}</span><b>${pend || '✓'}</b><i>Sentinelles</i></button></div>
+    ${S.showHw ? hwCard() : ''}
     <section class="card"><h2>${t('settings')}</h2>
       <p class="small">${t('language')}</p><div class="seg"><button class="btn small ${lang() === 'en' ? 'primary' : ''}" data-act="setlang" data-v="en">English</button><button class="btn small ${lang() === 'fr' ? 'primary' : ''}" data-act="setlang" data-v="fr">Français</button></div>
       <p class="muted small">${t('lang_note')}</p>
@@ -556,11 +655,14 @@ function fnCheck() {
 document.addEventListener('click', async e => {
   const el = e.target.closest('[data-act]'); if (!el) return;
   const a = el.dataset.act;
-  if (!['sent', 'lock', 'letsgo'].includes(a)) S.conf = '';
+  if (!['sent', 'lock', 'letsgo', 'hwend'].includes(a)) S.conf = '';
   if (a === 'nav') { if (S.over) { S.over = null; renderOver(); } closeSheet(); S.view = el.dataset.v; S.reader = null; S.res = S.view === 'courses' ? S.res : null; gameUpdate(); render(); window.scrollTo(0, 0); }
   else if (a === 'open') { if (S.over) { S.over = null; renderOver(); } openDoc(el.dataset.id, el.dataset.k, el.dataset.hl ? S.q.trim() : ''); }
   else if (a === 'back') history.back();
   else if (a === 'done') act(el.dataset.t, el.dataset.key);
+  else if (a === 'hwlist') { S.showHw = !S.showHw; render(); }
+  else if (a === 'hwdone') hwSession(el.dataset.id, Number(el.dataset.min));
+  else if (a === 'hwend') { const id = el.dataset.id; if (S.conf !== 'hwend:' + id) { S.conf = 'hwend:' + id; return render(); } S.conf = ''; hwFinish(id); }
   else if (a === 'undo') undo(el.dataset.t, el.dataset.key);
   else if (a === 'fs') { S.st.prefs.fs = Math.max(14, Math.min(24, S.st.prefs.fs + Number(el.dataset.d))); save(); applyPrefs(); if (S.view === 'more') render(); }
   else if (a === 'theme') { const dark = document.documentElement.dataset.theme === 'dark'; S.st.prefs.theme = dark ? 'light' : 'dark'; save(); applyPrefs(); }

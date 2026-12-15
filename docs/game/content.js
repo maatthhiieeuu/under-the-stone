@@ -46,7 +46,7 @@ const BUILDINGS = {
 const BUILD_ORDER = ['royal', 'nursery', 'gate', 'store', 'midden', 'guard'];
 function broodCap(lv) { return 8 + 6 * lv; }
 function foodCapB(lv) { return 60 + 80 * lv; }
-function buildCost(id, to) { const c = BUILDINGS[id].cost, f = Math.pow(1.45, to - 1); return {P: Math.round(c[0] * f), F: Math.round(c[1] * f)}; }
+function buildCost(id, to) { if (id === 'nursery' && to === 1) return {P: 5, F: 20}; const c = BUILDINGS[id].cost, f = Math.pow(1.45, to - 1); return {P: Math.round(c[0] * f), F: Math.round(c[1] * f)}; }
 function buildHours(id, to) { return BUILDINGS[id].hours * Math.pow(1.4, to - 1); }
 
 /* ---------- histoire du chapitre 1 ---------- */

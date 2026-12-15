@@ -1,5 +1,5 @@
-/* Sentinelles · poche : service worker. L'appli et les cours restent dans le téléphone. */
-const SHELL_V = 'sp-shell-cab1005bf0';
+/* Under the Stone : service worker. L'appli et les cours restent dans le téléphone. */
+const SHELL_V = 'sp-shell-96a3f2b0e7';
 const SHELL = ['./', 'index.html', 'app.js', 'i18n.js', 'style.css', 'manifest.webmanifest',
   'game/content.js', 'game/lessons.js', 'game/engine.js', 'game/art.js', 'game/scene.js', 'game/battle.js', 'game/views.js',
   'fonts/eb-garamond-latin-400-normal.woff2', 'fonts/eb-garamond-latin-400-italic.woff2', 'fonts/eb-garamond-latin-600-normal.woff2',
@@ -7,7 +7,9 @@ const SHELL = ['./', 'index.html', 'app.js', 'i18n.js', 'style.css', 'manifest.w
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-180.png'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(SHELL_V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // cache: 'reload' : chaque fichier vient du réseau, jamais du cache HTTP du navigateur (GitHub Pages le garde 10 min),
+  // sinon une nouvelle version pourrait s'installer avec d'anciens fichiers
+  e.waitUntil(caches.open(SHELL_V).then(c => c.addAll(SHELL.map(u => new Request(u, {cache: 'reload'})))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {

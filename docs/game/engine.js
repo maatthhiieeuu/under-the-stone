@@ -1,7 +1,7 @@
 'use strict';
 /* Under the Stone — moteur : état, temps réel (pas d'une heure), économie, couvain, crédits d'étude, quêtes, combats.
    Tout se calcule à l'ouverture à partir de l'heure : la colonie vit même appli fermée. */
-const GK = 'sp1g', HOUR = 36e5, OFFPLAN = 0.5, EN_BONUS = 1.2, FN_PER_DAY = 2;
+const GK = 'sp1g', HOUR = 36e5, OFFPLAN = 0.8, EN_BONUS = 1.2, FN_PER_DAY = 2;
 let G = null;
 
 const gNow = () => (typeof window !== 'undefined' && window.__gnow ? window.__gnow() : Date.now());
@@ -14,7 +14,7 @@ const jobCount = j => Math.round(workers() * G.jobs[j] / 100);
 function newGame(name) {
   const now = gNow();
   return {v: 1, created: now, t: now, day: gDay(now), name: name || 'Cruenta',
-    res: {P: 30, N: 0, F: 40}, pop: {minor: 8, major: 0},
+    res: {P: 0, N: 0, F: 40}, pop: {minor: 8, major: 0},
     brood: [{st: 'egg', h: 10}, {st: 'egg', h: 18}, {st: 'larva', h: 20}, {st: 'larva', h: 34}, {st: 'pupa', h: 9, c: 'minor'}],
     jobs: {forage: 50, nurse: 30, build: 10, guard: 10}, diet: 'normal',
     b: {royal: 1, nursery: 0, gate: 0, store: 0, midden: 0, guard: 0},

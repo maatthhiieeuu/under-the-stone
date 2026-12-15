@@ -11,7 +11,7 @@ Ne jamais changer le sel : le téléphone garde la clé dérivée, il faudrait r
 
 Commandes (mot de passe dans la variable SP_PASS) :
   python3 tools/build.py              reconstruit docs/data à partir de src/sources.enc
-  python3 tools/build.py export DIR   déchiffre les sources dans DIR (cours/*.md, fiches/*.json, state.json) pour les modifier
+  python3 tools/build.py export DIR   déchiffre les sources dans DIR (cours/*.md, fiches/*.json, state.json, devoirs.json) pour les modifier
   python3 tools/build.py import DIR   rechiffre les sources depuis DIR dans src/sources.enc, puis reconstruit
 """
 import os, sys, json, base64, hashlib, secrets, datetime
@@ -96,7 +96,7 @@ def build(key, meta):
     index = {'built': built, 'courses': courses, 'mats': mats,
              'state': {k: st.get(k, {}) for k in ('read', 'rem', 'fiche')}, 'state_ts': st['ts'],
              'deadlines': st['deadlines'], 'conj': st['conj'], 'conj_end': st['conj_end'], 'restSunday': st['restSunday'],
-             'sentinelles': st['sentinelles_url']}
+             'sentinelles': st['sentinelles_url'], 'hw': src.get('devoirs', [])}
     open(os.path.join(DATA, 'index.enc'), 'wb').write(seal(key, index))
     meta.update({'built': built})
     save_meta(meta)
@@ -113,6 +113,7 @@ def export(key, d):
         open(os.path.join(d, 'cours', s + '.md'), 'w', encoding='utf-8').write(c['md'])
         json.dump({'key': c['key'], 't': c.get('t', ''), 'fiche': c['fiche']}, open(os.path.join(d, 'fiches', s + '.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     json.dump(src['state'], open(os.path.join(d, 'state.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    json.dump(src.get('devoirs', []), open(os.path.join(d, 'devoirs.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     print('sources déchiffrées dans', d)
 
 
@@ -125,8 +126,10 @@ def import_(key, d):
         md = open(os.path.join(d, 'cours', f[:-5] + '.md'), encoding='utf-8').read()
         courses.append({'key': j['key'], 't': j.get('t', ''), 'md': md, 'fiche': j['fiche']})
     state = json.load(open(os.path.join(d, 'state.json'), encoding='utf-8'))
+    hw = os.path.join(d, 'devoirs.json')
+    devoirs = json.load(open(hw, encoding='utf-8')) if os.path.exists(hw) else []
     os.makedirs(os.path.dirname(SRC), exist_ok=True)
-    open(SRC, 'wb').write(seal(key, {'courses': courses, 'state': state}))
+    open(SRC, 'wb').write(seal(key, {'courses': courses, 'state': state, 'devoirs': devoirs}))
     print(len(courses), 'cours rechiffrés dans src/sources.enc')
 
 

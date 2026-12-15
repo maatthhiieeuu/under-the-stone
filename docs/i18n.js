@@ -96,6 +96,13 @@ const TX = {
   // leçons
   fn_t: ['Field Note', 'Field Note'], fn_show_fr: ['Show the French translation', 'Afficher la traduction française'], fn_hide_fr: ['Hide the translation', 'Masquer la traduction'],
   fn_check: ['Check my answers', 'Vérifier mes réponses'], fn_ok: ['{0}/3 correct. +{1} nectar.', '{0}/3 justes. +{1} nectar.'], fn_ko: ['{0}/3 correct. Read again and retry tomorrow, or do your “Let’s go” session.', '{0}/3 justes. Relis et réessaie demain, ou fais ta séance « Let’s go ».'],
+  hw_t: ['Homework', 'Devoirs'], hw_btn: ['Session done', 'Séance faite'], hw_due: ['due {0}', 'pour le {0}'], hw_nodate: ['no due date', 'sans échéance'],
+  hw_left: ['{0} min left of {1}', 'reste {0} min sur {1}'], hw_next: ['next session {0}', 'prochaine séance {0}'], hw_short: ['homework {0} min', 'devoir {0} min'],
+  hw_label: ['homework session', 'séance de devoir'], hw_noted: ['Homework session noted.', 'Séance de devoir notée.'], hw_finished: ['Homework finished: no more sessions planned.', 'Devoir terminé : plus de séance prévue.'],
+  hw_end: ['Finished', 'Terminé'], hw_end_conf: ['Tap again to confirm', 'Touche encore pour confirmer'], hw_none: ['No homework noted.', 'Aucun devoir relevé.'],
+  hw_sub2: ['due dates and time booked', 'échéances et temps réservé'],
+  hw_note: ['Homework comes from your course notes. Its time is spread before the due date: more on holidays and Saturdays, never on Sundays.', 'Les devoirs viennent de tes notes de cours. Leur temps est réparti avant l’échéance : davantage les vacances et les samedis, jamais le dimanche.'],
+  wk_cours: ['school week', 'semaine de cours'], wk_entreprise: ['work week', 'semaine en entreprise'], wk_vacances: ['holidays', 'vacances'], wk_partiels: ['exam week', 'semaine de partiels'], wk_ferie: ['public holiday', 'jour férié'],
   fn_limit: ['Two Field Notes a day at most. The next one opens tomorrow.', 'Deux Field Notes par jour au plus. La suivante s’ouvre demain.'], fn_tomorrow: ['Tomorrow', 'Demain'],
   fn_bonus: ['No translation used: +1 bonus nectar.', 'Sans traduction : +1 nectar de bonus.'], fn_done: ['Done today', 'Faite aujourd’hui'], fn_all: ['You have read all the Field Notes available. New ones arrive with each chapter.', 'Tu as lu toutes les Field Notes disponibles. De nouvelles arrivent à chaque chapitre.'],
   fn_answer_all: ['Answer the three questions.', 'Réponds aux trois questions.'],
