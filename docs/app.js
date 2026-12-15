@@ -2,7 +2,7 @@
 /* Sous la pierre (Under the Stone) — l'appli de poche de Matt : ses cours du Master lisibles sans réseau,
    et la colonie de Camponotus cruentatus que ses révisions font vivre. Les cours sont chiffrés (AES-GCM) ;
    la clé reste dans le téléphone. Les lectures se reportent dans Sentinelles par un code. */
-const APP_V = '2.0.1';
+const APP_V = '2.0.2';
 
 /* ---------- outils ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -511,6 +511,7 @@ const NAVI = {
   more: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="6" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="18" cy="12" r="1.7"/></svg>'
 };
 function render() {
+  if (S.updPending && S.view !== 'read' && !S.over) { S.updPending = false; location.reload(); return; }
   applyPrefs();
   const app = $('#app');
   if (!S.key || !S.idx) {
@@ -670,9 +671,14 @@ setInterval(() => { if (S.idx && G && !document.hidden) { gameUpdate(); if (S.vi
   gLoad(); applyPrefs(); readHash(); prune();
   if ('serviceWorker' in navigator) {
     const hadCtl = !!navigator.serviceWorker.controller;
-    try { await navigator.serviceWorker.register('sw.js'); } catch (e) {}
+    /* écouter avant d'enregistrer : une nouvelle version peut s'activer avant la fin de register() ;
+       pendant une lecture ou une fenêtre ouverte, on recharge seulement au retour (render) */
     let reloaded = false;
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded || !hadCtl) return; reloaded = true; if (S.view !== 'read' && !S.over) location.reload(); });
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (reloaded || !hadCtl) return;
+      if (S.view !== 'read' && !S.over) { reloaded = true; location.reload(); } else S.updPending = true;
+    });
+    try { await navigator.serviceWorker.register('sw.js'); } catch (e) {}
   }
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
   try { await document.fonts.load('16px "EB Garamond"'); await document.fonts.load('italic 16px "EB Garamond"'); await document.fonts.load('16px "IM Fell English"'); } catch (e) {}

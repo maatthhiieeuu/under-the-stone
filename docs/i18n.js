@@ -42,14 +42,14 @@ const TX = {
   noted_cc: ['Full course read: noted.', 'Cours complet lu : c’est noté.'], noted_rev: ['Sheet read: noted.', 'Fiche lue : c’est noté.'], undone: ['Undone.', 'Annulé.'],
   // synchro
   sync_t: ['Report to Sentinelles', 'Reporter dans Sentinelles'],
-  sync_how: ['With network: copy the code, open Sentinelles, paste it in the Planning tab, “Appli de poche” card, then tap “Ouvrir ma poche”.', 'Quand tu as du réseau : copie le code, ouvre Sentinelles, colle-le dans l’onglet Planning, carte « Appli de poche », puis touche « Ouvrir ma poche ».'],
+  sync_how: ['With network: copy the code, open Sentinelles, paste it in the Planning tab, “Under the Stone” card, then tap “Ouvrir Under the Stone”.', 'Quand tu as du réseau : copie le code, ouvre Sentinelles, colle-le dans l’onglet Planning, carte « Under the Stone », puis touche « Ouvrir Under the Stone ».'],
   copy_code: ['Copy the code', 'Copier le code'], open_sent: ['Open Sentinelles', 'Ouvrir Sentinelles'],
   sent_conf: ['Tap again to confirm', 'Touche encore pour confirmer'], sent_btn: ['Done: I pasted the code in Sentinelles', 'C’est fait : j’ai collé le code dans Sentinelles'],
   nothing_report: ['Nothing to report: everything is up to date.', 'Rien à reporter : tout est à jour.'],
   recv_t: ['Receive the planning from Sentinelles', 'Recevoir le planning de Sentinelles'],
-  recv_how: ['In Sentinelles, Planning tab, tap “Ouvrir ma poche”: your pocket updates itself. If the link opens elsewhere, copy the code from Sentinelles and paste it here.', 'Dans Sentinelles, onglet Planning, touche « Ouvrir ma poche » : ta poche se met à jour toute seule. Si le lien s’ouvre ailleurs, copie le code de Sentinelles et colle-le ici.'],
+  recv_how: ['In Sentinelles, Planning tab, tap “Ouvrir Under the Stone”: the app updates itself. If the link opens elsewhere, copy the code from Sentinelles and paste it here.', 'Dans Sentinelles, onglet Planning, touche « Ouvrir Under the Stone » : l’appli se met à jour toute seule. Si le lien s’ouvre ailleurs, copie le code de Sentinelles et colle-le ici.'],
   recv_btn: ['Update my planning', 'Mettre à jour mon planning'], recv_from: ['Planning from Sentinelles dated {0}.', 'Planning de Sentinelles du {0}.'],
-  snap_ok: ['Planning updated from Sentinelles.', 'Planning mis à jour depuis Sentinelles.'], snap_old: ['Your pocket already had this planning, or a newer one.', 'Ta poche avait déjà ce planning, ou un plus récent.'], snap_bad: ['This Sentinelles code is unreadable: copy it again in full.', 'Ce code de Sentinelles est illisible : recopie-le en entier.'],
+  snap_ok: ['Planning updated from Sentinelles.', 'Planning mis à jour depuis Sentinelles.'], snap_old: ['The app already had this planning, or a newer one.', 'L’appli avait déjà ce planning, ou un plus récent.'], snap_bad: ['This Sentinelles code is unreadable: copy it again in full.', 'Ce code de Sentinelles est illisible : recopie-le en entier.'],
   copied: ['Code copied. Paste it in Sentinelles, Planning tab.', 'Code copié. Colle-le dans Sentinelles, onglet Planning.'], copy_sel: ['Select the code and copy it.', 'Sélectionne le code et copie-le.'],
   marked_sent: ['Readings marked as reported.', 'Lectures marquées comme reportées.'], already_sent: ['Already reported', 'Déjà reporté'],
   li_cc: ['full course read', 'cours complet lu'], li_rev: ['sheet read', 'fiche lue'],
@@ -122,7 +122,7 @@ const TX = {
   buildings: ['Chambers', 'Chambres'], h: ['h', 'h'], min: ['min', 'min'],
   credit: ['+{0} pheromones · {1}', '+{0} phéromones · {1}'], off_plan_note: ['(off plan ×0.5)', '(hors planning ×0,5)'],
   winter_note: ['Winter: foraging is slower.', 'Hiver : la récolte est plus lente.'],
-  version: ['Under the Stone · pocket {0}', 'Sous la pierre · poche {0}']
+  version: ['Under the Stone · version {0}', 'Sous la pierre · version {0}']
 };
 function t(k, ...a) {
   const e = TX[k]; if (!e) return k;
