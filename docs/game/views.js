@@ -1,0 +1,294 @@
+'use strict';
+/* Écrans du jeu : colonie, fiches de chambre, tâches, Field Notes, guide, journal, combat, tableaux de bord. */
+const ICON = {
+  P: '<svg viewBox="0 0 24 24" class="ic"><path d="M12 3c3 4.5 6 7.6 6 11a6 6 0 0 1-12 0c0-3.4 3-6.5 6-11z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8.5 14.5c.4 1.8 1.8 3 3.5 3.2" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>',
+  N: '<svg viewBox="0 0 24 24" class="ic"><g fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="2.6"/><path d="M12 9.4C10 5 14 5 12 9.4M14.6 12c4.4-2 4.4 2 0 0M12 14.6c2 4.4-2 4.4 0 0M9.4 12C5 14 5 10 9.4 12"/></g></svg>',
+  F: '<svg viewBox="0 0 24 24" class="ic"><ellipse cx="12" cy="13" rx="6.5" ry="4.6" transform="rotate(-25 12 13)" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="7.6" cy="9.4" r="1.8" fill="currentColor"/></svg>',
+  W: '<svg viewBox="0 0 24 24" class="ic"><g fill="currentColor"><ellipse cx="6.5" cy="13" rx="3.6" ry="2.7"/><ellipse cx="12.2" cy="12" rx="2.6" ry="1.7"/><circle cx="17" cy="11" r="2.2"/></g><g stroke="currentColor" stroke-width="1.1" fill="none"><path d="M11 13l-1.5 4M12.5 13.4l.5 4M14 13l2 3.6M18 9.5l2-3.5M17 9.2l-.2-3.6"/></g></svg>'
+};
+const res = (k, v) => `<span class="r r${k}" title="${esc(t(k))}">${ICON[k]}<b data-live="${k}">${v}</b></span>`;
+const fmtN = n => Math.floor(n).toLocaleString(lang() === 'fr' ? 'fr-FR' : 'en-GB');
+const roman = n => ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'][n] || String(n);
+function dur(ms) { const m = Math.max(0, Math.round(ms / 6e4)); return m >= 60 ? `${Math.floor(m / 60)} h ${pad(m % 60)}` : `${m} min`; }
+function costHtml(c) { return `<span class="${G.res.P < c.P ? 'short' : ''}">${ICON.P}${c.P}</span> <span class="${G.res.F < c.F ? 'short' : ''}">${ICON.F}${c.F}</span>`; }
+
+/* ---------- modèle pour la scène ---------- */
+function sceneModel() {
+  const b = {...G.b}, un = {};
+  for (const id of BUILD_ORDER) un[id] = unlocked(id);
+  const br = {egg: 0, larva: 0, pupa: 0}; for (const x of G.brood) br[x.st]++;
+  const h = new Date(gNow()).getHours();
+  return {b, unlocked: un, w: workers(), major: G.pop.major, jobs: G.jobs, brood: br, food: G.res.F, cap: foodCap(), trail: S.ctx.trail, night: h < 7 || h >= 20,
+    build: G.build ? {id: G.build.id, pct: Math.min(1, (gNow() - G.build.start) / (G.build.end - G.build.start))} : null};
+}
+
+/* ---------- écran colonie ---------- */
+function gbar() {
+  return `<header class="gbar"><div class="resbar">${res('P', fmtN(G.res.P))}${res('N', fmtN(G.res.N))}${res('F', fmtN(G.res.F))}${res('W', workers())}</div>
+    <button class="langb" data-act="lang" aria-label="Language">${lang() === 'fr' ? 'FR' : 'EN'}</button></header>`;
+}
+function questCard() {
+  const q = curQuest(), today = gDay(gNow());
+  if (!q) return `<section class="card plate"><div class="pl">${t('chapter1')}</div><p>${t('all_done')}</p></section>`;
+  const wait = q.from && today < q.from;
+  return `<section class="card plate"><div class="pl">${t('chapter1')} · ${t('plate', q.plate)}</div><h2>${esc(L(q.title))}</h2>
+    <p>${esc(L(q.text))}</p><p class="goal"><span>${t('goal')}</span> ${esc(L(q.goal))}</p>${wait ? `<p class="muted small">${t('from_date', dateLong(q.from))}</p>` : ''}
+    <p class="rew">${q.reward.P ? `${ICON.P}+${q.reward.P}` : ''} ${q.reward.F ? `${ICON.F}+${q.reward.F}` : ''} ${q.reward.N ? `${ICON.N}+${q.reward.N}` : ''}</p></section>`;
+}
+function queenCard() {
+  const d = gDay(gNow()), e = G.eng[d], st = engStreak(d);
+  const msg = e ? (e.laid ? t('queen_fed', esc(G.name), e.laid) : t('queen_full', esc(G.name))) : t('queen_hungry', esc(G.name));
+  const fnToday = e ? e.fn.length : 0;
+  return `<section class="card queen ${e ? 'fed' : 'hungry'}"><h3>${ICON.N} ${esc(G.name)}</h3><p>${msg}</p>
+    <div class="row2">${fnToday < 2 ? `<button class="btn ${e ? '' : 'primary'}" data-act="fn">${t('field_note')}</button>` : ''}
+    ${e && e.go ? '' : `<button class="btn" data-act="letsgo">${S.conf === 'letsgo' ? t('letsgo_conf') : t('letsgo')}</button>`}</div>
+    <p class="muted small">${t('eng_streak', st)} · ${t('k_eggs', e ? e.laid || 0 : 0, eggsToday())}</p></section>`;
+}
+function buildCard() {
+  if (!G.build) return '';
+  const B = G.build, pct = Math.min(1, (gNow() - B.start) / (B.end - B.start));
+  return `<section class="card"><h3>${t('building', esc(L(BUILDINGS[B.id].name)), roman(B.to))}</h3><div class="prog"><i data-live="bp" style="width:${Math.round(pct * 100)}%"></i></div>
+    <p class="muted small" data-live="bt">${t('ends_in', dur(B.end - gNow()))}</p></section>`;
+}
+function bossCard() {
+  if (!G.q.done.q6) return '';
+  const B = BOSSES.zodarion, r = bossReady('zodarion'), st = G.boss.zodarion || {};
+  if (st.won) return '';
+  const why = r.ok ? '' : r.why === 'date' ? t('boss_date', dateLong(B.from)) : r.why === 'guard' ? t('boss_guard') : r.why === 'rest' ? t('boss_rest', new Date(r.at).toLocaleTimeString(lang() === 'fr' ? 'fr-FR' : 'en-GB', {hour: '2-digit', minute: '2-digit'})) : '';
+  return `<section class="card boss"><div class="pl">${t('plate', B.plate)}</div><h2>${esc(L(B.name))}</h2><p class="lat">${B.latin}</p><p>${esc(L(B.intro))}</p>
+    ${r.ok ? `<button class="btn primary wide" data-act="boss" data-id="zodarion">${t('fight', esc(L(B.name).split(',')[0]))}</button>` : `<p class="muted small">${why}</p>`}</section>`;
+}
+function colonyKpis() {
+  const r = rates(S.ctx);
+  return `<section class="card kpis"><div><span>${t('net')}</span><b class="${r.net < 0 ? 'neg' : ''}">${r.net >= 0 ? '+' : ''}${(r.net * 24).toFixed(0)}/${lang() === 'fr' ? 'j' : 'd'}</b></div>
+    <div><span>${t('k_trail')}</span><b>${Math.round(S.ctx.trail * 100)}%</b></div><div><span>${t('k_combo')}</span><b>×${comboMult(S.ctx.streak).toFixed(2)}</b></div></section>`;
+}
+function colonyCards() {
+  return `${questCard()}${buildCard()}${queenCard()}${bossCard()}${colonyKpis()}
+    <div class="row3"><button class="btn" data-act="jobs">${t('jobs')}</button><button class="btn" data-act="guide">${t('guide')}</button><button class="btn" data-act="journal">${t('journal')}</button></div>
+    ${season(gNow()) === 'winter' ? `<p class="muted small center">${t('winter_note')}</p>` : ''}`;
+}
+function colonyView() {
+  return gbar() + `<div class="scenewrap"><canvas id="cv"></canvas></div><main id="gcards">${colonyCards()}</main>`;
+}
+function mountScene() {
+  const el = $('#cv'); if (!el) return;
+  Scene.mount(el, sceneModel(), id => { if (id) { Scene.zoom(id); openSheet('bld', {id}); } else if (Scene.zoomed) { Scene.zoom(null); closeSheet(); } });
+}
+function refreshColony() {
+  const g = $('.gbar'); if (g) g.outerHTML = gbar();
+  const cards = $('#gcards'); if (cards) cards.innerHTML = colonyCards();
+  Scene.update(sceneModel());
+}
+function liveTick() {
+  if (!G) return;
+  const rr = rates(S.ctx), dtH = (gNow() - G.t) / HOUR;
+  const f = Math.max(0, Math.min(foodCap(), G.res.F + rr.net * dtH));
+  document.querySelectorAll('[data-live=F]').forEach(e => { e.textContent = fmtN(f); });
+  if (G.build) {
+    const B = G.build, pct = Math.min(1, (gNow() - B.start) / (B.end - B.start));
+    const bp = $('[data-live=bp]'); if (bp) bp.style.width = Math.round(pct * 100) + '%';
+    const bt = $('[data-live=bt]'); if (bt) bt.textContent = t('ends_in', dur(B.end - gNow()));
+    if (pct >= 1) { gameUpdate(); render(); }
+  }
+}
+
+/* ---------- feuilles du bas ---------- */
+function sheetBuilding(id) {
+  const B = BUILDINGS[id], lv = G.b[id], un = unlocked(id);
+  if (!un && !lv) return `<h2>${esc(L(B.name))}</h2><p class="muted">${t('locked_b')}</p>`;
+  const k = canBuild(id), to = lv + 1, c = to <= B.max ? buildCost(id, to) : null;
+  const busyHere = G.build && G.build.id === id;
+  let action = '';
+  if (busyHere) action = `<p class="muted">${t('building', esc(L(B.name)), roman(G.build.to))} · ${t('ends_in', dur(G.build.end - gNow()))}</p>`;
+  else if (!c) action = `<p class="muted">${t('max_lv')}</p>`;
+  else action = `<p class="cost"><span>${t('cost')}</span> ${costHtml(c)} · <span>${t('duration')}</span> ${dur(buildTime(id))}</p>
+    ${k.ok ? `<button class="btn primary wide" data-act="dig" data-id="${id}">${lv ? t('upgrade', roman(to)) : t('dig')}</button>` : `<p class="warn">${t(k.why === 'busy' ? 'busy' : k.why === 'P' ? 'miss_P' : 'miss_F')}</p>`}`;
+  return `<div class="pl">${lv ? t('level', roman(lv)) : t('planned')}</div><h2>${esc(L(B.name))}</h2>
+    <p class="note">${esc(L(B.note))}</p>
+    ${lv ? `<p class="eff"><span>${t('effect_now')}</span> ${esc(B.effect[lang()](lv))}</p>` : ''}
+    ${to <= B.max ? `<p class="eff"><span>${t('effect_next')}</span> ${esc(B.effect[lang()](to))}</p>` : ''}${action}`;
+}
+function sheetJobs() {
+  const r = rates(S.ctx), w = workers();
+  const row = j => `<label class="job"><span><b>${t('j_' + j)}</b> · ${jobCount(j)} <i>${t('j_' + j + '_d')}</i></span><input type="range" min="0" max="100" step="5" value="${G.jobs[j]}" data-job="${j}"><em>${G.jobs[j]}%</em></label>`;
+  return `<h2>${t('jobs_t')}</h2><p class="muted small">${w} ${t('W')}</p>${['forage', 'nurse', 'build', 'guard'].map(row).join('')}
+    <p class="small"><b>${t('diet')}</b></p><div class="seg"><button class="btn small ${G.diet === 'normal' ? 'primary' : ''}" data-act="diet" data-v="normal">${t('diet_n')}</button><button class="btn small ${G.diet === 'rich' ? 'primary' : ''}" data-act="diet" data-v="rich">${t('diet_r')}</button></div>
+    <p class="muted small">${t('diet_d')}</p>
+    <div class="kpis"><div><span>${t('prod')}</span><b>${(r.prod * 24).toFixed(1)}</b></div><div><span>${t('eat')}</span><b>${(r.eat * 24).toFixed(1)}</b></div><div><span>${t('net')}</span><b class="${r.net < 0 ? 'neg' : ''}">${(r.net * 24).toFixed(1)}</b></div></div>
+    <p class="muted small center">${lang() === 'fr' ? 'par jour' : 'per day'}</p>`;
+}
+function sheetBoss(id) {
+  const B = BOSSES[id], sc = S.scout || {}, maxF = Math.max(1, workers() - 2);
+  if (S.fighters == null || S.fighters > maxF) S.fighters = Math.min(maxF, Math.max(3, jobCount('guard') + G.pop.major));
+  const tac = S.tactic || 'hold';
+  const opts = shuffled(B.scout.a, 'scout' + id);
+  const power = Math.round(S.fighters * (1 + 0.2 * G.b.guard) * (S.ctx.trail) * (sc.ok ? 1.1 : 1) * (lang() === 'en' ? 1.1 : 1) * TACTICS[tac].dmg * 10) / 10;
+  return `<div class="pl">${t('plate', B.plate)}</div><h2>${esc(L(B.name))}</h2>
+    <h3>${t('scout')}</h3><p>${esc(L(B.scout.text))}</p><p><b>${esc(L(B.scout.q))}</b></p>
+    <div class="opts">${opts.map(o => `<button class="opt ${sc.ans === o.i ? (o.i === B.scout.c ? 'ok' : 'ko') : ''}" data-act="scout" data-i="${o.i}" ${sc.ans != null ? 'disabled' : ''}>${esc(L(o.a))}</button>`).join('')}</div>
+    ${sc.ans != null ? `<p class="small">${sc.ok ? t('scout_ok') : t('scout_ko')}</p>` : ''}
+    <h3>${t('tactic')}</h3><div class="tacs">${Object.keys(TACTICS).map(k => `<button class="tac ${tac === k ? 'on' : ''}" data-act="tactic" data-v="${k}"><b>${esc(L(TACTICS[k].name))}</b><span>${esc(L(TACTICS[k].desc))}</span></button>`).join('')}</div>
+    <h3>${t('fighters', S.fighters)}</h3><input type="range" min="1" max="${maxF}" value="${S.fighters}" data-fighters><p class="muted small">${t('fighters_d')}</p>
+    <p class="kpis"><span>${t('power')}</span> <b>${power}</b></p>
+    <button class="btn primary wide" data-act="fight" data-id="${id}">${t('go_fight')}</button>`;
+}
+function openSheet(kind, o) { S.sheet = {kind, ...o}; renderSheet(); }
+function closeSheet() { S.sheet = null; renderSheet(); if (Scene.zoomed) Scene.zoom(null); }
+function renderSheet() {
+  let el = $('#sheet');
+  if (!S.sheet) { if (el) el.remove(); return; }
+  if (!el) { el = document.createElement('div'); el.id = 'sheet'; document.body.appendChild(el); }
+  const k = S.sheet.kind;
+  const body = k === 'bld' ? sheetBuilding(S.sheet.id) : k === 'jobs' ? sheetJobs() : k === 'boss' ? sheetBoss(S.sheet.id) : '';
+  el.innerHTML = `<div class="sheet-bg" data-act="closesheet"></div><div class="sheet"><button class="x" data-act="closesheet" aria-label="Close">×</button>${body}</div>`;
+}
+
+/* ---------- pages plein écran ---------- */
+function shuffled(arr, seed) {
+  let h = 2166136261; for (const ch of seed) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }
+  const rnd = () => { h += 0x6D2B79F5; let x = h; x = Math.imul(x ^ (x >>> 15), x | 1); x ^= x + Math.imul(x ^ (x >>> 7), x | 61); return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
+  const o = arr.map((a, i) => ({a, i}));
+  for (let i = o.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; }
+  return o;
+}
+function lessonToday() {
+  const d = gDay(gNow()), e = G.eng[d];
+  return LESSONS.find(l => !(G.lessons[l.id] && G.lessons[l.id].pass) && !(G.lessons[l.id] && G.lessons[l.id].d === d)) || null;
+}
+function pageLesson() {
+  const P = S.over, l = LESSONS.find(x => x.id === P.id);
+  if (!l) return `<h1>${t('fn_t')}</h1><p>${t('fn_all')}</p>`;
+  const n = LESSONS.indexOf(l) + 1, done = P.result;
+  const qs = l.q.map((q, qi) => {
+    const opts = shuffled(q.a, l.id + qi);
+    return `<div class="q"><p><b>${qi + 1}.</b> ${esc(q.q)}</p><div class="opts">${opts.map(o => {
+      const sel = P.ans[qi] === o.i, cls = done ? (o.i === q.c ? 'ok' : sel ? 'ko' : '') : sel ? 'sel' : '';
+      return `<button class="opt ${cls}" data-act="fnans" data-q="${qi}" data-i="${o.i}" ${done ? 'disabled' : ''}>${esc(o.a)}</button>`; }).join('')}</div></div>`;
+  }).join('');
+  return `<div class="pl">${t('fn_t')} ${n} · ${l.topic === 'ants' ? 'Myrmecology' : 'QHSE'}</div><h1>${esc(l.title)}</h1>
+    <p class="lesson">${esc(l.text)}</p>
+    <button class="link" data-act="fnfr">${P.fr ? t('fn_hide_fr') : t('fn_show_fr')}</button>
+    ${P.fr ? `<p class="lesson fr">${esc(l.fr)}</p>` : ''}${qs}
+    ${done ? `<p class="result ${done.pass ? 'ok' : 'ko'}">${done.pass ? t('fn_ok', done.score, done.nec) : t('fn_ko', done.score)}${done.pass && done.noFr ? '<br>' + t('fn_bonus') : ''}${done.laid ? '<br><b>' + t('laid_toast', esc(G.name), done.laid) + '</b>' : done.pass ? '<br>' + t('queen_full', esc(G.name)) : ''}</p>
+      <button class="btn wide" data-act="closeover">${t('continue')}</button>` : `<button class="btn primary wide" data-act="fncheck">${t('fn_check')}</button>`}`;
+}
+function pageGuide() {
+  const P = S.over;
+  if (P.id) {
+    const g = GUIDE[P.id];
+    return `<div class="pl">${t('plate', g.plate)}</div><h1>${esc(L(g.name))}</h1><p class="lat">${esc(g.latin)}</p>
+      <canvas id="platecv" class="platecv"></canvas>${g.text[lang()].map(p => `<p>${esc(p)}</p>`).join('')}
+      <p class="muted small"><b>${t('sources')}</b> · ${g.src.map(esc).join(' · ')}</p>`;
+  }
+  return `<h1>${t('guide')}</h1>${Object.keys(GUIDE).map(k => {
+    const g = GUIDE[k], open = !g.locked || (k === 'zodarion' && G.boss.zodarion && G.boss.zodarion.won);
+    return open ? `<button class="entry" data-act="guideid" data-id="${k}"><span class="pl">${t('plate', g.plate)}</span><b>${esc(L(g.name))}</b><i>${esc(g.latin)}</i></button>`
+      : `<div class="entry locked"><span class="pl">${t('plate', g.plate)}</span><b>?</b><i>${t('unknown')}</i></div>`;
+  }).join('')}`;
+}
+function pageJournal() {
+  const qs = QUESTS.filter(q => G.q.done[q.id]);
+  const fmt = ts => { const d = new Date(ts); return `${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+  return `<h1>${t('journal')}</h1><p class="pl">${t('chapter1')}</p>
+    ${qs.map(q => `<p class="jq"><span class="pl">${t('plate', q.plate)}</span> ${esc(L(q.title))}</p>`).join('') || `<p class="muted">—</p>`}
+    <h3>${lang() === 'fr' ? 'Carnet' : 'Notebook'}</h3><ul class="log">${G.log.slice(0, 40).map(l => `<li><span class="muted small">${fmt(l.ts)}</span> ${esc(lang() === 'fr' ? l.fr : l.en)}</li>`).join('')}</ul>`;
+}
+function pagePrologue() {
+  return `<div class="pl">${t('chapter1')}</div><h1>${esc(L(PROLOGUE.title))}</h1><canvas id="platecv" class="platecv"></canvas>
+    <p class="lesson">${esc(L(PROLOGUE.text))}</p><form data-form="queen"><p><b>${esc(L(PROLOGUE.ask))}</b></p>
+    <input name="qn" maxlength="24" value="Cruenta" aria-label="${esc(t('name_ph'))}" autocomplete="off"><button class="btn primary wide">${t('begin')}</button></form>
+    <p class="center"><button class="langb" data-act="lang">${lang() === 'fr' ? 'EN' : 'FR'}</button></p>`;
+}
+function pageBattle() {
+  const R = S.over.res, done = S.over.done, B = BOSSES[S.over.id];
+  const lost = R.lost.minor + R.lost.major;
+  return `<div class="battle"><canvas id="bcv"></canvas>${done ? '' : `<button class="btn small skip" data-act="bskip">${t('skip')}</button>`}</div>
+    ${done ? `<div class="bres ${R.win ? 'win' : 'lose'}"><h1>${R.win ? t('victory') : t('defeat')}</h1><p>${esc(L(R.win ? B.win : B.lose))}</p>
+      <p>${t('losses', lost ? lost : t('none'))}</p>${R.rew ? `<p class="rew">${ICON.P}+${R.rew.P} ${ICON.F}+${R.rew.F}</p>` : ''}
+      <button class="btn primary wide" data-act="closeover">${t('continue')}</button></div>` : ''}`;
+}
+function renderOver() {
+  let el = $('#over');
+  if (!S.over) { if (el) el.remove(); document.body.classList.remove('noscroll'); return; }
+  if (!el) { el = document.createElement('div'); el.id = 'over'; document.body.appendChild(el); }
+  document.body.classList.add('noscroll');
+  const k = S.over.kind;
+  if (k === 'battle' && S.over.started && !S.over.done) return;
+  if (k === 'battle' && S.over.done && $('#bcv')) {
+    const sk = $('.battle .skip'); if (sk) sk.remove();
+    if (!$('.bres')) { const tmp = document.createElement('div'); tmp.innerHTML = pageBattle(); const r = tmp.querySelector('.bres'); if (r) el.querySelector('.page').appendChild(r); }
+    return;
+  }
+  const body = k === 'lesson' ? pageLesson() : k === 'guide' ? pageGuide() : k === 'journal' ? pageJournal() : k === 'prologue' ? pagePrologue() : k === 'battle' ? pageBattle() : '';
+  el.className = k === 'battle' ? 'dark' : '';
+  el.innerHTML = (k === 'prologue' || k === 'battle' ? '' : `<button class="back" data-act="closeover" aria-label="Back">←</button>`) + `<div class="page">${body}</div>`;
+  const pc = $('#platecv');
+  if (pc) { const w = pc.clientWidth; pc.width = Math.round(w * 2); pc.height = Math.round(w * 2 * 0.62); drawPlate(pc, k === 'prologue' ? 'cruentatus' : S.over.id); }
+  if (k === 'battle' && !S.over.started) {
+    S.over.started = true;
+    const bc = $('#bcv');
+    Battle.start(bc, BOSSES[S.over.id], S.over.res, () => { S.over.done = true; renderOver(); gSave(); });
+  }
+}
+function openOver(kind, o) { if (!S.over) history.pushState({o: 1}, ''); S.over = {kind, ...o}; renderOver(); window.scrollTo(0, 0); }
+function closeOver() { S.over = null; renderOver(); render(); }
+
+/* ---------- tableaux de bord ---------- */
+function bars(vals, labels, max, cls) {
+  const w = 300, h = 110, n = vals.length, bw = w / n;
+  return `<svg viewBox="0 0 ${w} ${h + 18}" class="chart ${cls || ''}">${vals.map((v, i) => {
+    const a = v[0] || 0, b = v[1] || 0, ha = max ? a / max * h : 0, hb = max ? b / max * h : 0;
+    return `<rect x="${i * bw + 2}" y="${h - ha}" width="${bw - 4}" height="${ha}" class="b1"/><rect x="${i * bw + 2}" y="${h - ha - hb}" width="${bw - 4}" height="${hb}" class="b2"/>
+      <text x="${i * bw + bw / 2}" y="${h + 13}" text-anchor="middle">${labels[i]}</text>`; }).join('')}<line x1="0" y1="${h}" x2="${w}" y2="${h}" class="axis"/></svg>`;
+}
+function line(vals, labels) {
+  const w = 300, h = 100, max = Math.max(1, ...vals), n = vals.length;
+  const pts = vals.map((v, i) => `${(i / Math.max(1, n - 1)) * w},${h - v / max * (h - 6)}`).join(' ');
+  return `<svg viewBox="0 0 ${w} ${h + 18}" class="chart"><polyline points="${pts}" class="ln"/>${vals.map((v, i) => `<circle cx="${(i / Math.max(1, n - 1)) * w}" cy="${h - v / max * (h - 6)}" r="2.6" class="pt"/>`).join('')}
+    ${labels.map((l, i) => l ? `<text x="${(i / Math.max(1, n - 1)) * w}" y="${h + 14}" text-anchor="middle">${l}</text>` : '').join('')}<line x1="0" y1="${h}" x2="${w}" y2="${h}" class="axis"/></svg>`;
+}
+function reportsView() {
+  const tab = S.rtab || 'study', C = S.ctx, d0 = gDay(gNow());
+  const seg = `<div class="seg big"><button class="btn small ${tab === 'study' ? 'primary' : ''}" data-act="rtab" data-v="study">${t('r_study')}</button><button class="btn small ${tab === 'colony' ? 'primary' : ''}" data-act="rtab" data-v="colony">${t('r_colony')}</button></div>`;
+  const tile = (lab, big, sub, cls) => `<div class="tile ${cls || ''}"><span>${lab}</span><b>${big}</b>${sub ? `<i>${sub}</i>` : ''}</div>`;
+  let body = '';
+  if (tab === 'study') {
+    const days = []; for (let i = 13; i >= 0; i--) days.push(addDays(d0, -i));
+    const vals = days.map(d => { const m = C.minutes[d] || {on: 0, off: 0}; return [m.on, m.off]; });
+    const max = Math.max(30, ...vals.map(v => v[0] + v[1]));
+    const hm = m => `${Math.floor(m / 60)} h ${pad(m % 60)}`;
+    const wk = days.slice(-7).reduce((s, d) => s + ((C.minutes[d] || {}).on || 0) + ((C.minutes[d] || {}).off || 0), 0);
+    const td = (C.minutes[d0] || {on: 0, off: 0}); const tot = Object.keys(C.minutes).filter(d => d >= GAME_START).reduce((s, d) => s + C.minutes[d].on + C.minutes[d].off, 0);
+    const onTot = Object.keys(C.minutes).filter(d => d >= addDays(d0, -29)).reduce((s, d) => s + C.minutes[d].on, 0), allTot = Object.keys(C.minutes).filter(d => d >= addDays(d0, -29)).reduce((s, d) => s + C.minutes[d].on + C.minutes[d].off, 0);
+    const month = d0.slice(0, 7), engM = Object.keys(G.eng).filter(d => d.startsWith(month)).length;
+    const nRead = S.idx.courses.filter(c => C.st.read[c.key]).length;
+    body = `<div class="tiles">${tile(t('k_time'), hm(td.on + td.off), `${t('k_week')} : ${hm(wk)} · ${t('k_total')} : ${hm(tot)}`)}
+      ${tile(t('k_combo'), C.streak + (lang() === 'fr' ? ' j' : ' d'), t('k_combo_d', comboMult(C.streak).toFixed(2), C.best))}
+      ${tile(t('k_missions'), `${C.rate7}%`, `7 ${lang() === 'fr' ? 'jours' : 'days'} · 30 : ${C.rate30}%`)}
+      ${tile(t('k_onplan'), allTot ? Math.round(100 * onTot / allTot) + '%' : '—', lang() === 'fr' ? '30 derniers jours' : 'last 30 days')}
+      ${tile(t('k_eng'), engStreak(d0) + (lang() === 'fr' ? ' j' : ' d'), t('k_eng_d', engM, engM > 1 ? 's' : ''))}
+      ${tile(t('k_courses'), `${nRead}/${S.idx.courses.length}`, '')}
+      ${tile(t('k_exam'), `${Math.round(100 * nRead / S.idx.courses.length)}%`, t('k_exam_d', diffDays(d0, S.idx.conj)))}</div>
+      <section class="card"><h3>${t('c_minutes')}</h3>${bars(vals, days.map(d => parseD(d).getDate()), max)}
+      <p class="legend"><i class="b1"></i>${t('c_onplan')} <i class="b2"></i>${t('c_offplan')}</p></section>`;
+  } else {
+    const r = rates(C), hist = Object.keys(G.hist).sort().slice(-13);
+    const pop = hist.map(d => G.hist[d].w).concat([workers()]), food = hist.map(d => G.hist[d].F).concat([Math.round(G.res.F)]);
+    const lab = hist.map(d => parseD(d).getDate()).concat([parseD(d0).getDate()]);
+    const w7 = G.hist[addDays(d0, -7)] ? G.hist[addDays(d0, -7)].w : (hist.length ? G.hist[hist[0]].w : workers());
+    const br = {egg: 0, larva: 0, pupa: 0}; for (const x of G.brood) br[x.st]++;
+    const auto = r.net >= 0 ? '∞' : t('k_days', Math.floor(G.res.F / (-r.net * 24)));
+    const def = Math.round((jobCount('guard') + 2 * Math.min(G.pop.major, jobCount('guard'))) * (1 + 0.2 * G.b.guard) * C.trail * 10) / 10;
+    body = `<div class="tiles">${tile(t('k_workers'), workers(), `${G.pop.minor} minors · ${G.pop.major} majors · ${t('k_growth', workers() - w7)}`)}
+      ${tile(t('k_brood'), G.brood.length, `${br.egg} ${lang() === 'fr' ? 'œufs' : 'eggs'} · ${br.larva} ${lang() === 'fr' ? 'larves' : 'larvae'} · ${br.pupa} cocons`)}
+      ${tile(t('k_food'), `${fmtN(G.res.F)}/${foodCap()}`, `${t('prod')} ${(r.prod * 24).toFixed(0)} · ${t('eat')} ${(r.eat * 24).toFixed(0)} ${lang() === 'fr' ? 'par jour' : 'per day'}`)}
+      ${tile(t('k_net'), `${r.net >= 0 ? '+' : ''}${(r.net * 24).toFixed(1)}`, `${t('k_autonomy')} : ${auto}`, r.net < 0 ? 'neg' : '')}
+      ${tile(t('k_trail'), Math.round(C.trail * 100) + '%', lang() === 'fr' ? 'selon tes 3 derniers jours de révision' : 'from your last 3 days of study')}
+      ${tile(t('k_def'), def, `${jobCount('guard')} ${lang() === 'fr' ? 'gardes' : 'guards'}`)}
+      ${tile(t('k_queen'), `${eggsToday()}`, lang() === 'fr' ? 'œufs par jour d’anglais' : 'eggs per English day')}</div>
+      <section class="card"><h3>${t('c_pop')}</h3>${line(pop, lab)}</section><section class="card"><h3>${t('c_food')}</h3>${line(food, lab)}</section>
+      <section class="card"><h3>${t('buildings')}</h3><ul class="log">${BUILD_ORDER.filter(id => G.b[id]).map(id => `<li>${esc(L(BUILDINGS[id].name))} · ${roman(G.b[id])}</li>`).join('')}</ul></section>`;
+  }
+  return `<header class="top"><h1>${t('nav_reports')}</h1></header><main>${seg}${body}</main>`;
+}

@@ -53,8 +53,12 @@ def stamp_shell():
     import re
     docs = os.path.join(ROOT, 'docs')
     h = hashlib.sha256()
-    for f in ['index.html', 'app.js', 'style.css', 'manifest.webmanifest'] + ['icons/' + x for x in sorted(os.listdir(os.path.join(docs, 'icons')))]:
-        h.update(open(os.path.join(docs, f), 'rb').read())
+    files = []
+    for dp, dn, fn in os.walk(docs):
+        dn[:] = [d for d in dn if d != 'data']
+        files += [os.path.relpath(os.path.join(dp, f), docs) for f in fn if f != 'sw.js']
+    for f in sorted(files):
+        h.update(f.encode()); h.update(open(os.path.join(docs, f), 'rb').read())
     sw = os.path.join(docs, 'sw.js')
     t = open(sw, encoding='utf-8').read()
     t2 = re.sub(r"const SHELL_V = '[^']*';", "const SHELL_V = 'sp-shell-%s';" % h.hexdigest()[:10], t)

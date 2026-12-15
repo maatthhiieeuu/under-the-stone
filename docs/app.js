@@ -1,8 +1,8 @@
 'use strict';
-/* Sentinelles · poche — les cours du Master, même sans réseau.
-   Les cours sont chiffrés (AES-GCM) ; la clé, dérivée du mot de passe, reste dans le téléphone.
-   Les lectures faites ici sont gardées dans le téléphone et se reportent dans Sentinelles par un code. */
-const APP_V = '1.0.0';
+/* Sous la pierre (Under the Stone) — l'appli de poche de Matt : ses cours du Master lisibles sans réseau,
+   et la colonie de Camponotus cruentatus que ses révisions font vivre. Les cours sont chiffrés (AES-GCM) ;
+   la clé reste dans le téléphone. Les lectures se reportent dans Sentinelles par un code. */
+const APP_V = '2.0.0';
 
 /* ---------- outils ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -10,27 +10,26 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&am
 const pad = n => String(n).padStart(2, '0');
 const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
 const parseD = s => { const [y, m, d] = String(s).split('-').map(Number); return new Date(y, (m || 1) - 1, d || 1); };
-const today = () => ymd(new Date());
+const today = () => ymd(new Date(typeof gNow === 'function' ? gNow() : Date.now()));
 const addDays = (s, n) => { const d = parseD(s); d.setDate(d.getDate() + n); return ymd(d); };
 const diffDays = (a, b) => Math.round((parseD(b) - parseD(a)) / 864e5);
 const fmtD = s => { s = String(s || '').slice(0, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return ''; const [y, m, d] = s.split('-'); return d + '/' + m; };
-const JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
-const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 const capF = s => s.charAt(0).toUpperCase() + s.slice(1);
-const dayLong = s => { const d = parseD(s); return capF(JOURS[d.getDay()]) + ' ' + d.getDate() + ' ' + MOIS[d.getMonth()]; };
-const dayShort = s => { const d = parseD(s); return capF(JOURS[d.getDay()]) + ' ' + d.getDate(); };
+const dayName = d => t('days')[parseD(d).getDay()];
+const dateLong = s => { const d = parseD(s); return lang() === 'fr' ? `${dayName(s)} ${d.getDate()} ${t('months')[d.getMonth()]}` : `${dayName(s)} ${d.getDate()} ${t('months')[d.getMonth()]}`; };
+const dayShort = s => capF(dayName(s)).slice(0, 3) + ' ' + parseD(s).getDate();
 const rid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-const norm = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-const stageTxt = s => s === 'x' ? 'révision d’entretien' : s === 'F' ? 'révision finale' : 'rappel J+' + s;
+const norm = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const stageTxt = s => s === 'x' ? t('review_x') : s === 'F' ? t('review_f') : t('review', s);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 /* ---------- état local ---------- */
 const LS = 'sp1';
 function loadSt() {
-  const d = {k: '', built: '', log: [], prefs: {fs: 17, theme: 'auto'}, pos: {}, have: {}};
+  const d = {k: '', built: '', log: [], prefs: {fs: 17, theme: 'auto', lang: 'en'}, pos: {}, have: {}};
   try { const o = JSON.parse(localStorage.getItem(LS) || '{}'); return Object.assign(d, o, {prefs: Object.assign(d.prefs, o.prefs || {})}); } catch (e) { return d; }
 }
-const S = {st: loadSt(), key: null, idx: null, view: 'home', reader: null, prev: 'home', q: '', texts: {}, plain: {}, dl: null, lockErr: '', busy: false, inst: null, conf: ''};
+const S = {st: loadSt(), key: null, idx: null, view: 'colony', reader: null, prev: 'colony', q: '', texts: {}, plain: {}, dl: null, lockErr: '', busy: false, inst: null, conf: '', over: null, sheet: null, ctx: null};
 function save() { try { localStorage.setItem(LS, JSON.stringify(S.st)); } catch (e) {} }
 
 /* ---------- chiffrement ---------- */
@@ -160,18 +159,72 @@ function mission() {
   return m;
 }
 
-/* ---------- actions ---------- */
-function act(t, k) {
-  const d = today();
-  if (actOn(t, k, d)) return;
-  S.st.log.push({id: rid(), t, k, d, ts: Date.now()});
-  save();
-  toast(t === 'cc' ? 'Cours complet lu : c’est noté. Tu le reporteras dans Sentinelles.' : 'Fiche lue : c’est noté.');
-  render();
+/* ---------- révisions : historique, séries, crédits du jeu ---------- */
+const MINS = {cc: 30, rev: 10, fiche: 5};
+function studyCtx() {
+  const st = effective(), d0 = today(), cache = {};
+  const missionOn = d => cache[d] || (cache[d] = d === d0 ? mission() : buildPlan(1, strip(st, d), d)[0]);
+  const ratio = d => {
+    const m = missionOn(d), items = m.items.filter(it => it.type === 'read' || it.type === 'rev');
+    if (m.rest || !items.length) return null;
+    const ok = items.filter(it => it.type === 'read' ? st.read[it.key] === d : (doneOn(st.rem[it.key], d) || (st.fiche[it.key] && (st.fiche[it.key].last === d || st.fiche[it.key].d === d)))).length;
+    return ok / items.length;
+  };
+  /* série : jours de mission complète d'affilée (repos neutres) */
+  let streak = 0, d = d0;
+  if (ratio(d0) !== 1) d = addDays(d0, -1);
+  for (let i = 0; i < 120; i++) { const r = ratio(d); if (r === null) { d = addDays(d, -1); continue; } if (r < 1) break; streak++; d = addDays(d, -1); }
+  let best = streak, cur = 0;
+  for (let i = 60; i >= 1; i--) { const r = ratio(addDays(d0, -i)); if (r === null) continue; cur = r === 1 ? cur + 1 : 0; best = Math.max(best, cur); }
+  /* force des pistes : les trois derniers jours de révision (hors repos) */
+  let trail = 0.5, w = [0.3, 0.2, 0.1], k = 0; d = addDays(d0, -1);
+  for (let i = 0; i < 14 && k < 3; i++) { const r = ratio(d); if (r !== null) { trail += w[k] * r; k++; } d = addDays(d, -1); }
+  if (k === 0) trail = 1;
+  /* taux de missions accomplies */
+  const rate = n => { let ok = 0, all = 0; for (let i = 1; i <= n; i++) { const r = ratio(addDays(d0, -i)); if (r === null) continue; all++; if (r === 1) ok++; } return all ? Math.round(100 * ok / all) : 0; };
+  let missionDays = 0; for (let x = GAME_START; x <= d0; x = addDays(x, 1)) if (ratio(x) === 1) missionDays++;
+  /* événements d'étude datés, au plan ou hors plan */
+  const ev = [];
+  const add = (id, ty, key, dd, s) => { if (dd >= GAME_START && dd <= d0 && byKey(key)) ev.push({id, t: ty, k: key, d: dd, base: MINS[ty], s}); };
+  for (const key in st.read) add('cc|' + key, 'cc', key, st.read[key]);
+  for (const key in st.rem) { const R = st.rem[key] || {}; for (const s of ['3', '7', '14', '30', 'F']) if (R[s]) add(`rv|${key}|${s}`, 'rev', key, R[s], s); for (const x of R.x || []) add(`rv|${key}|x|${x}`, 'rev', key, x, 'x'); }
+  for (const key in st.fiche) { const f = st.fiche[key]; for (const dd of new Set([f.d, f.last])) if (!ev.some(e => e.t === 'rev' && e.k === key && e.d === dd)) add(`fi|${key}|${dd}`, 'fiche', key, dd); }
+  const minutes = {};
+  for (const e of ev) {
+    const m = missionOn(e.d);
+    e.planned = m.items.some(it => it.key === e.k && (e.t === 'cc' ? it.type === 'read' : it.type === 'rev'));
+    e.en = !!S.st.log.find(a => a.k === e.k && a.d === e.d && a.en && (e.t === 'cc' ? a.t === 'cc' : a.t === 'rev'));
+    const mm = minutes[e.d] || (minutes[e.d] = {on: 0, off: 0}); mm[e.planned ? 'on' : 'off'] += e.base;
+  }
+  return {st, events: ev, streak, best, trail: Math.max(0.5, Math.min(1.1, trail)), rate7: rate(7), rate30: rate(30), missionDays, minutes, missionOn};
 }
-function undo(t, k) {
-  const d = today(), i = S.st.log.findIndex(a => a.t === t && a.k === k && a.d === d && !a.sent);
-  if (i >= 0) { S.st.log.splice(i, 1); save(); toast('Annulé.'); render(); }
+let pendingToasts = [];
+function gameUpdate() {
+  if (!S.idx) return;
+  S.ctx = studyCtx();
+  if (!G) return;
+  gSim(S.ctx);
+  const lay = gTryLay(false); if (lay) pendingToasts.push(t('laid_toast', G.name, lay));
+  const cr = gCredit(S.ctx.events, S.ctx.streak);
+  for (const e of cr.slice(-3)) pendingToasts.push(t('credit', e.p, e.k + (e.t === 'cc' ? '-CC' : '-Rev')) + (e.planned ? '' : ' ' + t('off_plan_note')));
+  const qd = gQuests({...S.ctx, lang: lang()});
+  for (const q of qd) pendingToasts.push(`${t('plate', q.plate)} · ${L(q.title)} ✓`);
+  gSave();
+  if (pendingToasts.length) { const m = pendingToasts.join('\n'); pendingToasts = []; setTimeout(() => toast(m), 150); }
+}
+
+/* ---------- actions ---------- */
+function act(ty, k) {
+  const d = today();
+  if (actOn(ty, k, d)) return;
+  S.st.log.push({id: rid(), t: ty, k, d, ts: Date.now(), en: lang() === 'en'});
+  save();
+  toast(ty === 'cc' ? t('noted_cc') : t('noted_rev'));
+  gameUpdate(); render();
+}
+function undo(ty, k) {
+  const d = today(), i = S.st.log.findIndex(a => a.t === ty && a.k === k && a.d === d && !a.sent);
+  if (i >= 0) { S.st.log.splice(i, 1); save(); toast(t('undone')); render(); }
 }
 const pending = () => S.st.log.filter(a => !a.sent);
 function b64urlDec(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return new TextDecoder().decode(unb64(s)); }
@@ -187,12 +240,11 @@ function importSnap(code) {
   for (const a of S.st.log) if (!a.sent && ids.has(a.id)) a.sent = ts;
   save(); return 'ok';
 }
-const SNAP_MSG = {ok: 'Planning mis à jour depuis Sentinelles.', old: 'Ta poche avait déjà ce planning, ou un plus récent.', bad: 'Ce code de Sentinelles est illisible : recopie-le en entier.'};
 function readHash() {
   const h = location.hash; if (!/^#s=/.test(h)) return;
   const r = importSnap(decodeURIComponent(h.slice(3)));
   try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
-  S.hashMsg = SNAP_MSG[r];
+  S.hashMsg = t('snap_' + r);
 }
 function prune() {
   const lim = Date.now() - 120 * 864e5, n = S.st.log.length;
@@ -214,10 +266,10 @@ async function unlock(pass) {
     try { idx = await getEnc('data/index.enc', key); } catch (e) { if (e.name === 'OperationError') throw new Error('pass'); throw e; }
     S.key = key; S.idx = idx;
     S.st.k = b64(new Uint8Array(await crypto.subtle.exportKey('raw', key))); S.st.built = meta.built; save();
-    S.busy = false; S.view = 'home'; render(); fetchAll();
+    S.busy = false; S.view = 'colony'; render(); fetchAll();
   } catch (e) {
     S.busy = false;
-    S.lockErr = e.message === 'pass' ? 'Ce n’est pas le bon mot de passe.' : navigator.onLine ? 'Impossible d’ouvrir les cours pour le moment. Réessaie.' : 'Il faut du réseau pour la toute première ouverture.';
+    S.lockErr = e.message === 'pass' ? t('bad_pass') : navigator.onLine ? t('cant_open') : t('first_net');
     render();
   }
 }
@@ -226,14 +278,14 @@ async function openIndex() {
     S.key = await crypto.subtle.importKey('raw', unb64(S.st.k), 'AES-GCM', true, ['decrypt']);
     S.idx = await getEnc('data/index.enc');
   } catch (e) {
-    if (e.name === 'OperationError') { S.st.k = ''; save(); S.key = null; S.lockErr = 'Les cours ont été protégés par un nouveau mot de passe : saisis-le.'; }
-    else S.err = 'Les cours ne sont pas encore dans ce téléphone : ouvre l’appli une fois avec du réseau.';
+    if (e.name === 'OperationError') { S.st.k = ''; save(); S.key = null; S.lockErr = t('new_pass'); }
+    else S.err = t('not_here');
   }
   render();
   if (S.idx) { checkUpdate(); fetchAll(); }
 }
 async function checkUpdate(manual) {
-  if (!navigator.onLine || !S.key) { if (manual) toast('Pas de réseau : réessaie plus tard.'); return; }
+  if (!navigator.onLine || !S.key) { if (manual) toast(t('no_net')); return; }
   try {
     const meta = await getJSON('data/meta.json');
     if (meta.built !== S.st.built || manual) {
@@ -241,9 +293,9 @@ async function checkUpdate(manual) {
       const changed = meta.built !== S.st.built;
       S.idx = idx; S.st.built = meta.built; save(); S.texts = {}; S.plain = {};
       render(); await fetchAll();
-      if (manual) toast(changed ? 'Cours mis à jour.' : 'Tes cours sont déjà à jour.');
+      if (manual) toast(changed ? t('updated') : t('up_to_date'));
     }
-  } catch (e) { if (manual) toast('La mise à jour n’a pas abouti.'); }
+  } catch (e) { if (manual) toast(t('upd_fail')); }
 }
 async function fetchAll() {
   if (!S.idx || S.dl) return;
@@ -271,7 +323,7 @@ async function openDoc(id, kind, hl) {
   if (S.view !== 'read') { S.prev = S.view; history.pushState({r: 1}, ''); }
   S.view = 'read'; S.reader = {id, kind, hl: hl || '', busy: true}; render(); window.scrollTo(0, 0);
   try { const d = await text(c); S.reader.html = kind === 'cc' ? d.cc : d.rev; }
-  catch (e) { S.reader.err = navigator.onLine ? 'Ce document n’a pas pu être ouvert.' : 'Ce cours n’est pas encore dans ton téléphone : ouvre l’appli une fois avec du réseau.'; }
+  catch (e) { S.reader.err = navigator.onLine ? t('doc_err') : t('doc_off'); }
   S.reader.busy = false; render();
   const art = $('article');
   if (art) {
@@ -323,175 +375,273 @@ async function search(q) {
 function applyPrefs() {
   const p = S.st.prefs, dark = p.theme === 'dark' || (p.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.documentElement.lang = lang();
   document.documentElement.style.setProperty('--fs', p.fs + 'px');
-  const m = $('meta[name=theme-color]'); if (m) m.content = dark ? '#0f0c26' : '#1b1446';
+  const m = $('meta[name=theme-color]'); if (m) m.content = dark ? '#1b1510' : '#efe5cf';
 }
-let toastT = 0;
+let toastT = 0, toastAt = 0;
 function toast(msg) {
   let el = $('.toast'); if (!el) { el = document.createElement('div'); el.className = 'toast'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
-  el.textContent = msg; clearTimeout(toastT); toastT = setTimeout(() => el.remove(), 3200);
+  else if (Date.now() - toastAt < 1500 && el.textContent && el.textContent !== msg) msg = el.textContent + '\n' + msg;
+  el.textContent = msg; toastAt = Date.now(); clearTimeout(toastT); toastT = setTimeout(() => el.remove(), 3600 + Math.min(3000, msg.length * 20));
 }
-function hdr(sub) {
-  const on = navigator.onLine, j = S.idx ? diffDays(today(), S.idx.conj) : 0;
-  return `<header class="top"><div class="row"><h1><img src="icons/icon-192.png" alt="">Sentinelles</h1><span class="chip ${on ? '' : 'off'}">${on ? 'En ligne' : 'Hors ligne'}</span></div>
-    ${sub || (j > 0 ? `<p class="sub"><span class="big">J-${j}</span> avant la Conjonction : partiels du 22 au 26 février</p>` : '')}</header>`;
+function hdr(title, sub) {
+  const on = navigator.onLine;
+  return `<header class="top"><div class="row"><h1>${title}</h1><span class="chip ${on ? '' : 'off'}">${on ? t('online') : t('offline')}</span><button class="langb" data-act="lang">${lang() === 'fr' ? 'FR' : 'EN'}</button></div>${sub || ''}</header>`;
 }
 function statusLine(c, st) {
   const r = st.read[c.key], f = st.fiche[c.key];
-  return (r ? 'Cours lu le ' + fmtD(r) : 'Cours pas encore lu') + (f ? ' · fiche lue le ' + fmtD(f.last) : '');
+  return (r ? t('read_on', fmtD(r)) : t('not_read')) + (f ? t('sheet_on', fmtD(f.last)) : '');
+}
+function gain(it) {
+  const base = it.type === 'read' ? 30 : 10, v = Math.round(base * comboMult(S.ctx ? S.ctx.streak : 0) * (lang() === 'en' ? EN_BONUS : 1));
+  return `<em class="gain">${ICON.P}+${v}</em>`;
 }
 function homeView() {
-  const m = mission(), done = m.items.filter(i => i.done).length, pend = pending().length, st = effective();
-  const next = buildPlan(7, st, addDays(today(), 1));
-  const items = m.rest ? '<p class="muted">Dimanche : repos. Ta mission reprend demain.</p>' : m.items.length ? m.items.map(it => {
-    if (it.type === 'rituel') return `<div class="item ${it.done ? 'done' : ''}"><div class="ico">✦</div><div class="t"><b>Rituel de questions</b><span>À faire dans Sentinelles, avec du réseau · ${it.min} min</span></div>${it.done ? '<span class="okmark" aria-label="fait">✓</span>' : ''}</div>`;
+  const m = mission(), done = m.items.filter(i => i.done).length, pend = pending().length, st = S.ctx ? S.ctx.st : effective();
+  const next = buildPlan(7, st, addDays(today(), 1)), j = diffDays(today(), S.idx.conj);
+  const items = m.rest ? `<p class="muted">${t('rest_day')}</p>` : m.items.length ? m.items.map(it => {
+    if (it.type === 'rituel') return `<div class="item ${it.done ? 'done' : ''}"><div class="ico">✦</div><div class="t"><b>${t('ritual')}</b><span>${t('ritual_sub', it.min)}</span></div>${it.done ? '<span class="okmark">✓</span>' : ''}</div>`;
     const c = byKey(it.key); if (!c) return '';
-    const doc = it.type === 'read' ? c.key + '-CC' : c.key + '-Rev', what = it.type === 'read' ? 'Première lecture du cours complet' : capF(stageTxt(it.stage));
-    return `<div class="item ${it.done ? 'done' : ''}"><div class="ico">${it.type === 'read' ? '📖' : '🔁'}</div><div class="t"><b>${esc(doc)}</b><span>${esc(what)} · ${it.min} min${it.late ? '<span class="tag">en retard</span>' : ''}</span></div>
-      ${it.done ? '<span class="okmark" aria-label="fait">✓</span>' : `<button class="btn small primary" data-act="open" data-id="${c.id}" data-k="${it.type === 'read' ? 'cc' : 'rev'}">Lire</button>`}</div>`;
-  }).join('') : '<p class="muted">Rien de prévu aujourd’hui : relis la fiche de ton choix.</p>';
-  const days = next.map(d => `<li><b>${esc(dayShort(d.date))}</b><span>${d.rest ? 'repos' : d.items.length ? d.items.map(it => esc(it.type === 'read' ? it.key + '-CC' : it.key + '-Rev')).join(', ') : 'rien de prévu'}</span></li>`).join('');
-  const inst = S.inst && !matchMedia('(display-mode: standalone)').matches ? `<div class="banner"><b>Installe l’appli sur ton écran d’accueil pour l’ouvrir sans réseau.</b><button class="btn small primary" data-act="install">Installer</button></div>` : '';
-  const dl = S.dl ? `<div class="banner"><b>Téléchargement des cours pour le hors-ligne : <span id="dl">${S.dl.n} / ${S.dl.of}</span></b></div>`
-    : !allHere() ? `<div class="banner"><b>${navigator.onLine ? 'Certains cours ne sont pas encore dans ton téléphone.' : 'Certains cours ne sont pas encore dans ton téléphone : ouvre l’appli avec du réseau.'}</b>${navigator.onLine ? '<button class="btn small" data-act="fetch">Télécharger</button>' : ''}</div>` : '';
-  const sync = pend ? `<div class="banner"><b>${pend} lecture${pend > 1 ? 's' : ''} à reporter dans Sentinelles.</b><button class="btn small" data-act="nav" data-v="sync">Reporter</button></div>` : '';
-  return hdr() + `<main>${inst}${dl}${sync}
-    <section class="card"><h2>Mission du jour</h2><p class="muted small">${esc(dayLong(today()))}${m.items.length ? ` · ${done} / ${m.items.length} · ${m.min} min` : ''}</p>
-      ${m.items.length ? `<div class="prog"><i style="width:${m.items.length ? Math.round(100 * done / m.items.length) : 0}%"></i></div>` : ''}${items}
-      ${m.items.length && done === m.items.length ? '<p class="small" style="margin:10px 0 0"><b>Mission accomplie.</b> Pense à la reporter dans Sentinelles pour décoder ton fragment du Signal.</p>' : ''}</section>
-    <section class="card"><h2>Les prochains jours</h2><ul class="days">${days}</ul></section>
-    <p class="muted small" style="text-align:center">Cours du ${esc(fmtD(S.idx.built.slice(0, 10)))} · ${allHere() ? 'tout est disponible hors ligne' : 'téléchargement incomplet'}</p></main>`;
+    const doc = it.type === 'read' ? c.key + '-CC' : c.key + '-Rev', what = it.type === 'read' ? t('first_read') : stageTxt(it.stage);
+    return `<div class="item ${it.done ? 'done' : ''}"><div class="ico">${it.type === 'read' ? '❧' : '↻'}</div><div class="t"><b>${esc(doc)}</b><span>${esc(what)} · ${it.min} min${it.late ? `<span class="tag">${t('late')}</span>` : ''} ${it.done ? '' : gain(it)}</span></div>
+      ${it.done ? '<span class="okmark">✓</span>' : `<button class="btn small primary" data-act="open" data-id="${c.id}" data-k="${it.type === 'read' ? 'cc' : 'rev'}">${t('read_btn')}</button>`}</div>`;
+  }).join('') : `<p class="muted">${t('nothing_today')}</p>`;
+  const engDone = G && G.eng[today()];
+  const eng = G ? `<div class="item ${engDone ? 'done' : ''}"><div class="ico">${ICON.N}</div><div class="t"><b>${t('eng_item')}</b><span>${t('eng_sub')}</span></div>${engDone ? '<span class="okmark">✓</span>' : `<button class="btn small primary" data-act="fn">${t('read_btn')}</button>`}</div>` : '';
+  const days = next.map(d => `<li><b>${esc(dayShort(d.date))}</b><span>${d.rest ? t('rest') : d.items.length ? d.items.map(it => esc(it.type === 'read' ? it.key + '-CC' : it.key + '-Rev')).join(', ') : t('nothing')}</span></li>`).join('');
+  const inst = S.inst && !matchMedia('(display-mode: standalone)').matches ? `<div class="banner"><b>${t('install')}</b><button class="btn small primary" data-act="install">${t('install_btn')}</button></div>` : '';
+  const dl = S.dl ? `<div class="banner"><b>${t('dl_prog')}<span id="dl">${S.dl.n} / ${S.dl.of}</span></b></div>`
+    : !allHere() ? `<div class="banner"><b>${navigator.onLine ? t('dl_miss') : t('dl_miss_off')}</b>${navigator.onLine ? `<button class="btn small" data-act="fetch">${t('dl_btn')}</button>` : ''}</div>` : '';
+  const sync = pend ? `<div class="banner"><b>${t('to_report', pend)}</b><button class="btn small" data-act="nav" data-v="sync">${t('report_btn')}</button></div>` : '';
+  return hdr(t('nav_today'), j > 0 ? `<p class="sub">${t('countdown', j)}</p>` : '') + `<main>${inst}${dl}${sync}
+    <section class="card"><h2>${t('mission')}</h2><p class="muted small">${esc(capF(dateLong(today())))}${m.items.length ? ` · ${done} / ${m.items.length} · ${m.min} min` : ''}</p>
+      ${m.items.length ? `<div class="prog"><i style="width:${Math.round(100 * done / m.items.length)}%"></i></div>` : ''}${items}${eng}
+      ${m.items.length && done === m.items.length ? `<p class="small" style="margin:10px 0 0">${t('mission_done')}</p>` : ''}</section>
+    <section class="card"><h2>${t('next_days')}</h2><ul class="days">${days}</ul></section>
+    <p class="muted small center">${t('courses_of', esc(fmtD(S.idx.built.slice(0, 10))), allHere() ? t('all_offline') : t('dl_incomplete'))}</p></main>`;
 }
 function coursesView() {
-  const st = effective();
+  const st = S.ctx ? S.ctx.st : effective();
   let body;
   if (S.res) {
-    body = S.res.busy ? '<p class="muted">Recherche dans tes cours…</p>' : S.res.list.length ? S.res.list.slice(0, 40).map(r => {
+    body = S.res.busy ? `<p class="muted">${t('searching')}</p>` : S.res.list.length ? S.res.list.slice(0, 40).map(r => {
       const pre = r.snip.slice(0, r.at), hit = r.snip.slice(r.at, r.at + S.q.trim().length), post = r.snip.slice(r.at + S.q.trim().length);
-      return `<button class="res" data-act="open" data-id="${r.c.id}" data-k="${r.kind}" data-hl="1"><b>${esc(r.c.key)} · ${r.kind === 'cc' ? 'cours' : 'fiche'} <span class="muted small">(${r.n})</span></b><span>${esc(pre)}<mark>${esc(hit)}</mark>${esc(post)}</span></button>`;
-    }).join('') : '<p class="muted">Aucun résultat.</p>';
+      return `<button class="res" data-act="open" data-id="${r.c.id}" data-k="${r.kind}" data-hl="1"><b>${esc(r.c.key)} · ${r.kind === 'cc' ? t('course') : t('sheet')} <span class="muted small">(${r.n})</span></b><span>${esc(pre)}<mark>${esc(hit)}</mark>${esc(post)}</span></button>`;
+    }).join('') : `<p class="muted">${t('no_result')}</p>`;
   } else {
     body = S.idx.mats.map(mt => {
       const cs = S.idx.courses.filter(c => c.mat === mt); if (!cs.length) return '';
       return `<div class="mat"><i style="background:${cs[0].color}"></i>${esc(mt)}</div>` + cs.map(c => `<div class="card crs"><div class="t"><b>${esc(c.key)}</b><span>${esc(c.title)}</span><span>${esc(statusLine(c, st))}</span></div>
-        <div class="acts"><button class="btn small" data-act="open" data-id="${c.id}" data-k="cc">Cours</button><button class="btn small" data-act="open" data-id="${c.id}" data-k="rev">Fiche</button></div></div>`).join('');
+        <div class="acts"><button class="btn small" data-act="open" data-id="${c.id}" data-k="cc">${t('btn_course')}</button><button class="btn small" data-act="open" data-id="${c.id}" data-k="rev">${t('btn_sheet')}</button></div></div>`).join('');
     }).join('');
   }
-  return hdr('<p class="sub">Tes cours et leurs fiches, lisibles sans réseau.</p>') + `<main><input class="search" type="search" placeholder="Chercher dans tous les cours" value="${esc(S.q)}" data-in="search" autocomplete="off">${body}</main>`;
+  return hdr(t('nav_courses'), `<p class="sub">${t('courses_sub')}</p>`) + `<main><input class="search" type="search" placeholder="${esc(t('search_ph'))}" value="${esc(S.q)}" data-in="search" autocomplete="off">${body}</main>`;
 }
 function readerView() {
-  const R = S.reader, c = course(R.id), st = effective(), t = today();
+  const R = S.reader, c = course(R.id), st = effective(), td = today();
   let foot = '';
   if (!R.busy && !R.err) {
     if (R.kind === 'cc') {
-      const r = st.read[c.key], mine = actOn('cc', c.key, t);
-      foot = r ? `<p class="done">✓ Cours complet lu le ${esc(fmtD(r))}</p>${mine && !mine.sent ? `<p style="text-align:center"><button class="link" data-act="undo" data-t="cc" data-key="${esc(c.key)}">Annuler</button></p>` : ''}`
-        : `<button class="btn primary wide" data-act="done" data-t="cc" data-key="${esc(c.key)}">J’ai lu le cours complet</button>`;
-      foot += `<p style="text-align:center"><button class="btn" data-act="open" data-id="${c.id}" data-k="rev">La fiche de ce cours →</button></p>`;
+      const r = st.read[c.key], mine = actOn('cc', c.key, td);
+      foot = r ? `<p class="done">${t('cc_done', esc(fmtD(r)))}</p>${mine && !mine.sent ? `<p class="center"><button class="link" data-act="undo" data-t="cc" data-key="${esc(c.key)}">${t('undo')}</button></p>` : ''}`
+        : `<button class="btn primary wide" data-act="done" data-t="cc" data-key="${esc(c.key)}">${t('did_cc')}</button>`;
+      foot += `<p class="center"><button class="btn" data-act="open" data-id="${c.id}" data-k="rev">${t('to_sheet')}</button></p>`;
     } else {
-      const mine = actOn('rev', c.key, t), r = st.read[c.key];
-      const due = r && r < t && nextRev(r, st.rem[c.key] || {}, t, c.i || 0);
-      foot = mine ? `<p class="done">✓ Fiche lue aujourd’hui</p>${!mine.sent ? `<p style="text-align:center"><button class="link" data-act="undo" data-t="rev" data-key="${esc(c.key)}">Annuler</button></p>` : ''}`
-        : `<button class="btn primary wide" data-act="done" data-t="rev" data-key="${esc(c.key)}">${due ? `J’ai lu la fiche : valider le ${esc(stageTxt(due.stage))}` : 'J’ai lu la fiche'}</button>${r ? '' : '<p class="muted small" style="text-align:center">Lire la fiche ne remplace pas la première lecture du cours complet.</p>'}`;
-      foot += `<p style="text-align:center"><button class="btn" data-act="open" data-id="${c.id}" data-k="cc">← Le cours complet</button></p>`;
+      const mine = actOn('rev', c.key, td), r = st.read[c.key];
+      const due = r && r < td && nextRev(r, st.rem[c.key] || {}, td, c.i || 0);
+      foot = mine ? `<p class="done">${t('rev_done')}</p>${!mine.sent ? `<p class="center"><button class="link" data-act="undo" data-t="rev" data-key="${esc(c.key)}">${t('undo')}</button></p>` : ''}`
+        : `<button class="btn primary wide" data-act="done" data-t="rev" data-key="${esc(c.key)}">${due ? t('did_rev_stage', esc(stageTxt(due.stage))) : t('did_rev')}</button>${r ? '' : `<p class="muted small center">${t('sheet_not_first')}</p>`}`;
+      foot += `<p class="center"><button class="btn" data-act="open" data-id="${c.id}" data-k="cc">${t('to_cc')}</button></p>`;
     }
   }
-  return `<div class="rbar"><button data-act="back" aria-label="Retour">←</button><div class="ttl">${esc(c.key)} · ${R.kind === 'cc' ? 'cours complet' : 'fiche'}</div>
-    <button data-act="fs" data-d="-1" aria-label="Texte plus petit">A−</button><button data-act="fs" data-d="1" aria-label="Texte plus grand">A+</button><button data-act="theme" aria-label="Clair ou sombre"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg></button><i class="pbar"></i></div>
-    <div class="rhead"><div class="k" style="color:${c.color}">${esc(c.mat)} · ${R.kind === 'cc' ? 'cours complet' : 'fiche de révision'}</div><h2>${esc(R.kind === 'cc' ? c.title : c.key + '-Rev')}</h2></div>
-    <article>${R.busy ? '<p class="muted">Ouverture…</p>' : R.err ? `<p>${esc(R.err)}</p>` : R.html}</article><div class="rfoot">${foot}</div>`;
+  return `<div class="rbar"><button data-act="back" aria-label="Back">←</button><div class="ttl">${esc(c.key)} · ${R.kind === 'cc' ? t('full_course') : t('sheet')}</div>
+    <button data-act="fs" data-d="-1" aria-label="A-">A−</button><button data-act="fs" data-d="1" aria-label="A+">A+</button><button data-act="theme" aria-label="Theme"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg></button><i class="pbar"></i></div>
+    <div class="rhead"><div class="k" style="color:${c.color}">${esc(c.mat)} · ${R.kind === 'cc' ? t('full_course') : t('rev_sheet')}</div><h2>${esc(R.kind === 'cc' ? c.title : c.key + '-Rev')}</h2></div>
+    <article lang="fr">${R.busy ? `<p class="muted">${t('opening')}</p>` : R.err ? `<p>${esc(R.err)}</p>` : R.html}</article><div class="rfoot">${foot}</div>`;
 }
 function syncView() {
   const p = pending(), code = syncCode(), sent = S.st.log.filter(a => a.sent).slice(-15).reverse();
-  const li = a => `<li>${esc(fmtD(a.d))} · ${a.t === 'cc' ? 'cours complet lu' : 'fiche lue'} · <b>${esc(a.k)}</b></li>`;
-  const fs = S.st.prefs.fs, th = S.st.prefs.theme;
-  return hdr('<p class="sub">Reporter tes lectures dans Sentinelles, et régler l’appli.</p>') + `<main>
-    <section class="card"><h2>Reporter dans Sentinelles</h2>
-      ${p.length ? `<p class="small">Quand tu as du réseau : copie le code, ouvre Sentinelles, colle-le dans l’onglet Planning, carte « Appli de poche », puis touche « Revenir à ma poche ».</p><ul class="log">${p.map(li).join('')}</ul>
+  const li = a => `<li>${esc(fmtD(a.d))} · ${a.t === 'cc' ? t('li_cc') : t('li_rev')} · <b>${esc(a.k)}</b></li>`;
+  return hdr(t('sync_t')) + `<main><p><button class="link" data-act="nav" data-v="more">← ${t('nav_more')}</button></p>
+    <section class="card"><h2>${t('sync_t')}</h2>
+      ${p.length ? `<p class="small">${t('sync_how')}</p><ul class="log">${p.map(li).join('')}</ul>
         <textarea class="code" readonly data-in="code">${esc(code)}</textarea>
-        <div class="row2"><button class="btn primary" data-act="copy">Copier le code</button><a class="btn" href="${esc(S.idx.sentinelles)}" target="_blank" rel="noopener">Ouvrir Sentinelles</a></div>
-        <p style="margin:12px 0 0"><button class="link" data-act="sent">${S.conf === 'sent' ? 'Touche encore pour confirmer' : 'C’est fait : j’ai collé le code dans Sentinelles'}</button></p>`
-        : '<p class="muted">Rien à reporter : tout est à jour.</p>'}
+        <div class="row2"><button class="btn primary" data-act="copy">${t('copy_code')}</button><a class="btn" href="${esc(S.idx.sentinelles)}" target="_blank" rel="noopener">${t('open_sent')}</a></div>
+        <p style="margin:12px 0 0"><button class="link" data-act="sent">${S.conf === 'sent' ? t('sent_conf') : t('sent_btn')}</button></p>`
+        : `<p class="muted">${t('nothing_report')}</p>`}
     </section>
-    <section class="card"><h2>Recevoir le planning de Sentinelles</h2>
-      <p class="small">Dans Sentinelles, onglet Planning, touche « Ouvrir ma poche » : ta poche se met à jour toute seule. Si le lien s’ouvre ailleurs, copie le code de Sentinelles et colle-le ici.</p>
-      <textarea class="code" data-in="snap" placeholder="Code SS1…" aria-label="Code de Sentinelles"></textarea>
-      <div class="row2"><button class="btn" data-act="snap">Mettre à jour mon planning</button></div>
-      <p class="small muted" style="margin:10px 0 0">Planning de Sentinelles du ${esc(fmtD((S.st.snap && Date.parse(S.st.snap.ts) > Date.parse(S.idx.state_ts) ? S.st.snap.ts : S.idx.state_ts).slice(0, 10)))}.</p>
+    <section class="card"><h2>${t('recv_t')}</h2><p class="small">${t('recv_how')}</p>
+      <textarea class="code" data-in="snap" placeholder="SS1…" aria-label="SS1"></textarea>
+      <div class="row2"><button class="btn" data-act="snap">${t('recv_btn')}</button></div>
+      <p class="small muted" style="margin:10px 0 0">${t('recv_from', esc(fmtD((S.st.snap && Date.parse(S.st.snap.ts) > Date.parse(S.idx.state_ts) ? S.st.snap.ts : S.idx.state_ts).slice(0, 10))))}</p></section>
+    ${sent.length ? `<section class="card"><h2>${t('already_sent')}</h2><ul class="log">${sent.map(li).join('')}</ul></section>` : ''}</main>`;
+}
+function moreView() {
+  const fs = S.st.prefs.fs, th = S.st.prefs.theme, lt = G ? lessonToday() : null, pend = pending().length;
+  return hdr(t('nav_more')) + `<main>
+    <div class="menu">${G ? `<button class="entry" data-act="fn"><span class="pl">${t('notes')}</span><b>${lt ? esc(lt.title) : '—'}</b><i>${t('eng_item')}</i></button>
+      <button class="entry" data-act="guide"><span class="pl">${t('guide')}</span><b>${Object.keys(GUIDE).length}</b><i>${lang() === 'fr' ? 'planches naturalistes' : 'naturalist plates'}</i></button>
+      <button class="entry" data-act="journal"><span class="pl">${t('journal')}</span><b>${QUESTS.filter(q => G.q.done[q.id]).length}/${QUESTS.length}</b><i>${t('chapter1')}</i></button>` : ''}
+      <button class="entry" data-act="nav" data-v="sync"><span class="pl">${t('sync_t')}</span><b>${pend || '✓'}</b><i>Sentinelles</i></button></div>
+    <section class="card"><h2>${t('settings')}</h2>
+      <p class="small">${t('language')}</p><div class="seg"><button class="btn small ${lang() === 'en' ? 'primary' : ''}" data-act="setlang" data-v="en">English</button><button class="btn small ${lang() === 'fr' ? 'primary' : ''}" data-act="setlang" data-v="fr">Français</button></div>
+      <p class="muted small">${t('lang_note')}</p>
+      <p class="small">${t('text_size', fs)}</p><div class="seg"><button class="btn small" data-act="fs" data-d="-1">A−</button><button class="btn small" data-act="fs" data-d="1">A+</button></div>
+      <p class="small" style="margin-top:14px">${t('theme')}</p><div class="seg">${[['auto', t('th_auto')], ['light', t('th_light')], ['dark', t('th_dark')]].map(([v, l]) => `<button class="btn small ${th === v ? 'primary' : ''}" data-act="settheme" data-v="${v}">${l}</button>`).join('')}</div>
     </section>
-    <section class="card"><h2>Lecture</h2>
-      <p class="small">Taille du texte : ${fs} px</p><div class="seg"><button class="btn small" data-act="fs" data-d="-1">A−</button><button class="btn small" data-act="fs" data-d="1">A+</button></div>
-      <p class="small" style="margin-top:14px">Thème</p><div class="seg">${[['auto', 'Auto'], ['light', 'Clair'], ['dark', 'Sombre']].map(([v, l]) => `<button class="btn small ${th === v ? 'primary' : ''}" data-act="settheme" data-v="${v}">${l}</button>`).join('')}</div>
-    </section>
-    <section class="card"><h2>Mes cours</h2><p class="small muted">Version du ${esc(fmtD(S.idx.built.slice(0, 10)))} · ${S.idx.courses.length} cours · ${allHere() ? 'tout est dans le téléphone' : 'téléchargement incomplet'}.</p>
-      <div class="row2"><button class="btn" data-act="update">Chercher une mise à jour</button></div></section>
-    ${sent.length ? `<section class="card"><h2>Déjà reporté</h2><ul class="log">${sent.map(li).join('')}</ul></section>` : ''}
-    <section class="card"><h2>Sécurité</h2><p class="small muted">Tes cours sont chiffrés ; seul ce téléphone garde la clé. Verrouiller efface la clé : il faudra ressaisir le mot de passe, avec du réseau.</p>
-      <button class="btn" data-act="lock">${S.conf === 'lock' ? 'Touche encore pour verrouiller' : 'Verrouiller l’appli'}</button></section>
-    <p class="muted small" style="text-align:center">Sentinelles · poche ${APP_V}</p></main>`;
+    <section class="card"><h2>${t('my_courses')}</h2><p class="small muted">${t('courses_ver', esc(fmtD(S.idx.built.slice(0, 10))), S.idx.courses.length, allHere() ? t('all_phone') : t('dl_incomplete'))}</p>
+      <div class="row2"><button class="btn" data-act="update">${t('check_upd')}</button></div></section>
+    <section class="card"><h2>${t('security')}</h2><p class="small muted">${t('sec_txt')}</p>
+      <button class="btn" data-act="lock">${S.conf === 'lock' ? t('lock_conf') : t('lock_btn')}</button></section>
+    <p class="muted small center">${t('version', APP_V)}</p></main>`;
 }
 function lockView() {
-  return `<div class="lock"><img src="icons/icon-192.png" alt=""><h1>Sentinelles de poche</h1>
-    <p>Tes cours du Master, lisibles même sans réseau. Saisis le mot de passe que Claude t’a donné : tu ne le saisiras qu’une fois sur ce téléphone.</p>
-    <form data-form="unlock"><input name="pass" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Mot de passe" aria-label="Mot de passe" ${S.busy ? 'disabled' : ''}>
-    ${S.lockErr ? `<p class="err">${esc(S.lockErr)}</p>` : ''}<button class="btn primary wide" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Ouverture des cours…' : 'Ouvrir mes cours'}</button></form></div>`;
+  return `<div class="lock"><canvas id="lockcv" class="platecv"></canvas><h1>${t('lock_t')}</h1>
+    <p>${t('lock_p')}</p>
+    <form data-form="unlock"><input name="pass" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="${esc(t('pass_ph'))}" aria-label="${esc(t('pass_ph'))}" ${S.busy ? 'disabled' : ''}>
+    ${S.lockErr ? `<p class="err">${esc(S.lockErr)}</p>` : ''}<button class="btn primary wide" ${S.busy ? 'disabled' : ''}>${S.busy ? t('opening_courses') : t('open_courses')}</button></form>
+    <p class="center"><button class="langb" data-act="lang">${lang() === 'fr' ? 'EN' : 'FR'}</button></p></div>`;
 }
+const NAVI = {
+  colony: '<svg viewBox="0 0 24 24"><g fill="currentColor"><ellipse cx="6" cy="13.5" rx="3.6" ry="2.8"/><ellipse cx="11.6" cy="12.6" rx="2.5" ry="1.7"/><circle cx="16.4" cy="11.6" r="2.3"/></g><g stroke="currentColor" stroke-width="1.2" fill="none"><path d="M10.4 14l-2 4.4M12 14.2l.2 4.6M13.6 13.8l2.6 4M17.4 9.8l2.2-3.6M16.3 9.5l-.4-3.8"/></g></svg>',
+  home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="8"/><path d="M12 4v3M12 17v3M4 12h3M17 12h3M12 12l3.5-3.5"/></svg>',
+  courses: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 5.5c3-1 6-1 8 .8v13c-2-1.6-5-1.6-8-.6zM20 5.5c-3-1-6-1-8 .8v13c2-1.6 5-1.6 8-.6z"/></svg>',
+  reports: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 20h16M6 17v-5M10 17V8M14 17v-7M18 17V5"/></svg>',
+  more: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="6" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="18" cy="12" r="1.7"/></svg>'
+};
 function render() {
   applyPrefs();
   const app = $('#app');
   if (!S.key || !S.idx) {
-    if (!S.key || S.lockErr) { app.innerHTML = lockView(); $('nav.tabs') && $('nav.tabs').remove(); return; }
-    app.innerHTML = hdr() + `<main><section class="card"><p>${esc(S.err || 'Ouverture…')}</p></section></main>`; return;
+    if (!S.key || S.lockErr) {
+      app.innerHTML = lockView(); $('nav.tabs') && $('nav.tabs').remove();
+      const lc = $('#lockcv'); if (lc) { const w = lc.clientWidth; lc.width = w * 2; lc.height = Math.round(w * 2 * 0.62); drawPlate(lc, 'cruentatus'); }
+      return;
+    }
+    app.innerHTML = hdr(t('lock_t')) + `<main><section class="card"><p>${esc(S.err || t('opening'))}</p></section></main>`; return;
   }
+  if (!S.ctx) S.ctx = studyCtx();
+  if (!G && !S.over) { openOver('prologue', {}); return; }
   const v = S.view;
-  app.innerHTML = v === 'read' ? readerView() : v === 'courses' ? coursesView() : v === 'sync' ? syncView() : homeView();
+  if (v === 'colony' && G && $('#cv') && !S.forceFull) { refreshColony(); }
+  else {
+    S.forceFull = false;
+    if (v !== 'colony') Scene.stop();
+    app.innerHTML = v === 'read' ? readerView() : v === 'courses' ? coursesView() : v === 'sync' ? syncView() : v === 'more' ? moreView() : v === 'reports' && G ? reportsView() : v === 'home' ? homeView() : G ? colonyView() : homeView();
+    if (v === 'colony' && G) mountScene();
+  }
   let nav = $('nav.tabs'); if (!nav) { nav = document.createElement('nav'); nav.className = 'tabs'; document.body.appendChild(nav); }
-  const pend = pending().length;
-  nav.innerHTML = [['home', '☀', 'Aujourd’hui'], ['courses', '📚', 'Cours'], ['sync', '⇄', 'Synchro']].map(([k, ic, l]) => `<button class="${(v === k || (v === 'read' && S.prev === k)) ? 'on' : ''}" data-act="nav" data-v="${k}"><span class="${k === 'sync' && pend ? 'dot' : ''}">${ic}</span>${l}</button>`).join('');
+  const pend = pending().length, cur = v === 'read' ? S.prev : v === 'sync' ? 'more' : v;
+  nav.innerHTML = [['colony', 'nav_colony'], ['home', 'nav_today'], ['courses', 'nav_courses'], ['reports', 'nav_reports'], ['more', 'nav_more']].map(([k, l]) => `<button class="${cur === k ? 'on' : ''}" data-act="nav" data-v="${k}"><span class="${k === 'more' && pend ? 'dot' : ''}">${NAVI[k]}</span>${t(l)}</button>`).join('');
   nav.style.display = v === 'read' ? 'none' : '';
   if (v === 'courses' && S.focusSearch) { const i = $('.search'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } S.focusSearch = false; }
 }
-
 /* ---------- événements ---------- */
+function fnOpen() {
+  const l = lessonToday();
+  openOver('lesson', {id: l ? l.id : null, ans: {}, fr: false, result: null});
+}
+function fnCheck() {
+  const P = S.over, l = LESSONS.find(x => x.id === P.id);
+  if (Object.keys(P.ans).length < 3) { toast(t('fn_answer_all')); return; }
+  const score = l.q.reduce((s, q, i) => s + (P.ans[i] === q.c ? 1 : 0), 0), pass = score >= 2;
+  G.lessons[l.id] = {d: gDay(gNow()), score, pass, fr: !!P.usedFr};
+  let r = null;
+  if (pass) r = gEnglish('fn', l.id, {noFr: !P.usedFr});
+  P.result = {score, pass, nec: r ? r.nec : 0, laid: r ? r.laid : 0, noFr: !P.usedFr};
+  gameUpdate(); renderOver();
+}
 document.addEventListener('click', async e => {
   const el = e.target.closest('[data-act]'); if (!el) return;
   const a = el.dataset.act;
-  if (a !== 'sent' && a !== 'lock') S.conf = '';
-  if (a === 'nav') { S.view = el.dataset.v; S.reader = null; render(); window.scrollTo(0, 0); }
-  else if (a === 'open') openDoc(el.dataset.id, el.dataset.k, el.dataset.hl ? S.q.trim() : '');
+  if (!['sent', 'lock', 'letsgo'].includes(a)) S.conf = '';
+  if (a === 'nav') { if (S.over) { S.over = null; renderOver(); } closeSheet(); S.view = el.dataset.v; S.reader = null; S.res = S.view === 'courses' ? S.res : null; gameUpdate(); render(); window.scrollTo(0, 0); }
+  else if (a === 'open') { if (S.over) { S.over = null; renderOver(); } openDoc(el.dataset.id, el.dataset.k, el.dataset.hl ? S.q.trim() : ''); }
   else if (a === 'back') history.back();
   else if (a === 'done') act(el.dataset.t, el.dataset.key);
   else if (a === 'undo') undo(el.dataset.t, el.dataset.key);
-  else if (a === 'fs') { S.st.prefs.fs = Math.max(14, Math.min(24, S.st.prefs.fs + Number(el.dataset.d))); save(); applyPrefs(); if (S.view === 'sync') render(); }
+  else if (a === 'fs') { S.st.prefs.fs = Math.max(14, Math.min(24, S.st.prefs.fs + Number(el.dataset.d))); save(); applyPrefs(); if (S.view === 'more') render(); }
   else if (a === 'theme') { const dark = document.documentElement.dataset.theme === 'dark'; S.st.prefs.theme = dark ? 'light' : 'dark'; save(); applyPrefs(); }
   else if (a === 'settheme') { S.st.prefs.theme = el.dataset.v; save(); render(); }
+  else if (a === 'lang' || a === 'setlang') { S.st.prefs.lang = a === 'setlang' ? el.dataset.v : (lang() === 'en' ? 'fr' : 'en'); save(); S.forceFull = true; if (S.over) renderOver(); if (S.sheet) renderSheet(); render(); }
   else if (a === 'copy') {
     const code = syncCode();
-    try { await navigator.clipboard.writeText(code); toast('Code copié. Colle-le dans Sentinelles, onglet Planning.'); }
-    catch (err) { const t = $('textarea.code'); if (t) { t.focus(); t.select(); } toast('Sélectionne le code et copie-le.'); }
+    try { await navigator.clipboard.writeText(code); toast(t('copied')); }
+    catch (err) { const tx = $('textarea.code'); if (tx) { tx.focus(); tx.select(); } toast(t('copy_sel')); }
   }
   else if (a === 'sent') {
     if (S.conf !== 'sent') { S.conf = 'sent'; return render(); }
-    S.conf = ''; const now = Date.now(); for (const x of S.st.log) if (!x.sent) x.sent = now; save(); toast('Lectures marquées comme reportées.'); render();
+    S.conf = ''; const now = Date.now(); for (const x of S.st.log) if (!x.sent) x.sent = now; save(); toast(t('marked_sent')); render();
   }
   else if (a === 'update') checkUpdate(true);
-  else if (a === 'snap') { const t = $('[data-in=snap]'), r = importSnap(t && t.value); toast(SNAP_MSG[r]); if (r === 'ok') render(); }
+  else if (a === 'snap') { const tx = $('[data-in=snap]'), r = importSnap(tx && tx.value); toast(t('snap_' + r)); if (r === 'ok') { gameUpdate(); render(); } }
   else if (a === 'fetch') fetchAll();
   else if (a === 'install' && S.inst) { S.inst.prompt(); try { await S.inst.userChoice; } catch (err) {} S.inst = null; render(); }
   else if (a === 'lock') {
     if (S.conf !== 'lock') { S.conf = 'lock'; return render(); }
     S.conf = ''; S.st.k = ''; save(); S.key = null; S.idx = null; S.lockErr = ''; render();
   }
+  /* jeu */
+  else if (a === 'closesheet') closeSheet();
+  else if (a === 'closeover') { if (S.over && S.over.kind === 'battle') { S.scout = null; Battle.stop(); } history.back(); }
+  else if (a === 'dig') { const r = gStartBuild(el.dataset.id); if (r.ok) { toast(t('dig_started')); gSave(); closeSheet(); render(); } else renderSheet(); }
+  else if (a === 'jobs') openSheet('jobs', {});
+  else if (a === 'diet') { G.diet = el.dataset.v; gSave(); renderSheet(); }
+  else if (a === 'guide') openOver('guide', {id: null});
+  else if (a === 'guideid') { S.over.id = el.dataset.id; renderOver(); window.scrollTo(0, 0); }
+  else if (a === 'journal') openOver('journal', {});
+  else if (a === 'fn') fnOpen();
+  else if (a === 'fnfr') { S.over.fr = !S.over.fr; if (S.over.fr) S.over.usedFr = true; renderOver(); }
+  else if (a === 'fnans') { S.over.ans[el.dataset.q] = Number(el.dataset.i); renderOver(); }
+  else if (a === 'fncheck') fnCheck();
+  else if (a === 'letsgo') {
+    if (S.conf !== 'letsgo') { S.conf = 'letsgo'; return render(); }
+    S.conf = ''; const r = gEnglish('go'); gSave();
+    if (r) toast(t('nectar_toast', r.nec) + (r.laid ? ' · ' + t('laid_toast', G.name, r.laid) : ''));
+    gameUpdate(); render();
+  }
+  else if (a === 'boss') { S.scout = null; S.tactic = 'hold'; S.fighters = null; openSheet('boss', {id: el.dataset.id}); }
+  else if (a === 'scout') { const B = BOSSES[S.sheet.id], i = Number(el.dataset.i); S.scout = {ans: i, ok: i === B.scout.c}; renderSheet(); }
+  else if (a === 'tactic') { S.tactic = el.dataset.v; renderSheet(); }
+  else if (a === 'fight') {
+    const id = el.dataset.id, r0 = bossReady(id); if (!r0.ok) return;
+    const res = gFight(id, S.tactic || 'hold', S.fighters || 3, {trail: S.ctx.trail, scout: S.scout && S.scout.ok, en: lang() === 'en'});
+    gSave(); S.sheet = null; renderSheet();
+    openOver('battle', {id, res});
+  }
+  else if (a === 'bskip') Battle.skip();
+  else if (a === 'rtab') { S.rtab = el.dataset.v; render(); }
 });
 document.addEventListener('submit', e => {
-  const f = e.target.closest('[data-form="unlock"]'); if (!f) return;
-  e.preventDefault(); const p = f.pass.value; if (p.trim()) unlock(p);
+  const f = e.target.closest('[data-form]'); if (!f) return;
+  e.preventDefault();
+  if (f.dataset.form === 'unlock') { const p = f.pass.value; if (p.trim()) unlock(p); }
+  if (f.dataset.form === 'queen') {
+    const n = (f.qn.value || '').trim().slice(0, 24) || 'Cruenta';
+    G = newGame(n); G.prologue = true; gLog('start', `${n} and her eight daughters, under the stone.`, `${n} et ses huit filles, sous la pierre.`); gSave();
+    S.over = null; renderOver(); history.replaceState(null, ''); S.view = 'colony'; S.forceFull = true; gameUpdate(); render();
+  }
 });
 let searchT = 0;
 document.addEventListener('input', e => {
-  if (e.target.dataset.in !== 'search') return;
-  const q = e.target.value; S.q = q; clearTimeout(searchT);
-  searchT = setTimeout(() => { S.focusSearch = true; search(q); }, 280);
+  if (e.target.dataset.in === 'search') {
+    const q = e.target.value; S.q = q; clearTimeout(searchT);
+    searchT = setTimeout(() => { S.focusSearch = true; search(q); }, 280);
+  }
+  if (e.target.dataset.job) {
+    const j = e.target.dataset.job, v = Number(e.target.value), others = ['forage', 'nurse', 'build', 'guard'].filter(x => x !== j);
+    const rest = 100 - v, sumO = others.reduce((s, x) => s + G.jobs[x], 0);
+    G.jobs[j] = v;
+    let acc = 0; others.forEach((x, i) => { const nv = i === others.length - 1 ? rest - acc : Math.round((sumO ? G.jobs[x] / sumO : 1 / others.length) * rest / 5) * 5; G.jobs[x] = Math.max(0, nv); acc += G.jobs[x]; });
+    gSave();
+    document.querySelectorAll('[data-job]').forEach(inp => { const x = inp.dataset.job; if (x !== j) inp.value = G.jobs[x]; const em = inp.parentElement.querySelector('em'); if (em) em.textContent = G.jobs[x] + '%'; });
+  }
+  if (e.target.hasAttribute && e.target.hasAttribute('data-fighters')) { S.fighters = Number(e.target.value); const h = e.target.previousElementSibling; if (h) h.textContent = t('fighters', S.fighters); }
+});
+document.addEventListener('change', e => {
+  if (e.target.dataset && e.target.dataset.job) { renderSheet(); Scene.update(sceneModel()); }
+  if (e.target.hasAttribute && e.target.hasAttribute('data-fighters')) renderSheet();
 });
 let scrollT = 0;
 window.addEventListener('scroll', () => {
@@ -500,24 +650,33 @@ window.addEventListener('scroll', () => {
   if (pb) pb.style.width = Math.min(100, Math.round(100 * h.scrollTop / Math.max(1, h.scrollHeight - h.clientHeight))) + '%';
   clearTimeout(scrollT); scrollT = setTimeout(() => { if (S.reader) { S.st.pos[S.reader.id + ':' + S.reader.kind] = Math.round(window.scrollY); save(); } }, 400);
 }, {passive: true});
-window.addEventListener('popstate', () => { if (S.view === 'read') closeDoc(); });
-window.addEventListener('hashchange', () => { if (/^#s=/.test(location.hash)) { readHash(); if (S.hashMsg) { toast(S.hashMsg); S.hashMsg = ''; } if (S.idx) { S.view = 'home'; render(); } } });
+window.addEventListener('popstate', () => {
+  if (S.over && S.over.kind !== 'prologue') { if (S.over.kind === 'battle') Battle.stop(); S.over = null; renderOver(); S.forceFull = S.view === 'colony'; render(); return; }
+  if (S.sheet) { closeSheet(); return; }
+  if (S.view === 'read') closeDoc();
+});
+window.addEventListener('hashchange', () => { if (/^#s=/.test(location.hash)) { readHash(); if (S.hashMsg) { toast(S.hashMsg); S.hashMsg = ''; } if (S.idx) { if (S.over) { S.over = null; renderOver(); } closeSheet(); S.view = 'home'; S.reader = null; gameUpdate(); render(); } } });
 window.addEventListener('online', () => { render(); if (S.idx) { checkUpdate(); fetchAll(); } });
 window.addEventListener('offline', () => render());
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); S.inst = e; if (S.idx && S.view === 'home') render(); });
+window.addEventListener('resize', () => { if (S.view === 'colony') { Scene.resize(); } });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyPrefs());
+document.addEventListener('visibilitychange', () => { if (!document.hidden && S.idx) { gameUpdate(); render(); } });
+setInterval(() => { if (S.view === 'colony') liveTick(); }, 1000);
+setInterval(() => { if (S.idx && G && !document.hidden) { gameUpdate(); if (S.view === 'colony' && !S.over) refreshColony(); } }, 60000);
 
 /* ---------- démarrage ---------- */
 (async function boot() {
-  applyPrefs(); readHash(); prune();
+  gLoad(); applyPrefs(); readHash(); prune();
   if ('serviceWorker' in navigator) {
     const hadCtl = !!navigator.serviceWorker.controller;
     try { await navigator.serviceWorker.register('sw.js'); } catch (e) {}
     let reloaded = false;
-    // nouvelle version de l'appli : rechargement, sauf pendant une lecture ou à la toute première installation
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded || !hadCtl) return; reloaded = true; if (S.view !== 'read') location.reload(); });
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded || !hadCtl) return; reloaded = true; if (S.view !== 'read' && !S.over) location.reload(); });
   }
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+  try { await document.fonts.load('16px "EB Garamond"'); await document.fonts.load('italic 16px "EB Garamond"'); await document.fonts.load('16px "IM Fell English"'); } catch (e) {}
   if (S.st.k) await openIndex(); else render();
+  if (S.idx) { gameUpdate(); render(); }
   if (S.hashMsg) { toast(S.hashMsg); S.hashMsg = ''; }
 })();

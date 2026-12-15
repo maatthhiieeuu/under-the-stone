@@ -1,17 +1,30 @@
 {
-  "name": "Sentinelles · poche",
-  "short_name": "Sentinelles",
-  "description": "Tes cours du Master, même sans réseau.",
-  "lang": "fr",
+  "name": "Under the Stone",
+  "short_name": "Under the Stone",
+  "description": "Your Master's courses offline, and the ant colony they feed.",
+  "lang": "en",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#120d33",
-  "theme_color": "#1b1446",
+  "background_color": "#efe5cf",
+  "theme_color": "#efe5cf",
   "icons": [
-    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
-    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
-    {"src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ]
 }

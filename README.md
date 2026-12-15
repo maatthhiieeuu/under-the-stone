@@ -1,6 +1,9 @@
-# Sentinelles · poche
+# Under the Stone · Sous la pierre
 
-Appli web installable (PWA) qui garde les cours du Master de Matt lisibles sans réseau, avec la mission du jour, la recherche dans tous les cours et un code de synchronisation avec l'appli Sentinelles.
+Appli web installable (PWA) de Matt : ses cours du Master lisibles sans réseau (mission du jour, recherche, code de synchronisation avec l'appli Sentinelles) et un jeu d'élevage de fourmilière, une colonie de Camponotus cruentatus que ses révisions font vivre. Le jeu est en anglais (bouton FR) ; l'anglais du jour nourrit la reine.
+
+- `docs/game/` : contenu (chapitres, boss, guide), leçons d'anglais, moteur (temps réel, économie, couvain), dessins naturalistes, scène de la colonie, combats, écrans.
+- `docs/i18n.js` : textes de l'interface en anglais et en français.
 
 Le dépôt est public parce que GitHub Pages l'exige sur un compte gratuit : tout ce qui touche aux cours est chiffré (AES-GCM 256 bits, clé dérivée du mot de passe par PBKDF2-SHA256, 210 000 itérations). Sans le mot de passe, on ne voit que l'interface vide.
 
@@ -19,3 +22,5 @@ git add -A && git commit -m "Cours du JJ/MM" && git push
 ```
 
 Le téléphone télécharge les nouveautés à la prochaine ouverture avec du réseau. Ne jamais changer le sel de `docs/data/meta.json`.
+
+`tools/build.py` recalcule aussi la version du service worker (empreinte de tous les fichiers de `docs/` hors `data/`) : toute modification de l'appli ou du jeu arrive donc sur le téléphone, puis l'appli se recharge seule.
