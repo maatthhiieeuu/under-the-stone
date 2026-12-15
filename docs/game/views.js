@@ -40,7 +40,7 @@ function queenCard() {
   const msg = e ? (e.laid ? t('queen_fed', esc(G.name), e.laid) : t('queen_full', esc(G.name))) : t('queen_hungry', esc(G.name));
   const fnToday = e ? e.fn.length : 0;
   return `<section class="card queen ${e ? 'fed' : 'hungry'}"><h3>${ICON.N} ${esc(G.name)}</h3><p>${msg}</p>
-    <div class="row2">${fnToday < 2 ? `<button class="btn ${e ? '' : 'primary'}" data-act="fn">${t('field_note')}</button>` : ''}
+    <div class="row2">${fnToday < FN_PER_DAY ? `<button class="btn ${e ? '' : 'primary'}" data-act="fn">${t('field_note')}</button>` : ''}
     ${e && e.go ? '' : `<button class="btn" data-act="letsgo">${S.conf === 'letsgo' ? t('letsgo_conf') : t('letsgo')}</button>`}</div>
     <p class="muted small">${t('eng_streak', st)} · ${t('k_eggs', e ? e.laid || 0 : 0, eggsToday())}</p></section>`;
 }
@@ -152,13 +152,15 @@ function shuffled(arr, seed) {
   for (let i = o.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; }
   return o;
 }
+function fnLimit() { const e = G.eng[gDay(gNow())]; return !!(e && e.fn.length >= FN_PER_DAY); }
 function lessonToday() {
-  const d = gDay(gNow()), e = G.eng[d];
+  const d = gDay(gNow());
+  if (fnLimit()) return null;
   return LESSONS.find(l => !(G.lessons[l.id] && G.lessons[l.id].pass) && !(G.lessons[l.id] && G.lessons[l.id].d === d)) || null;
 }
 function pageLesson() {
   const P = S.over, l = LESSONS.find(x => x.id === P.id);
-  if (!l) return `<h1>${t('fn_t')}</h1><p>${t('fn_all')}</p>`;
+  if (!l) return `<h1>${t('fn_t')}</h1><p>${fnLimit() ? t('fn_limit') : t('fn_all')}</p>`;
   const n = LESSONS.indexOf(l) + 1, done = P.result;
   const qs = l.q.map((q, qi) => {
     const opts = shuffled(q.a, l.id + qi);

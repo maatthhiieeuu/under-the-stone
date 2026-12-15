@@ -2,7 +2,7 @@
 /* Sous la pierre (Under the Stone) — l'appli de poche de Matt : ses cours du Master lisibles sans réseau,
    et la colonie de Camponotus cruentatus que ses révisions font vivre. Les cours sont chiffrés (AES-GCM) ;
    la clé reste dans le téléphone. Les lectures se reportent dans Sentinelles par un code. */
-const APP_V = '2.0.0';
+const APP_V = '2.0.1';
 
 /* ---------- outils ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -480,7 +480,7 @@ function syncView() {
 function moreView() {
   const fs = S.st.prefs.fs, th = S.st.prefs.theme, lt = G ? lessonToday() : null, pend = pending().length;
   return hdr(t('nav_more')) + `<main>
-    <div class="menu">${G ? `<button class="entry" data-act="fn"><span class="pl">${t('notes')}</span><b>${lt ? esc(lt.title) : '—'}</b><i>${t('eng_item')}</i></button>
+    <div class="menu">${G ? `<button class="entry" data-act="fn"><span class="pl">${t('notes')}</span><b>${lt ? esc(lt.title) : fnLimit() ? t('fn_tomorrow') : '—'}</b><i>${t('eng_item')}</i></button>
       <button class="entry" data-act="guide"><span class="pl">${t('guide')}</span><b>${Object.keys(GUIDE).length}</b><i>${lang() === 'fr' ? 'planches naturalistes' : 'naturalist plates'}</i></button>
       <button class="entry" data-act="journal"><span class="pl">${t('journal')}</span><b>${QUESTS.filter(q => G.q.done[q.id]).length}/${QUESTS.length}</b><i>${t('chapter1')}</i></button>` : ''}
       <button class="entry" data-act="nav" data-v="sync"><span class="pl">${t('sync_t')}</span><b>${pend || '✓'}</b><i>Sentinelles</i></button></div>

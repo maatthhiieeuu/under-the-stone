@@ -1,7 +1,7 @@
 'use strict';
 /* Under the Stone — moteur : état, temps réel (pas d'une heure), économie, couvain, crédits d'étude, quêtes, combats.
    Tout se calcule à l'ouverture à partir de l'heure : la colonie vit même appli fermée. */
-const GK = 'sp1g', HOUR = 36e5, OFFPLAN = 0.5, EN_BONUS = 1.2;
+const GK = 'sp1g', HOUR = 36e5, OFFPLAN = 0.5, EN_BONUS = 1.2, FN_PER_DAY = 2;
 let G = null;
 
 const gNow = () => (typeof window !== 'undefined' && window.__gnow ? window.__gnow() : Date.now());

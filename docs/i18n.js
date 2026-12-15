@@ -96,6 +96,7 @@ const TX = {
   // leçons
   fn_t: ['Field Note', 'Field Note'], fn_show_fr: ['Show the French translation', 'Afficher la traduction française'], fn_hide_fr: ['Hide the translation', 'Masquer la traduction'],
   fn_check: ['Check my answers', 'Vérifier mes réponses'], fn_ok: ['{0}/3 correct. +{1} nectar.', '{0}/3 justes. +{1} nectar.'], fn_ko: ['{0}/3 correct. Read again and retry tomorrow, or do your “Let’s go” session.', '{0}/3 justes. Relis et réessaie demain, ou fais ta séance « Let’s go ».'],
+  fn_limit: ['Two Field Notes a day at most. The next one opens tomorrow.', 'Deux Field Notes par jour au plus. La suivante s’ouvre demain.'], fn_tomorrow: ['Tomorrow', 'Demain'],
   fn_bonus: ['No translation used: +1 bonus nectar.', 'Sans traduction : +1 nectar de bonus.'], fn_done: ['Done today', 'Faite aujourd’hui'], fn_all: ['You have read all the Field Notes available. New ones arrive with each chapter.', 'Tu as lu toutes les Field Notes disponibles. De nouvelles arrivent à chaque chapitre.'],
   fn_answer_all: ['Answer the three questions.', 'Réponds aux trois questions.'],
   laid_toast: ['{0} laid {1} eggs!', '{0} a pondu {1} œufs !'], nectar_toast: ['+{0} nectar', '+{0} nectar'],
