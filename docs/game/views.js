@@ -197,7 +197,7 @@ function pageJournal() {
     <h3>${lang() === 'fr' ? 'Carnet' : 'Notebook'}</h3><ul class="log">${G.log.slice(0, 40).map(l => `<li><span class="muted small">${fmt(l.ts)}</span> ${esc(lang() === 'fr' ? l.fr : l.en)}</li>`).join('')}</ul>`;
 }
 function pagePrologue() {
-  return `<div class="pl">${t('chapter1')}</div><h1>${esc(L(PROLOGUE.title))}</h1><canvas id="platecv" class="platecv"></canvas>
+  return `<div class="pl">${t('chapter1')}</div><h1>${esc(L(PROLOGUE.title))}</h1><img class="keyart" src="img/key.jpg" alt="">
     <p class="lesson">${esc(L(PROLOGUE.text))}</p><form data-form="queen"><p><b>${esc(L(PROLOGUE.ask))}</b></p>
     <input name="qn" maxlength="24" value="Cruenta" aria-label="${esc(t('name_ph'))}" autocomplete="off"><button class="btn primary wide">${t('begin')}</button></form>
     <p class="center"><button class="langb" data-act="lang">${lang() === 'fr' ? 'EN' : 'FR'}</button></p>`;

@@ -2,7 +2,7 @@
 /* Sous la pierre (Under the Stone) — l'appli de poche de Matt : ses cours du Master lisibles sans réseau,
    et la colonie de Camponotus cruentatus que ses révisions font vivre. Les cours sont chiffrés (AES-GCM) ;
    la clé reste dans le téléphone. Les lectures se reportent dans Sentinelles par un code. */
-const APP_V = '2.1.1';
+const APP_V = '2.1.2';
 
 /* ---------- outils ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -606,11 +606,11 @@ function moreView() {
     <p class="muted small center">${t('version', APP_V)}</p></main>`;
 }
 function lockView() {
-  return `<div class="lock"><canvas id="lockcv" class="platecv"></canvas><h1>${t('lock_t')}</h1>
+  return `<div class="lock hero"><div class="herobg" aria-hidden="true"></div><div class="lockbox"><h1>${t('lock_t')}</h1>
     <p>${t('lock_p')}</p>
     <form data-form="unlock"><input name="pass" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="${esc(t('pass_ph'))}" aria-label="${esc(t('pass_ph'))}" ${S.busy ? 'disabled' : ''}>
     ${S.lockErr ? `<p class="err">${esc(S.lockErr)}</p>` : ''}<button class="btn primary wide" ${S.busy ? 'disabled' : ''}>${S.busy ? t('opening_courses') : t('open_courses')}</button></form>
-    <p class="center"><button class="langb" data-act="lang">${lang() === 'fr' ? 'EN' : 'FR'}</button></p></div>`;
+    <p class="center"><button class="langb" data-act="lang">${lang() === 'fr' ? 'EN' : 'FR'}</button></p></div></div>`;
 }
 const NAVI = {
   colony: '<svg viewBox="0 0 24 24"><g fill="currentColor"><ellipse cx="6" cy="13.5" rx="3.6" ry="2.8"/><ellipse cx="11.6" cy="12.6" rx="2.5" ry="1.7"/><circle cx="16.4" cy="11.6" r="2.3"/></g><g stroke="currentColor" stroke-width="1.2" fill="none"><path d="M10.4 14l-2 4.4M12 14.2l.2 4.6M13.6 13.8l2.6 4M17.4 9.8l2.2-3.6M16.3 9.5l-.4-3.8"/></g></svg>',

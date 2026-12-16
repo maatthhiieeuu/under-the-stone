@@ -1,9 +1,9 @@
 /* Under the Stone : service worker. L'appli et les cours restent dans le téléphone. */
-const SHELL_V = 'sp-shell-06792ef9c0';
+const SHELL_V = 'sp-shell-91bf027b91';
 const SHELL = ['./', 'index.html', 'app.js', 'i18n.js', 'style.css', 'manifest.webmanifest',
   'game/content.js', 'game/lessons.js', 'game/engine.js', 'game/art.js', 'game/scene.js', 'game/battle.js', 'game/views.js',
   'fonts/eb-garamond-latin-400-normal.woff2', 'fonts/eb-garamond-latin-400-italic.woff2', 'fonts/eb-garamond-latin-600-normal.woff2',
-  'fonts/im-fell-english-latin-400-normal.woff2', 'fonts/im-fell-english-latin-400-italic.woff2', 'img/paper.jpg', 'img/paper-dark.jpg',
+  'fonts/im-fell-english-latin-400-normal.woff2', 'fonts/im-fell-english-latin-400-italic.woff2', 'img/paper.jpg', 'img/paper-dark.jpg', 'img/key.jpg',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-180.png'];
 
 self.addEventListener('install', e => {
