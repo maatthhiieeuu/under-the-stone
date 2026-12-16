@@ -1,10 +1,8 @@
 'use strict';
 /* Écrans du jeu : colonie, fiches de chambre, tâches, Field Notes, guide, journal, combat, tableaux de bord. */
-const ICON = {
-  P: '<svg viewBox="0 0 24 24" class="ic"><path d="M12 3c3 4.5 6 7.6 6 11a6 6 0 0 1-12 0c0-3.4 3-6.5 6-11z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8.5 14.5c.4 1.8 1.8 3 3.5 3.2" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>',
-  N: '<svg viewBox="0 0 24 24" class="ic"><g fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="2.6"/><path d="M12 9.4C10 5 14 5 12 9.4M14.6 12c4.4-2 4.4 2 0 0M12 14.6c2 4.4-2 4.4 0 0M9.4 12C5 14 5 10 9.4 12"/></g></svg>',
-  F: '<svg viewBox="0 0 24 24" class="ic"><ellipse cx="12" cy="13" rx="6.5" ry="4.6" transform="rotate(-25 12 13)" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="7.6" cy="9.4" r="1.8" fill="currentColor"/></svg>',
-  W: '<svg viewBox="0 0 24 24" class="ic"><g fill="currentColor"><ellipse cx="6.5" cy="13" rx="3.6" ry="2.7"/><ellipse cx="12.2" cy="12" rx="2.6" ry="1.7"/><circle cx="17" cy="11" r="2.2"/></g><g stroke="currentColor" stroke-width="1.1" fill="none"><path d="M11 13l-1.5 4M12.5 13.4l.5 4M14 13l2 3.6M18 9.5l2-3.5M17 9.2l-.2-3.6"/></g></svg>'
+const ICON = {   /* icônes des ressources : images Canva (version 2.2) */
+  P: '<img class="ic" src="img/game/icon-p.webp" alt="">', N: '<img class="ic" src="img/game/icon-n.webp" alt="">',
+  F: '<img class="ic" src="img/game/icon-f.webp" alt="">', W: '<img class="ic" src="img/game/icon-w.webp" alt="">'
 };
 const res = (k, v) => `<span class="r r${k}" title="${esc(t(k))}">${ICON[k]}<b data-live="${k}">${v}</b></span>`;
 const fmtN = n => Math.floor(n).toLocaleString(lang() === 'fr' ? 'fr-FR' : 'en-GB');
@@ -104,7 +102,8 @@ function sheetBuilding(id) {
   else if (!c) action = `<p class="muted">${t('max_lv')}</p>`;
   else action = `<p class="cost"><span>${t('cost')}</span> ${costHtml(c)} · <span>${t('duration')}</span> ${dur(buildTime(id))}</p>
     ${k.ok ? `<button class="btn primary wide" data-act="dig" data-id="${id}">${lv ? t('upgrade', roman(to)) : t('dig')}</button>` : `<p class="warn">${t(k.why === 'busy' ? 'busy' : k.why === 'P' ? 'miss_P' : 'miss_F')}</p>`}`;
-  return `<div class="pl">${lv ? t('level', roman(lv)) : t('planned')}</div><h2>${esc(L(B.name))}</h2>
+  return `<div class="roomart${lv ? '' : ' todo'}" style="background-image:url(img/game/nest-${id}.webp), radial-gradient(ellipse at 50% 45%, #3a2a1c, #120c08)"></div>
+    <div class="pl">${lv ? t('level', roman(lv)) : t('planned')}</div><h2>${esc(L(B.name))}</h2>
     <p class="note">${esc(L(B.note))}</p>
     ${lv ? `<p class="eff"><span>${t('effect_now')}</span> ${esc(B.effect[lang()](lv))}</p>` : ''}
     ${to <= B.max ? `<p class="eff"><span>${t('effect_next')}</span> ${esc(B.effect[lang()](to))}</p>` : ''}${action}`;
@@ -124,7 +123,7 @@ function sheetBoss(id) {
   const tac = S.tactic || 'hold';
   const opts = shuffled(B.scout.a, 'scout' + id);
   const power = Math.round(S.fighters * (1 + 0.2 * G.b.guard) * (S.ctx.trail) * (sc.ok ? 1.1 : 1) * (lang() === 'en' ? 1.1 : 1) * TACTICS[tac].dmg * 10) / 10;
-  return `<div class="pl">${t('plate', B.plate)}</div><h2>${esc(L(B.name))}</h2>
+  return `<div class="bossart"><img src="img/game/spider.webp" alt=""></div><div class="pl">${t('plate', B.plate)}</div><h2>${esc(L(B.name))}</h2>
     <h3>${t('scout')}</h3><p>${esc(L(B.scout.text))}</p><p><b>${esc(L(B.scout.q))}</b></p>
     <div class="opts">${opts.map(o => `<button class="opt ${sc.ans === o.i ? (o.i === B.scout.c ? 'ok' : 'ko') : ''}" data-act="scout" data-i="${o.i}" ${sc.ans != null ? 'disabled' : ''}>${esc(L(o.a))}</button>`).join('')}</div>
     ${sc.ans != null ? `<p class="small">${sc.ok ? t('scout_ok') : t('scout_ko')}</p>` : ''}

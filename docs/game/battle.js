@@ -12,7 +12,7 @@ const Battle = (() => {
       const L = a.c === 'major' ? 80 : 62;
       return {...a, L: L * (row ? 0.86 : 1), row, x0: 150 - col * 44 - row * 22, y: FLOOR - row * 20, dx: 0, flash: 0, dead: false, fall: 0, ph: Math.random() * 6};
     });
-    return {ants, sp: {x: 228, x0: 228, lunge: 0, hurt: 0, alpha: 1, ph: 0, away: false}, hp: res.hp0, hp0: res.hp0, fx: [], nums: [], shake: 0,
+    return {ants, sp: {x: 218, x0: 218, lunge: 0, hurt: 0, alpha: 1, ph: 0, away: false}, hp: res.hp0, hp0: res.hp0, fx: [], nums: [], shake: 0,
       ev: res.ev, i: 0, next: 2.6, slow: 1, done: false, win: res.win, title: 1, boss};
   }
   function spark(x, y, n, col) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, v = 40 + Math.random() * 90; st.fx.push({k: 'sp', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 30, life: 0.5 + Math.random() * 0.4, col}); } }
@@ -72,30 +72,24 @@ const Battle = (() => {
     st.shake *= Math.pow(0.01, dt);
     const sx = (Math.random() - 0.5) * st.shake, sy = (Math.random() - 0.5) * st.shake;
     c.setTransform(dpr * s, 0, 0, dpr * s, dpr * (ox + sx * s), dpr * (oy + sy * s));
-    /* galerie au crépuscule */
-    const g = c.createLinearGradient(0, 0, AW, 0); g.addColorStop(0, '#2b1b10'); g.addColorStop(0.72, '#4a3020'); g.addColorStop(1, '#8a6440');
-    c.fillStyle = g; c.fillRect(-40, CEIL - 30, AW + 80, FLOOR - CEIL + 60);
-    c.fillStyle = '#6c4a2e'; c.beginPath(); c.moveTo(-40, FLOOR + 6);
-    for (let x = -40; x <= AW + 40; x += 10) c.lineTo(x, FLOOR + 6 + (vnoise(x / 40, 1, 3) - 0.5) * 8); c.lineTo(AW + 40, AH + 60); c.lineTo(-40, AH + 60); c.fill();
-    const below = c.createLinearGradient(0, FLOOR, 0, AH); below.addColorStop(0, 'rgba(0,0,0,0)'); below.addColorStop(1, 'rgba(10,6,3,.75)'); c.fillStyle = below; c.fillRect(-40, FLOOR, AW + 80, AH - FLOOR + 60);
-    c.fillStyle = '#1f140c'; c.beginPath(); c.moveTo(-40, CEIL);
-    for (let x = -40; x <= AW + 40; x += 10) c.lineTo(x, CEIL + (vnoise(x / 30, 2, 4) - 0.5) * 16); c.lineTo(AW + 40, -60); c.lineTo(-40, -60); c.fill();
-    c.strokeStyle = 'rgba(70,46,28,.7)'; c.lineWidth = 1.2;
-    for (let i = 0; i < 6; i++) { let x = 30 + i * 66, y = -10; c.beginPath(); c.moveTo(x, y); for (let j = 0; j < 9; j++) { x += (h2(i, j, 42) - 0.5) * 16; y += (CEIL + 10) / 9; c.lineTo(x, y); } c.stroke(); }
-    const light = c.createRadialGradient(AW + 20, CEIL + 50, 10, AW + 20, CEIL + 50, 280); light.addColorStop(0, 'rgba(255,210,150,.38)'); light.addColorStop(1, 'rgba(255,210,150,0)');
-    c.fillStyle = light; c.fillRect(-40, -60, AW + 80, AH + 120);
-    for (let i = 0; i < 60; i++) { c.fillStyle = 'rgba(200,170,130,.22)'; c.fillRect(h2(i, 1, 5) * AW, FLOOR + 10 + h2(i, 2, 5) * (AH - FLOOR), 1.2, 1.2); }
+    /* galerie peinte (Canva) : le sol de l'image est calé sur la ligne de combat */
+    const bg = gImg('battle');
+    if (bg) {
+      const hI = Math.max((AW + 80) * 0.75, (AH + 24 - FLOOR) / 0.3, (FLOOR + 60) / 0.7), wI = hI * 4 / 3;
+      c.drawImage(bg, AW / 2 - wI / 2, FLOOR + 6 - 0.7 * hI, wI, hI);
+    } else { c.fillStyle = '#2b1b10'; c.fillRect(-40, -60, AW + 80, AH + 120); }
+    const veil = c.createLinearGradient(0, 0, 0, AH); veil.addColorStop(0, 'rgba(10,6,3,.55)'); veil.addColorStop(0.35, 'rgba(10,6,3,0)'); veil.addColorStop(1, 'rgba(10,6,3,.45)');
+    c.fillStyle = veil; c.fillRect(-40, -60, AW + 80, AH + 120);
     /* fourmis : rang lointain puis rang proche */
     for (const row of [1, 0]) for (const a of st.ants) {
       if (a.row !== row) continue;
       a.x = a.x0 + a.dx;
       const al = a.dead ? Math.max(0.25, 1 - a.fall * 0.6) : row ? 0.82 : 1;
-      drawAnt(c, a.x, a.y - a.L * 0.2 + (a.dead ? a.fall * 6 : 0), a.L, {caste: a.c, dir: 1, ph: a.ph, t: st.clock, seed: a.id, pose: a.dead ? 'dead' : Math.abs(a.dx) > 2 ? 'walk' : 'idle', alpha: al, px: a.L * s * dpr, rot: a.dx > 10 ? -0.08 : 0});
-      if (a.flash) { c.fillStyle = `rgba(255,240,215,${a.flash * 0.7})`; c.beginPath(); c.ellipse(a.x, a.y - a.L * 0.2, a.L * 0.45, a.L * 0.22, 0, 0, 7); c.fill(); }
+      gAnt(c, a.x, a.y + (a.dead ? a.fall * 2 : 0), a.L * 1.05, {caste: a.c, dir: 1, ph: a.ph, t: st.clock, seed: a.id, pose: a.dead ? 'dead' : Math.abs(a.dx) > 2 ? 'walk' : 'idle', alpha: al, flash: a.flash, tilt: a.dx > 10 ? -0.08 : 0});
     }
     /* araignée */
     const sp = st.sp;
-    drawSpider(c, sp.x, FLOOR - SPS * 0.36 + 2, SPS, {dir: -1, ph: sp.ph, lunge: sp.lunge, hurt: sp.hurt, alpha: sp.alpha});
+    gCritter(c, 'spider', sp.x, FLOOR + 3, SPS * 0.9, {dir: -1, ph: sp.ph, t: st.clock, pose: sp.tx != null && Math.abs(sp.tx - sp.x) > 2 ? 'walk' : 'idle', alpha: sp.alpha, flash: sp.hurt, tilt: -sp.lunge * 0.14});
     /* effets */
     for (const f of st.fx) {
       if (f.k === 'sp') { f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 160 * dt; f.life -= dt; c.strokeStyle = f.col; c.globalAlpha = Math.max(0, f.life); c.lineWidth = 1.4; c.beginPath(); c.moveTo(f.x, f.y); c.lineTo(f.x - f.vx * 0.03, f.y - f.vy * 0.03); c.stroke(); c.globalAlpha = 1; }
@@ -105,26 +99,27 @@ const Battle = (() => {
     c.textAlign = 'center';
     for (const n of st.nums) { n.y -= 22 * dt; n.life -= dt; c.globalAlpha = Math.max(0, Math.min(1, n.life)); c.fillStyle = n.col; c.font = `italic 600 22px ${SERIF}`; c.fillText(n.txt, n.x, n.y); c.globalAlpha = 1; }
     st.nums = st.nums.filter(n => n.life > 0);
-    /* jauge de vie, à l'encre */
-    const gy = Math.max(14, CEIL - 86), gx = 30, gw = AW - 60;
-    c.fillStyle = 'rgba(243,234,214,.94)'; c.fillRect(gx, gy, gw, 38);
-    c.strokeStyle = INK; c.lineWidth = 1; c.strokeRect(gx, gy, gw, 38);
-    c.fillStyle = INK; c.font = `12px ${FELL}`; c.fillText(L(st.boss.name).toUpperCase(), AW / 2, gy + 15);
-    c.fillStyle = 'rgba(60,40,25,.25)'; c.fillRect(gx + 10, gy + 22, gw - 20, 8);
-    c.fillStyle = '#7a2617'; c.fillRect(gx + 10, gy + 22, (gw - 20) * Math.max(0, st.hp / st.hp0), 8);
-    c.strokeStyle = INK; c.strokeRect(gx + 10, gy + 22, gw - 20, 8);
+    /* jauge de vie : bandeau sombre et doré */
+    const gy = Math.max(12, CEIL - 86), gx = 26, gw = AW - 52;
+    c.save(); c.beginPath(); c.roundRect ? c.roundRect(gx, gy, gw, 40, 10) : c.rect(gx, gy, gw, 40);
+    c.fillStyle = 'rgba(18,12,8,.84)'; c.fill(); c.strokeStyle = 'rgba(236,198,120,.6)'; c.lineWidth = 1; c.stroke(); c.restore();
+    c.fillStyle = '#ecc678'; c.font = `600 11.5px ${SERIF}`; c.fillText(L(st.boss.name).toUpperCase(), AW / 2, gy + 15);
+    c.fillStyle = 'rgba(255,255,255,.08)'; c.fillRect(gx + 12, gy + 23, gw - 24, 8);
+    const hb = c.createLinearGradient(gx + 12, 0, gx + gw - 12, 0); hb.addColorStop(0, '#8e1d10'); hb.addColorStop(1, '#e0622f');
+    c.fillStyle = hb; c.fillRect(gx + 12, gy + 23, (gw - 24) * Math.max(0, st.hp / st.hp0), 8);
     /* carton de titre */
     if (st.title > 0) {
       c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = st.title;
-      c.fillStyle = c.createPattern(paperTile(false), 'repeat'); c.fillRect(0, 0, cv.width, cv.height);
+      c.fillStyle = 'rgba(12,8,5,.94)'; c.fillRect(0, 0, cv.width, cv.height);
       c.setTransform(dpr * s, 0, 0, dpr * s, 0, 0);
-      const ty = AH / 2 - 120;
-      c.strokeStyle = 'rgba(40,28,18,.6)'; c.strokeRect(14, ty, AW - 28, 250);
-      drawSpider(c, AW / 2, ty + 62, 64, {dir: -1, ph: 0.6});
-      c.fillStyle = INK; c.font = `13px ${FELL}`; c.fillText(t('plate', st.boss.plate).toUpperCase(), AW / 2, ty + 120);
-      c.font = `23px ${FELL}`; c.fillText(L(st.boss.name), AW / 2, ty + 155);
-      c.font = `italic 15px ${SERIF}`; c.fillText(st.boss.latin, AW / 2, ty + 178);
-      c.font = `13px ${SERIF}`; wrap(L(st.boss.intro), AW / 2, ty + 202, 260, 17);
+      const ty = AH / 2 - 128;
+      const glow = c.createRadialGradient(AW / 2, ty + 70, 4, AW / 2, ty + 70, 120); glow.addColorStop(0, 'rgba(236,170,90,.28)'); glow.addColorStop(1, 'rgba(236,170,90,0)');
+      c.fillStyle = glow; c.fillRect(0, ty - 50, AW, 240);
+      gCritter(c, 'spider', AW / 2, ty + 104, 70, {dir: -1, t: st.clock, pose: 'idle'});
+      c.fillStyle = '#ecc678'; c.font = `600 12px ${SERIF}`; c.fillText(t('plate', st.boss.plate).toUpperCase(), AW / 2, ty + 134);
+      c.fillStyle = '#f5ecd9'; c.font = `24px ${FELL}`; c.fillText(L(st.boss.name), AW / 2, ty + 164);
+      c.fillStyle = '#e2d3b8'; c.font = `italic 15px ${SERIF}`; c.fillText(st.boss.latin, AW / 2, ty + 186);
+      c.fillStyle = '#cbbb9f'; c.font = `14px ${SERIF}`; wrap(L(st.boss.intro), AW / 2, ty + 210, 270, 18);
       c.globalAlpha = 1;
     }
   }
@@ -134,7 +129,7 @@ const Battle = (() => {
       cv = canvas; c = cv.getContext('2d'); dpr = Math.min(3, window.devicePixelRatio || 1);
       W = cv.clientWidth; H = cv.clientHeight; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
       AH = H / (W / AW); FLOOR = Math.round(AH * 0.56); CEIL = FLOOR - 150;
-      st = setup(res, boss); t0 = 0; onEnd = done; skipTo = null;
+      gPreload(); st = setup(res, boss); t0 = 0; onEnd = done; skipTo = null;
       raf = requestAnimationFrame(frame);
     },
     skip() { skipTo = 1; },
