@@ -2,7 +2,7 @@
 /* Sous la pierre (Under the Stone) — l'appli de poche de Matt : ses cours du Master lisibles sans réseau,
    et la colonie de Camponotus cruentatus que ses révisions font vivre. Les cours sont chiffrés (AES-GCM) ;
    la clé reste dans le téléphone. Les lectures se reportent dans Sentinelles par un code. */
-const APP_V = '2.1.2';
+const APP_V = '2.1.3';
 
 /* ---------- outils ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -26,8 +26,12 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 /* ---------- état local ---------- */
 const LS = 'sp1';
 function loadSt() {
-  const d = {k: '', built: '', log: [], prefs: {fs: 17, theme: 'auto', lang: 'en'}, pos: {}, have: {}};
-  try { const o = JSON.parse(localStorage.getItem(LS) || '{}'); return Object.assign(d, o, {prefs: Object.assign(d.prefs, o.prefs || {})}); } catch (e) { return d; }
+  const d = {k: '', built: '', log: [], prefs: {fs: 17, theme: 'dark', lang: 'en', th2: 1}, pos: {}, have: {}};
+  try {
+    const o = JSON.parse(localStorage.getItem(LS) || '{}'), st = Object.assign(d, o, {prefs: Object.assign(d.prefs, o.prefs || {})});
+    if (o.prefs && !o.prefs.th2) { st.prefs.theme = 'dark'; st.prefs.th2 = 1; }   // 16/12 : thème sombre par défaut, demande de Matt (réglable dans Plus)
+    return st;
+  } catch (e) { return d; }
 }
 const S = {st: loadSt(), key: null, idx: null, view: 'colony', reader: null, prev: 'colony', q: '', texts: {}, plain: {}, dl: null, lockErr: '', busy: false, inst: null, conf: '', over: null, sheet: null, ctx: null};
 function save() { try { localStorage.setItem(LS, JSON.stringify(S.st)); } catch (e) {} }
@@ -103,6 +107,11 @@ function dayKind(D) {
   if (FERIES.includes(D) || ty === 'vacances') return 'holiday';
   return wd === 6 ? 'saturday' : ty;
 }
+const schoolDay = D => { const k = dayKind(D); return k === 'cours' || k === 'partiels'; };
+// cours « de la veille » (demande de Matt du 16/12) : créé hier ou aujourd'hui par la tâche du matin (c.t = date de création)
+const freshOn = (c, D) => { const d = ((c && c.t) || '').slice(0, 10); return !!d && D >= V2_FROM && d >= addDays(D, -1) && d <= D; };
+// jour d'école qui suit un jour d'école : la soirée sert à lire le cours de la veille, pas de devoir
+const veilleDay = D => D >= V2_FROM && schoolDay(D) && schoolDay(addDays(D, -1));
 function capFor(D, allRead) {
   if (D < V2_FROM) {
     const wd = parseD(D).getDay();
@@ -110,7 +119,7 @@ function capFor(D, allRead) {
     return allRead ? (wd === 6 ? CAPS.sat2 : CAPS.wk2) : (wd === 6 ? CAPS.sat : CAPS.wk);
   }
   const k = dayKind(D), pre = prePartiels(D);
-  return k === 'sunday' ? 20 : k === 'holiday' ? 90 : k === 'saturday' ? (pre ? 120 : 90) : k === 'cours' ? 30 : k === 'partiels' ? 45 : pre ? 60 : 45;
+  return k === 'sunday' ? 20 : k === 'holiday' ? 90 : k === 'saturday' ? (pre ? 120 : 90) : k === 'cours' ? (veilleDay(D) ? MIN_READ + MIN_REV : 30) : k === 'partiels' ? 45 : pre ? 60 : 45;
 }
 // premières lectures : pas le dimanche, ni les jours d'école ou de partiels
 function readOK(D) { if (D < V2_FROM) return true; const k = dayKind(D); return k !== 'sunday' && k !== 'cours' && k !== 'partiels'; }
@@ -124,7 +133,7 @@ const hwList = () => ((S.idx && S.idx.hw) || []).filter(h => h && h.id && h.titl
 const hwById = id => hwList().find(h => h.id === id);
 const hwDoneMin = (id, before) => S.st.log.filter(a => a.t === 'hw' && a.k === id && (!before || a.d < before)).reduce((n, a) => n + (+a.min || 0), 0);
 const hwEnded = (id, before) => S.st.log.some(a => a.t === 'hwend' && a.k === id && (!before || a.d < before));
-function hwWeight(D) { const k = dayKind(D); return k === 'sunday' ? 0 : k === 'holiday' ? 3 : k === 'saturday' ? 2 : k === 'entreprise' ? 1 : 0.5; }
+function hwWeight(D) { const k = dayKind(D); return k === 'sunday' || veilleDay(D) ? 0 : k === 'holiday' ? 3 : k === 'saturday' ? 2 : k === 'entreprise' ? 1 : 0.5; }
 function hwFill(list, days, k) {
   const left = list.map(h => h.need), out = {};
   for (const D of days) {
@@ -188,14 +197,20 @@ function buildPlan(days, st, from) {
   const out = [], alloc = hwAlloc(t0 < V2_FROM ? V2_FROM : t0);
   for (let i = 0; i < days; i++) {
     const D = addDays(t0, i);
-    const unread = cs.filter(c => !read[c.key]), cap = capFor(D, !unread.length);
+    const unread = cs.filter(c => !read[c.key]);
+    let cap = capFor(D, !unread.length);
     if (!cap) { out.push({date: D, rest: true, items: [], min: 0}); continue; }
     const near = c => { const d = deadlineFor(c.mat, D); return d ? diffDays(D, d.date) : 999; };
+    // le cours de la veille passe avant tout ; un jour d'école, c'est la seule lecture possible
+    const school = D >= V2_FROM && schoolDay(D), fresh = unread.filter(c => freshOn(c, D)).sort((a, b) => (a.t || '').localeCompare(b.t || ''));   // le plus ancien d'abord : il cesse d'être frais le premier
+    if (school && fresh.length) cap = Math.max(cap, MIN_READ + MIN_REV);
     const items = []; let min = 0;
     for (const a of (alloc[D] || [])) { items.push({type: 'hw', key: a.id, min: a.min}); min += a.min; }
-    if (unread.length && readOK(D) && cap - min >= MIN_READ) {
-      const c = unread.slice().sort((a, b) => near(a) - near(b) || order(a).localeCompare(order(b)) || a.key.localeCompare(b.key, 'fr'))[0];
-      items.push({type: 'read', key: c.key, min: MIN_READ}); min += MIN_READ; read[c.key] = D;
+    if (cap - min >= MIN_READ && (fresh.length && (school || readOK(D)) || unread.length && readOK(D))) {
+      const c = fresh.length ? fresh[0] : unread.slice().sort((a, b) => near(a) - near(b) || order(a).localeCompare(order(b)) || a.key.localeCompare(b.key, 'fr'))[0];
+      items.push(fresh.length ? {type: 'read', key: c.key, min: MIN_READ, veille: true} : {type: 'read', key: c.key, min: MIN_READ}); min += MIN_READ; read[c.key] = D;
+    } else if (veilleDay(D) && D > today() && cap - min >= MIN_READ) {
+      items.push({type: 'veille', min: MIN_READ}); min += MIN_READ;   // jour à venir : le cours n'existe pas encore
     }
     const dues = [];
     cs.forEach((c, idx) => { const r = read[c.key]; if (!r || r >= D) return; const n = nextRev(r, rem[c.key], D, idx); if (n) dues.push({c, ...n}); });
@@ -231,7 +246,7 @@ function mission() {
   let f = S.st.mis[t];
   if (!f) {
     const p = buildPlan(1, strip(full, t), t)[0];
-    f = S.st.mis[t] = {rest: !!p.rest, items: p.items.map(it => ({type: it.type, key: it.key, stage: it.stage, min: it.min, late: it.late}))};
+    f = S.st.mis[t] = {rest: !!p.rest, items: p.items.map(it => ({type: it.type, key: it.key, stage: it.stage, min: it.min, late: it.late, ...(it.veille ? {veille: true} : {})}))};
     save();
   }
   const items = f.items.filter(it => it.type === 'hw' ? !!hwById(it.key) : !!byKey(it.key)).map(it => ({...it}));
@@ -273,7 +288,7 @@ function studyCtx() {
   const minutes = {};
   for (const e of ev) {
     const m = missionOn(e.d);
-    e.planned = m.items.some(it => it.key === e.k && (e.t === 'cc' ? it.type === 'read' : e.t === 'hw' ? it.type === 'hw' : it.type === 'rev'));
+    e.planned = m.items.some(it => it.key === e.k && (e.t === 'cc' ? it.type === 'read' : e.t === 'hw' ? it.type === 'hw' : it.type === 'rev')) || (e.t === 'cc' && freshOn(byKey(e.k), e.d));
     if (e.t !== 'hw') e.en = !!S.st.log.find(a => a.k === e.k && a.d === e.d && a.en && (e.t === 'cc' ? a.t === 'cc' : a.t === 'rev'));
     const mm = minutes[e.d] || (minutes[e.d] = {on: 0, off: 0}); mm[e.planned ? 'on' : 'off'] += e.t === 'hw' ? e.min : e.base;
   }
@@ -501,20 +516,23 @@ function homeView() {
     }
     if (it.type === 'rituel') return `<div class="item ${it.done ? 'done' : ''}"><div class="ico">✦</div><div class="t"><b>${t('ritual')}</b><span>${t('ritual_sub', it.min)}</span></div>${it.done ? '<span class="okmark">✓</span>' : ''}</div>`;
     const c = byKey(it.key); if (!c) return '';
-    const doc = it.type === 'read' ? c.key + '-CC' : c.key + '-Rev', what = it.type === 'read' ? t('first_read') : stageTxt(it.stage);
+    const doc = it.type === 'read' ? c.key + '-CC' : c.key + '-Rev', what = it.type === 'read' ? t(it.veille ? 'veille_read' : 'first_read') : stageTxt(it.stage);
     return `<div class="item ${it.done ? 'done' : ''}"><div class="ico">${it.type === 'read' ? '❧' : '↻'}</div><div class="t"><b>${esc(doc)}</b><span>${esc(what)} · ${it.min} min${it.late ? `<span class="tag">${t('late')}</span>` : ''} ${it.done ? '' : gain(it)}</span></div>
       ${it.done ? '<span class="okmark">✓</span>' : `<button class="btn small primary" data-act="open" data-id="${c.id}" data-k="${it.type === 'read' ? 'cc' : 'rev'}">${t('read_btn')}</button>`}</div>`;
   }).join('') : `<p class="muted">${t('nothing_today')}</p>`;
+  // cours de la veille arrivé après le calcul de la mission : en plus, compté au planning
+  const fr = !m.rest && dayKind(today()) !== 'sunday' && !m.items.some(it => it.type === 'read' && !it.done) ? S.idx.courses.filter(c => !st.read[c.key] && freshOn(c, today())).sort((a, b) => (a.t || '').localeCompare(b.t || ''))[0] : null;
+  const extra = fr ? `<div class="item"><div class="ico">❧</div><div class="t"><b>${esc(fr.key)}-CC</b><span>${t('veille_new')} · ${MIN_READ} min ${gain({type: 'read'})}</span></div><button class="btn small primary" data-act="open" data-id="${fr.id}" data-k="cc">${t('read_btn')}</button></div>` : '';
   const engDone = G && G.eng[today()];
   const eng = G ? `<div class="item ${engDone ? 'done' : ''}"><div class="ico">${ICON.N}</div><div class="t"><b>${t('eng_item')}</b><span>${t('eng_sub')}</span></div>${engDone ? '<span class="okmark">✓</span>' : `<button class="btn small primary" data-act="fn">${t('read_btn')}</button>`}</div>` : '';
-  const days = next.map(d => `<li><b>${esc(dayShort(d.date))}</b><span>${d.rest ? t('rest') : d.items.length ? d.items.map(it => esc(it.type === 'hw' ? t('hw_short', it.min) : it.type === 'read' ? it.key + '-CC' : it.key + '-Rev')).join(', ') : t('nothing')}</span></li>`).join('');
+  const days = next.map(d => `<li><b>${esc(dayShort(d.date))}</b><span>${d.rest ? t('rest') : d.items.length ? d.items.map(it => esc(it.type === 'hw' ? t('hw_short', it.min) : it.type === 'veille' ? t('veille_short') : it.type === 'read' ? it.key + '-CC' : it.key + '-Rev')).join(', ') : t('nothing')}</span></li>`).join('');
   const inst = S.inst && !matchMedia('(display-mode: standalone)').matches ? `<div class="banner"><b>${t('install')}</b><button class="btn small primary" data-act="install">${t('install_btn')}</button></div>` : '';
   const dl = S.dl ? `<div class="banner"><b>${t('dl_prog')}<span id="dl">${S.dl.n} / ${S.dl.of}</span></b></div>`
     : !allHere() ? `<div class="banner"><b>${navigator.onLine ? t('dl_miss') : t('dl_miss_off')}</b>${navigator.onLine ? `<button class="btn small" data-act="fetch">${t('dl_btn')}</button>` : ''}</div>` : '';
   const sync = pend ? `<div class="banner"><b>${t('to_report', pend)}</b><button class="btn small" data-act="nav" data-v="sync">${t('report_btn')}</button></div>` : '';
   return hdr(t('nav_today'), j > 0 ? `<p class="sub">${t('countdown', j)}</p>` : '') + `<main>${inst}${dl}${sync}
     <section class="card"><h2>${t('mission')}</h2><p class="muted small">${esc(capF(dateLong(today())))} · ${t('wk_' + (today() < V2_FROM ? weekType(today()) : dayKind(today()) === 'holiday' && weekType(today()) !== 'vacances' ? 'ferie' : weekType(today())))}${m.items.length ? ` · ${done} / ${m.items.length} · ${m.min} min` : ''}</p>
-      ${m.items.length ? `<div class="prog"><i style="width:${Math.round(100 * done / m.items.length)}%"></i></div>` : ''}${items}${eng}
+      ${m.items.length ? `<div class="prog"><i style="width:${Math.round(100 * done / m.items.length)}%"></i></div>` : ''}${items}${extra}${eng}
       ${m.items.length && done === m.items.length ? `<p class="small" style="margin:10px 0 0">${t('mission_done')}</p>` : ''}</section>
     <section class="card"><h2>${t('next_days')}</h2><ul class="days">${days}</ul></section>
     <p class="muted small center">${t('courses_of', esc(fmtD(S.idx.built.slice(0, 10))), allOffline() ? t('all_offline') : allHere() ? t('sw_wait') : t('dl_incomplete'))}</p></main>`;
@@ -555,7 +573,7 @@ function readerView() {
   }
   return `<div class="rbar"><button data-act="back" aria-label="Back">←</button><div class="ttl">${esc(c.key)} · ${R.kind === 'cc' ? t('full_course') : t('sheet')}</div>
     <button data-act="fs" data-d="-1" aria-label="A-">A−</button><button data-act="fs" data-d="1" aria-label="A+">A+</button><button data-act="theme" aria-label="Theme"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg></button><i class="pbar"></i></div>
-    <div class="rhead"><div class="k" style="color:${c.color}">${esc(c.mat)} · ${R.kind === 'cc' ? t('full_course') : t('rev_sheet')}</div><h2>${esc(R.kind === 'cc' ? c.title : c.key + '-Rev')}</h2></div>
+    <div class="rhead"><div class="k" style="--mc:${c.color}">${esc(c.mat)} · ${R.kind === 'cc' ? t('full_course') : t('rev_sheet')}</div><h2>${esc(R.kind === 'cc' ? c.title : c.key + '-Rev')}</h2></div>
     <article lang="fr">${R.busy ? `<p class="muted">${t('opening')}</p>` : R.err ? `<p>${esc(R.err)}</p>` : R.html}</article><div class="rfoot">${foot}</div>`;
 }
 function syncView() {

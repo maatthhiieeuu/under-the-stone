@@ -103,6 +103,8 @@ const TX = {
   hw_end: ['Finished', 'Terminé'], hw_end_conf: ['Tap again to confirm', 'Touche encore pour confirmer'], hw_none: ['No homework noted.', 'Aucun devoir relevé.'],
   hw_sub2: ['due dates and time booked', 'échéances et temps réservé'],
   hw_note: ['Homework comes from your course notes. Its time is spread before the due date: more on holidays and Saturdays, never on Sundays.', 'Les devoirs viennent de tes notes de cours. Leur temps est réparti avant l’échéance : davantage les vacances et les samedis, jamais le dimanche.'],
+  veille_read: ["yesterday's class, read it while it's fresh", 'cours de la veille, à lire tant qu\'il est frais'], veille_short: ["yesterday's class", 'cours de la veille'],
+  veille_new: ["yesterday's class just arrived · bonus, counts as planned", 'cours de la veille, arrivé dans la journée · en plus, compté au planning'],
   wk_cours: ['school week', 'semaine de cours'], wk_entreprise: ['work week', 'semaine en entreprise'], wk_vacances: ['holidays', 'vacances'], wk_partiels: ['exam week', 'semaine de partiels'], wk_ferie: ['public holiday', 'jour férié'],
   fn_limit: ['Two Field Notes a day at most. The next one opens tomorrow.', 'Deux Field Notes par jour au plus. La suivante s’ouvre demain.'], fn_tomorrow: ['Tomorrow', 'Demain'],
   fn_bonus: ['No translation used: +1 bonus nectar.', 'Sans traduction : +1 nectar de bonus.'], fn_done: ['Done today', 'Faite aujourd’hui'], fn_all: ['You have read all the Field Notes available. New ones arrive with each chapter.', 'Tu as lu toutes les Field Notes disponibles. De nouvelles arrivent à chaque chapitre.'],
