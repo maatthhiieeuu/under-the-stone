@@ -1,6 +1,24 @@
 'use strict';
 /* Textes de l'interface : anglais par défaut (Matt travaille son anglais en jouant), français au bouton FR. */
 const TX = {
+  // version 2.2.2 : légende des ressources, traduction au toucher, boîte à idées
+  res_t: ['Your resources', 'Tes ressources'],
+  res_P: ['Pheromones: earned by studying (first read of a course 30, reminder 10, sheet 5, homework session; ×1.2 with the interface in English). They pay for digging chambers.', 'Phéromones : gagnées en révisant (première lecture d’un cours 30, rappel 10, fiche 5, séance de devoir ; ×1,2 avec l’interface en anglais). Elles paient le creusement des chambres.'],
+  res_N: ['Nectar: earned only with English (Field Notes, the Let’s go session). Your first English of the day makes the queen lay eggs.', 'Nectar : gagné seulement avec l’anglais (Field Notes, séance « Let’s go »). Ton premier anglais du jour fait pondre la reine.'],
+  res_F: ['Food: brought back by foragers, faster when your study trail is strong. Eaten by workers, larvae and the queen; it also pays for digging. The store raises the maximum.', 'Nourriture : rapportée par les fourrageuses, plus vite quand ta piste de révision est forte. Mangée par les ouvrières, les larves et la reine ; elle paie aussi les chantiers. La réserve augmente le maximum.'],
+  res_W: ['Workers: your ants, minors and majors (the soldiers). Share them between the posts from the colony screen.', 'Ouvrières : tes fourmis, minors et majors (les soldates). Répartis-les entre les postes depuis l’écran de la colonie.'],
+  res_more: ['New resources (water, building material, care) will come with chapter 2.', 'De nouvelles ressources (eau, matériaux, soins) arriveront avec le chapitre 2.'],
+  peek_t: ['Translate a text', 'Traduire un texte'],
+  peek_hint: ['Touch the text to translate', 'Touche le texte à traduire'],
+  peek_none: ['No translation for this text yet.', 'Pas encore de traduction pour ce texte.'],
+  idea_t: ['Improvement ideas', 'Idées d’amélioration'],
+  idea_p: ['Note an idea while you play. Next time you see Claude, copy the list into your chat and we work through it.', 'Note une idée pendant que tu joues. La prochaine fois que tu vois Claude, copie la liste dans ta conversation et on la traite ensemble.'],
+  idea_ph: ['What should change?', 'Qu’est-ce qui devrait changer ?'],
+  idea_add: ['Add the idea', 'Ajouter l’idée'], idea_saved: ['Idea noted.', 'Idée notée.'],
+  idea_ok: ['Done', 'Faite'], idea_undo: ['To do', 'À faire'], idea_del: ['Delete', 'Supprimer'], idea_del_c: ['Sure?', 'Sûr ?'],
+  idea_copy: ['Copy for Claude', 'Copier pour Claude'], idea_share: ['Send…', 'Envoyer…'],
+  idea_copied: ['Copied: paste it in your chat with Claude.', 'Copié : colle-le dans ta conversation avec Claude.'],
+  idea_n: ['{0} idea(s) waiting', '{0} idée(s) en attente'],
   // navigation
   nav_colony: ['Colony', 'Colonie'], nav_today: ['Today', 'Aujourd’hui'], nav_courses: ['Courses', 'Cours'], nav_reports: ['Reports', 'Tableaux'], nav_more: ['More', 'Plus'],
   online: ['Online', 'En ligne'], offline: ['Offline', 'Hors ligne'],

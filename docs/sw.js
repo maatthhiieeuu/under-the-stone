@@ -1,11 +1,11 @@
 /* Under the Stone : service worker. L'appli et les cours restent dans le téléphone. */
-const SHELL_V = 'sp-shell-d8b26cf116';
+const SHELL_V = 'sp-shell-2bcb1643bc';
 const SHELL = ['./', 'index.html', 'app.js', 'i18n.js', 'style.css', 'manifest.webmanifest',
   'game/content.js', 'game/lessons.js', 'game/engine.js', 'game/art.js', 'game/gfx.js', 'game/scene.js', 'game/battle.js', 'game/views.js',
   'fonts/eb-garamond-latin-400-normal.woff2', 'fonts/eb-garamond-latin-400-italic.woff2', 'fonts/eb-garamond-latin-600-normal.woff2',
   'fonts/im-fell-english-latin-400-normal.woff2', 'fonts/im-fell-english-latin-400-italic.woff2', 'img/paper.jpg', 'img/paper-dark.jpg', 'img/key.jpg',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-180.png',
-  'img/game/battle.webp', 'img/game/cocoon.webp', 'img/game/drop.webp', 'img/game/eggs.webp', 'img/game/fly.webp', 'img/game/icon-f.webp', 'img/game/icon-n.webp', 'img/game/icon-p.webp', 'img/game/icon-w.webp', 'img/game/larva.webp', 'img/game/major.webp', 'img/game/minor.webp', 'img/game/nest-GB.webp', 'img/game/nest-LG.webp', 'img/game/nest-LNS.webp', 'img/game/nest-LRN.webp', 'img/game/nest-MB.webp', 'img/game/nest-S1.webp', 'img/game/nest-S2.webp', 'img/game/nest-S3.webp', 'img/game/nest-S4.webp', 'img/game/nest-base.webp', 'img/game/nest-deep.webp', 'img/game/nest-gate.webp', 'img/game/nest-guard.webp', 'img/game/nest-midden.webp', 'img/game/nest-nursery.webp', 'img/game/nest-royal.webp', 'img/game/nest-store.webp', 'img/game/queen.webp', 'img/game/seed.webp', 'img/game/spider.webp'];
+  'img/game/battle.webp', 'img/game/cocoon.webp', 'img/game/drop.webp', 'img/game/eggs.webp', 'img/game/fly.webp', 'img/game/icon-f.webp', 'img/game/icon-n.webp', 'img/game/icon-p.webp', 'img/game/icon-w.webp', 'img/game/larva.webp', 'img/game/major.webp', 'img/game/minor.webp', 'img/game/minor-body.webp', 'img/game/major-body.webp', 'img/game/nest-GB.webp', 'img/game/nest-LG.webp', 'img/game/nest-LNS.webp', 'img/game/nest-LRN.webp', 'img/game/nest-MB.webp', 'img/game/nest-S1.webp', 'img/game/nest-S2.webp', 'img/game/nest-S3.webp', 'img/game/nest-S4.webp', 'img/game/nest-base.webp', 'img/game/nest-deep.webp', 'img/game/nest-gate.webp', 'img/game/nest-guard.webp', 'img/game/nest-midden.webp', 'img/game/nest-nursery.webp', 'img/game/nest-royal.webp', 'img/game/nest-store.webp', 'img/game/queen.webp', 'img/game/seed.webp', 'img/game/spider.webp'];
 
 self.addEventListener('install', e => {
   // cache: 'reload' : chaque fichier vient du réseau, jamais du cache HTTP du navigateur (GitHub Pages le garde 10 min),

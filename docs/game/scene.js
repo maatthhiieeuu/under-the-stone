@@ -19,96 +19,172 @@ const Scene = (() => {
   /* ---------- galeries : graphe des passages peints ---------- */
   const EDGES = [['entrance', 'J1', 'S1'], ['J1', 'J2', 'S2'], ['J2', 'J3', 'S3a'], ['J3', 'J4', 'S3b'], ['J4', 'J5', 'S4'],
     ['J1', 'royal', 'royal'], ['royal', 'nursery', 'nursery'], ['J1', 'gate', 'gate'], ['J2', 'guard', 'guard'], ['J3', 'store', 'store'], ['J4', 'midden', 'midden'], ['J5', 'deep', 'deep']];
+  const digging = id => model.build && model.build.id === id;
+  const open_ = id => built(id) || digging(id);
   function edgeOn(e) {
     const k = e[2];
     if (k === 'S1' || k === 'royal') return true;
-    if (k === 'S2') return ['guard', 'store', 'midden', 'deep'].some(built);
-    if (k === 'S3a' || k === 'S3b') return ['store', 'midden', 'deep'].some(built);
-    if (k === 'S4') return built('deep');
-    return built(e[1]);
+    if (k === 'S2') return ['guard', 'store', 'midden', 'deep'].some(open_);
+    if (k === 'S3a' || k === 'S3b') return ['store', 'midden', 'deep'].some(open_);
+    if (k === 'S4') return open_('deep');
+    return open_(e[1]);
   }
+  /* chambres : contour où l'on marche (plafond et parois en haut, sol aplati en bas), avec la direction de la paroi */
+  const POLY = {};
+  function poly(id) {
+    if (POLY[id]) return POLY[id];
+    const C = ROOM(id), n = 72, pts = [];
+    for (let i = 0; i < n; i++) {
+      const th = -Math.PI + i * 2 * Math.PI / n, x = C.x + C.rx * 0.93 * Math.cos(th), u = (x - C.x) / C.rx;
+      const y = Math.sin(th) <= 0 ? C.y + C.ry * 0.93 * Math.sin(th) : C.y + C.ry * 0.76 * Math.sqrt(Math.max(0, 1 - u * u * 0.95)) - 0.3;
+      pts.push([x, y, 0, 1]);
+    }
+    for (let i = 0; i < n; i++) {           // normale tournée vers l'extérieur : la paroi sous les pattes
+      const a = pts[(i + n - 1) % n], b = pts[(i + 1) % n], tx = b[0] - a[0], ty = b[1] - a[1], l = Math.hypot(tx, ty) || 1;
+      let nx = ty / l, ny = -tx / l; if (nx * (pts[i][0] - C.x) + ny * (pts[i][1] - C.y) < 0) { nx = -nx; ny = -ny; }
+      pts[i][2] = nx; pts[i][3] = ny;
+    }
+    return (POLY[id] = pts);
+  }
+  const nearest = (P, x, y) => { let bi = 0, bd = 1e9; P.forEach((p, i) => { const d = (p[0] - x) ** 2 + (p[1] - y) ** 2; if (d < bd) { bd = d; bi = i; } }); return bi; };
+  /* chemin dans une chambre en longeant le contour (parois puis sol), du plus court côté */
+  function inRoom(id, x0, y0, x1, y1) {
+    const P = poly(id), n = P.length, i0 = nearest(P, x0, y0), i1 = nearest(P, x1, y1), out = [];
+    const fw = (i1 - i0 + n) % n, bw = (i0 - i1 + n) % n, st = fw <= bw ? 1 : -1, cnt = Math.min(fw, bw);
+    for (let k = 1; k < cnt; k++) out.push(P[(i0 + st * k + n) % n]);
+    return out;
+  }
+  function spot(id) {                          // un point du sol, loin des parois
+    const C = ROOM(id), x = C.x + (rnd() - 0.5) * 1.3 * C.rx * 0.93;
+    return [x, floorY(id, x) - 0.3, 0, 1];
+  }
+  const ROOMS = new Set(IDS);
   function route(from, to) {
     const g = {}; for (const e of EDGES) if (edgeOn(e)) { (g[e[0]] = g[e[0]] || []).push([e[1], e[2], 1]); (g[e[1]] = g[e[1]] || []).push([e[0], e[2], -1]); }
     const prev = {[from]: null}, q = [from];
     while (q.length) { const n = q.shift(); if (n === to) break; for (const [m, k, d] of g[n] || []) if (!(m in prev)) { prev[m] = [n, k, d]; q.push(m); } }
     if (!(to in prev)) return null;
-    const segs = []; for (let n = to; prev[n]; n = prev[n][0]) segs.unshift(prev[n]);
-    let pts = [];
-    for (const [, k, d] of segs) { const p = NEST.paths[k]; pts = pts.concat(d > 0 ? p : p.slice().reverse()); }
-    return pts;
+    const segs = []; for (let n = to; prev[n]; n = prev[n][0]) segs.unshift(prev[n].concat([n]));
+    return segs;                               // [nœud de départ, galerie, sens, nœud d'arrivée]
   }
-  /* point du sol d'une chambre */
-  function floorPt(id, r) {
-    const C = ROOM(id), u = (r() - 0.5) * 1.15, x = C.x + u * C.rx;
-    return [x, C.y + C.ry * 0.74 * Math.sqrt(Math.max(0, 1 - u * u * 0.95))];
-  }
-  let seedN = 1; const rnd = () => { seedN = (seedN * 16807) % 2147483647; return seedN / 2147483647; };
+  /* point de passage d'une galerie dans une chambre */
+  const portal = (room, k) => { const p = (NEST.port[room] || {})[k]; return p ? [p[0], p[1], 0, 1] : null; };
 
   /* ---------- fourmis ---------- */
+  let seedN = 1; const rnd = () => { seedN = (seedN * 16807) % 2147483647; return seedN / 2147483647; };
   function newAgent(role, i) {
     const homes = IDS.filter(built);
-    const node0 = role === 'nurse' ? (built('nursery') ? 'nursery' : 'royal') : role === 'guard' ? (built('guard') ? 'guard' : built('gate') ? 'gate' : 'royal') : homes[i % homes.length];
-    const p = floorPt(node0, rnd);
-    return {role, caste: 'minor', node: node0, x: p[0], y: p[1], path: null, k: 0, wait: rnd() * 3, ph: rnd() * 6, ang: rnd() < 0.5 ? 0 : Math.PI, carry: null, seed: i, out: 0};
+    const node0 = role === 'nurse' ? (built('nursery') ? 'nursery' : 'royal') : role === 'guard' ? (built('gate') ? 'gate' : built('guard') ? 'guard' : 'royal') : homes[i % homes.length];
+    const p = spot(node0);
+    return {role, caste: 'minor', node: node0, x: p[0], y: p[1], nx: 0, ny: 1, up: 1, path: null, k: 0, wait: rnd() * 3, ph: rnd(), ang: rnd() < 0.5 ? 0 : Math.PI, carry: null, seed: i, out: 0};
   }
   function syncAgents() {
-    const n = Math.min(28, Math.max(0, model.w)), roles = [];
-    for (const r of ['forage', 'nurse', 'build', 'guard']) { const k = Math.round(n * model.jobs[r] / 100); for (let i = 0; i < k; i++) roles.push(r); }
+    const n = Math.min(40, Math.max(0, model.w)), roles = [];
+    for (const r of ['guard', 'forage', 'nurse', 'build']) { const k = Math.round(n * model.jobs[r] / 100); for (let i = 0; i < k; i++) roles.push(r); }
     while (roles.length < n) roles.push('nurse'); roles.length = n;
     const keep = [];
     for (const r of roles) { const j = agents.findIndex(a => a.role === r && !keep.includes(a)); keep.push(j >= 0 ? agents[j] : newAgent(r, keep.length)); }
     agents = keep;
-    agents.forEach((a, i) => { a.caste = i < Math.min(model.major, n) ? 'major' : 'minor'; if (!built(a.node) && a.node !== 'out' && a.node !== 'entrance') { a.node = 'royal'; const p = floorPt('royal', rnd); a.x = p[0]; a.y = p[1]; a.path = null; } });
+    /* les majors sont des soldates : elles prennent d'abord les postes de garde, et restent toujours visibles dans le nid */
+    let maj = Math.min(model.major, n);
+    agents.forEach(a => { a.caste = 'minor'; });
+    for (const a of agents) if (maj > 0 && a.role === 'guard') { a.caste = 'major'; maj--; }
+    for (const a of agents) if (maj > 0 && a.caste === 'minor' && a.role !== 'forage') { a.caste = 'major'; maj--; }
+    for (const a of agents) if (maj > 0 && a.caste === 'minor') { a.caste = 'major'; maj--; }
+    agents.forEach(a => { if (ROOMS.has(a.node) && !open_(a.node)) { a.node = 'royal'; const p = spot('royal'); a.x = p[0]; a.y = p[1]; a.path = null; } });
   }
-  function goTo(a, dest) {
-    const r = route(a.node, dest);
-    if (!r) { a.wait = 2; return; }
-    a.path = [[a.x, a.y]].concat(r, dest === 'entrance' ? [] : [floorPt(dest, rnd)]); a.k = 0; a.node = dest;
+  function goTo(a, dest, end) {
+    const segs = route(a.node, dest);
+    if (!segs) { a.wait = 2; return false; }
+    const pts = [[a.x, a.y, a.nx, a.ny]];
+    let cur = a.node;
+    for (const [n0, k, d, n1] of segs) {
+      const T = NEST.tun[k] ? (d > 0 ? NEST.tun[k] : NEST.tun[k].slice().reverse()) : [];
+      if (ROOMS.has(n0)) { const pt = portal(n0, k) || T[0]; if (pt) { const l = pts[pts.length - 1]; pts.push(...inRoom(n0, l[0], l[1], pt[0], pt[1]), pt); } }
+      pts.push(...T);
+      if (ROOMS.has(n1)) { const pt = portal(n1, k); if (pt) pts.push(pt); }
+      cur = n1;
+    }
+    if (ROOMS.has(dest)) { const l = pts[pts.length - 1], e = end || spot(dest); pts.push(...inRoom(dest, l[0], l[1], e[0], e[1]), e); }
+    a.path = pts; a.k = 0; a.node = dest;
+    return true;
+  }
+  function wander(a) {                        // quelques pas sur le sol de la chambre
+    const id = ROOMS.has(a.node) ? a.node : 'royal', e = spot(id);
+    a.path = [[a.x, a.y, a.nx, a.ny], ...inRoom(id, a.x, a.y, e[0], e[1]), e]; a.k = 0; a.node = id; a.wait = 0.5 + rnd() * 3;
   }
   function plan(a) {
     const b = model.build;
-    if (a.role === 'forage' && a.node === 'entrance') { a.out = 4 + rnd() * 7; a.path = NEST.paths.out.slice().reverse(); a.k = 0; a.toOut = true; return; }
-    let dest;
-    if (a.role === 'forage') dest = a.carry ? (built('store') ? 'store' : 'royal') : 'entrance';
-    else if (a.role === 'nurse') dest = built('nursery') ? (a.node === 'nursery' ? 'royal' : 'nursery') : 'royal';
-    else if (a.role === 'build') dest = b ? (built(b.id) ? b.id : nearestBuilt(b.id)) : IDS.filter(built)[Math.floor(rnd() * 7) % IDS.filter(built).length];
-    else dest = built('guard') ? 'guard' : built('gate') ? 'gate' : 'royal';
-    if (!dest || dest === a.node) { const p = floorPt(a.node === 'entrance' || a.node === 'out' ? 'royal' : a.node, rnd); a.path = [[a.x, a.y], p]; a.k = 0; a.wait = 1 + rnd() * 4; return; }
-    goTo(a, dest);
-  }
-  function nearestBuilt(id) {
-    const via = {nursery: 'royal', gate: 'royal', guard: 'royal', store: 'royal', midden: built('store') ? 'store' : 'royal', deep: built('store') ? 'store' : 'royal'};
-    return via[id] || 'royal';
+    if (a.role === 'forage') {
+      if (a.node === 'entrance' && !a.carry) {                 // sortie : la piste de surface, jusqu'au bord
+        a.path = [[a.x, a.y, 0, 1], ...NEST.paths.out.slice().reverse().map(p => [p[0], p[1] - 0.3, 0, 1])]; a.k = 0; a.toOut = true; return;
+      }
+      const dest = a.carry ? (built('store') ? 'store' : 'royal') : 'entrance';
+      if (dest === a.node) { wander(a); return; }
+      goTo(a, dest); return;
+    }
+    if (a.role === 'nurse') {
+      const nid = built('nursery') ? 'nursery' : 'royal';
+      if (nid === 'royal') { wander(a); return; }
+      if (a.node === 'royal') { a.carry = rnd() < 0.5 ? 'eggs' : 'larva'; goTo(a, 'nursery'); return; }
+      if (a.node === 'nursery' && rnd() < 0.45) { goTo(a, 'royal'); return; }
+      if (a.node !== 'nursery') { goTo(a, 'nursery'); return; }
+      wander(a); return;
+    }
+    if (a.role === 'build') {
+      if (a.carry === 'soil') { const dump = built('midden') ? 'midden' : 'entrance'; if (a.node !== dump) { goTo(a, dump); return; } a.carry = null; }
+      if (b && NEED[b.id]) {
+        if (a.node !== b.id) { goTo(a, b.id, portal(b.id, b.id) || undefined); return; }
+        a.wait = 1.5 + rnd() * 2.5; a.carry = 'soil'; a.digging = 1.2; return;
+      }
+      const ids = IDS.filter(built), id = ids[Math.floor(rnd() * ids.length)];
+      if (id !== a.node && rnd() < 0.5) goTo(a, id); else wander(a);
+      return;
+    }
+    const post = built('gate') ? 'gate' : built('guard') ? 'guard' : 'royal';    // garde : la major tient la porte
+    const post2 = a.caste === 'major' ? post : (built('guard') ? 'guard' : post);
+    if (a.node !== post2) { goTo(a, post2); return; }
+    wander(a);
   }
   function step(a, dt) {
     if (a.out > 0 && !a.path) {
       a.out -= dt;
-      if (a.out <= 0) { a.path = NEST.paths.out.slice(); a.k = 0; a.carry = ['drop', 'drop', 'seed', 'prey'][Math.floor(rnd() * 4)]; a.toIn = true; }
+      if (a.out <= 0) { a.path = NEST.paths.out.map(p => [p[0], p[1] - 0.3, 0, 1]); a.k = 0; a.carry = ['drop', 'drop', 'seed', 'prey'][Math.floor(rnd() * 4)]; a.toIn = true; }
       return;
     }
+    if (a.digging > 0) { a.digging -= dt; if (rnd() < dt * 6) dust.push({x: a.x + Math.cos(a.ang) * 6, y: a.y - 2, vx: (rnd() - 0.5) * 12, vy: -6 - rnd() * 8, life: 1}); }
     if (a.wait > 0) { a.wait -= dt; return; }
     if (!a.path) { plan(a); return; }
-    const sp = (a.caste === 'major' ? 13 : 16) * (model.trail || 1) * (model.night ? 0.85 : 1);
+    const sp = (a.caste === 'major' ? 12 : 15) * (model.trail || 1) * (model.night ? 0.85 : 1) * (a.carry ? 0.85 : 1);
     let move = sp * dt;
+    const L = a.caste === 'major' ? 17 : 14;
     while (move > 0 && a.path) {
       const tg = a.path[a.k + 1];
       if (!tg) { arrive(a); break; }
       const dx = tg[0] - a.x, dy = tg[1] - a.y, d = Math.hypot(dx, dy);
-      if (d <= move) { a.x = tg[0]; a.y = tg[1]; a.k++; move -= d; }
+      if (d <= move) { a.x = tg[0]; a.y = tg[1]; a.k++; move -= d; a.ph += d / (L * 0.2 / STANCE); }
       else {
-        a.x += dx / d * move; a.y += dy / d * move; move = 0;
-        const want = Math.atan2(dy, dx); let da = want - a.ang; da = Math.atan2(Math.sin(da), Math.cos(da)); a.ang += da * Math.min(1, dt * 10);
+        a.x += dx / d * move; a.y += dy / d * move; a.ph += move / (L * 0.2 / STANCE); move = 0;
+        const want = Math.atan2(dy, dx); let da = want - a.ang; da = Math.atan2(Math.sin(da), Math.cos(da)); a.ang += da * Math.min(1, dt * 9);
       }
-      a.ph += sp * dt * 0.75;
+      if (tg[2] != null) { a.nx += (tg[2] - a.nx) * Math.min(1, dt * 7); a.ny += (tg[3] - a.ny) * Math.min(1, dt * 7); }
     }
   }
   function arrive(a) {
     a.path = null;
-    if (a.toOut) { a.toOut = false; a.x = 372; a.node = 'out'; return; }
-    if (a.toIn) { a.toIn = false; a.node = 'entrance'; a.wait = 0.2; return; }
-    if (a.carry && (a.node === 'store' || a.node === 'royal')) a.carry = null;
-    a.ang = Math.cos(a.ang) >= 0 ? 0 : Math.PI;
-    a.wait = 1 + rnd() * 5;
+    if (a.toOut) { a.toOut = false; a.node = 'out'; a.out = 4 + rnd() * 7; return; }
+    if (a.toIn) { a.toIn = false; a.node = 'entrance'; a.wait = 0.1; return; }
+    if (a.role === 'forage' && a.carry && (a.node === 'store' || a.node === 'royal')) a.carry = null;
+    if (a.role === 'nurse' && a.carry && a.node === 'nursery') a.carry = null;
+    if (a.role === 'build' && a.carry === 'soil' && (a.node === 'midden' || a.node === 'entrance')) a.carry = null;
+    if (ROOMS.has(a.node)) { a.nx = 0; a.ny = 1; a.ang = Math.cos(a.ang) >= 0 ? 0 : Math.PI; }
+    a.wait = a.role === 'guard' ? 2 + rnd() * 6 : 0.6 + rnd() * 3;
+  }
+  /* sens du corps : les pattes vers la paroi, avec une marge pour éviter le clignotement */
+  function upOf(a) {
+    const d = -Math.sin(a.ang) * a.nx + Math.cos(a.ang) * a.ny;
+    if (d > 0.15) a.up = 1; else if (d < -0.15) a.up = -1;
+    return a.up;
   }
 
   /* ---------- dessin ---------- */
@@ -165,7 +241,7 @@ const Scene = (() => {
     }
     /* la reine et sa garde */
     shadowAt(c, R.x + 8, floorY('royal', R.x + 8), 15); gAnt(c, R.x + 8, floorY('royal', R.x + 8), 30, {caste: 'queen', dir: -1, pose: 'idle', t, seed: 3});
-    if (model.w >= 3) { shadowAt(c, R.x - 24, floorY('royal', R.x - 24), 7); gAnt(c, R.x - 24, floorY('royal', R.x - 24), 14, {caste: 'minor', dir: 1, pose: 'idle', t: t * 1.3, seed: 7}); }
+    if (model.w >= 3) { shadowAt(c, R.x - 24, floorY('royal', R.x - 24), 7); gAnt(c, R.x - 24, floorY('royal', R.x - 24), 14, {caste: 'minor', dir: 1, pose: 'idle', t: t * 1.3, seed: 7, rig: true}); }
   }
   function shadowAt(c, x, y, rx) { c.fillStyle = 'rgba(10,6,3,.28)'; c.beginPath(); c.ellipse(x, y, rx, rx * 0.22, 0, 0, 7); c.fill(); }
   function drawLabels(c) {
@@ -215,10 +291,10 @@ const Scene = (() => {
     c.setTransform(dpr * cam.s, 0, 0, dpr * cam.s, dpr * (cssW / 2 - cam.x * cam.s), dpr * (cssH / 2 - cam.y * cam.s));
     drawNest(c, t); drawRooms(c, t);
     for (const a of agents) {
-      if (a.node === 'out' && !a.path) continue;
+      if ((a.node === 'out' && !a.path) || a.x > VW + 10) continue;
       const L = a.caste === 'major' ? 17 : 14, moving = a.wait <= 0 && a.path;
-      if (Math.abs(Math.sin(a.ang)) < 0.45) shadowAt(c, a.x, a.y, L * 0.42);
-      gAnt(c, a.x, a.y, L, {caste: a.caste, ang: a.ang, ph: a.ph, carry: a.carry, t, seed: a.seed, pose: moving ? 'walk' : 'idle'});
+      if (a.ny > 0.8 && Math.abs(Math.sin(a.ang)) < 0.45) shadowAt(c, a.x, a.y, L * 0.4);
+      gAnt(c, a.x, a.y, L, {caste: a.caste, ang: a.ang, up: upOf(a), ph: a.ph, carry: a.carry, t, seed: a.seed, pose: moving ? 'walk' : 'idle', rig: true});
     }
     drawFx(c, dt, t); drawNight(c); drawLabels(c);
     /* vignettage léger : l'œil va au nid */
@@ -280,6 +356,7 @@ const Scene = (() => {
     },
     resize, stop, get zoomed() { return zoomId; },
     /* position à l'écran d'une chambre (pour les tests et les indications) */
+    _agents: () => agents,
     where(id) { const C = ROOM(id); return {x: cssW / 2 + (C.x - camT.x) * (cssW / VW * camT.z), y: cssH / 2 + (C.y - camT.y) * (cssW / VW * camT.z)}; }
   };
 })();

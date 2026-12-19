@@ -22,8 +22,9 @@ function sceneModel() {
 
 /* ---------- écran colonie ---------- */
 function gbar() {
-  return `<header class="gbar"><div class="resbar">${res('P', fmtN(G.res.P))}${res('N', fmtN(G.res.N))}${res('F', fmtN(G.res.F))}${res('W', workers())}</div>
-    <button class="langb" data-act="lang" aria-label="Language">${lang() === 'fr' ? 'FR' : 'EN'}</button></header>`;
+  return `<header class="gbar"><button class="resbar" data-act="reslegend" aria-label="${esc(t('res_t'))}">${res('P', fmtN(G.res.P))}${res('N', fmtN(G.res.N))}${res('F', fmtN(G.res.F))}${res('W', workers())}</button>
+    <button class="ideab" data-act="ideaquick" aria-label="${esc(t('idea_t'))}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.4 1.1 2.2h5c0-.8.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/></svg></button>
+    <button class="langb${S.peek ? ' on' : ''}" data-act="peek" aria-label="${esc(t('peek_t'))}">${lang() === 'fr' ? 'FR' : 'EN'}</button></header>`;
 }
 function questCard() {
   const q = curQuest(), today = gDay(gNow());
@@ -110,7 +111,7 @@ function sheetBuilding(id) {
 }
 function sheetJobs() {
   const r = rates(S.ctx), w = workers();
-  const row = j => `<label class="job"><span><b>${t('j_' + j)}</b> · ${jobCount(j)} <i>${t('j_' + j + '_d')}</i></span><input type="range" min="0" max="100" step="5" value="${G.jobs[j]}" data-job="${j}"><em>${G.jobs[j]}%</em></label>`;
+  const row = j => `<div class="job"><span><b>${t('j_' + j)}</b> <i>${t('j_' + j + '_d')}</i></span><div class="num"><button class="btn small" data-act="jobd" data-job="${j}" data-d="-1" aria-label="−">−</button><input type="number" inputmode="numeric" pattern="[0-9]*" min="0" max="${w}" value="${jobCount(j)}" data-jobn="${j}" aria-label="${esc(t('j_' + j))}"><button class="btn small" data-act="jobd" data-job="${j}" data-d="1" aria-label="+">+</button></div></div>`;
   return `<h2>${t('jobs_t')}</h2><p class="muted small">${w} ${t('W')}</p>${['forage', 'nurse', 'build', 'guard'].map(row).join('')}
     <p class="small"><b>${t('diet')}</b></p><div class="seg"><button class="btn small ${G.diet === 'normal' ? 'primary' : ''}" data-act="diet" data-v="normal">${t('diet_n')}</button><button class="btn small ${G.diet === 'rich' ? 'primary' : ''}" data-act="diet" data-v="rich">${t('diet_r')}</button></div>
     <p class="muted small">${t('diet_d')}</p>
@@ -128,9 +129,21 @@ function sheetBoss(id) {
     <div class="opts">${opts.map(o => `<button class="opt ${sc.ans === o.i ? (o.i === B.scout.c ? 'ok' : 'ko') : ''}" data-act="scout" data-i="${o.i}" ${sc.ans != null ? 'disabled' : ''}>${esc(L(o.a))}</button>`).join('')}</div>
     ${sc.ans != null ? `<p class="small">${sc.ok ? t('scout_ok') : t('scout_ko')}</p>` : ''}
     <h3>${t('tactic')}</h3><div class="tacs">${Object.keys(TACTICS).map(k => `<button class="tac ${tac === k ? 'on' : ''}" data-act="tactic" data-v="${k}"><b>${esc(L(TACTICS[k].name))}</b><span>${esc(L(TACTICS[k].desc))}</span></button>`).join('')}</div>
-    <h3>${t('fighters', S.fighters)}</h3><input type="range" min="1" max="${maxF}" value="${S.fighters}" data-fighters><p class="muted small">${t('fighters_d')}</p>
+    <h3>${t('fighters', S.fighters)}</h3><div class="num"><button class="btn small" data-act="fightd" data-d="-1" aria-label="−">−</button><input type="number" inputmode="numeric" pattern="[0-9]*" min="1" max="${maxF}" value="${S.fighters}" data-fighters><button class="btn small" data-act="fightd" data-d="1" aria-label="+">+</button></div><p class="muted small">${t('fighters_d')}</p>
     <p class="kpis"><span>${t('power')}</span> <b>${power}</b></p>
     <button class="btn primary wide" data-act="fight" data-id="${id}">${t('go_fight')}</button>`;
+}
+/* légende des ressources : ce que c'est, comment on la gagne, à quoi elle sert */
+function sheetRes() {
+  const row = (k, v) => `<div class="resrow">${ICON[k]}<div><b>${esc(t(k))} · ${v}</b><p class="small">${t('res_' + k)}</p></div></div>`;
+  return `<h2>${t('res_t')}</h2>${row('P', fmtN(G.res.P))}${row('N', fmtN(G.res.N))}${row('F', `${fmtN(G.res.F)} / ${foodCap()}`)}${row('W', `${G.pop.minor} + ${G.pop.major} major${G.pop.major > 1 ? 's' : ''}`)}
+    <p class="muted small">${t('res_more')}</p>`;
+}
+function sheetIdea() {
+  const n = (S.st.ideas || []).filter(x => !x.done).length;
+  return `<h2>${t('idea_t')}</h2><p class="muted small">${t('idea_p')}</p>
+    <textarea data-in="idea" rows="4" placeholder="${esc(t('idea_ph'))}">${esc(S.ideaDraft || '')}</textarea>
+    <button class="btn primary wide" data-act="idea_add">${t('idea_add')}</button><p class="muted small center">${t('idea_n', n)}</p>`;
 }
 function openSheet(kind, o) { S.sheet = {kind, ...o}; renderSheet(); }
 function closeSheet() { S.sheet = null; renderSheet(); if (Scene.zoomed) Scene.zoom(null); }
@@ -139,7 +152,7 @@ function renderSheet() {
   if (!S.sheet) { if (el) el.remove(); return; }
   if (!el) { el = document.createElement('div'); el.id = 'sheet'; document.body.appendChild(el); }
   const k = S.sheet.kind;
-  const body = k === 'bld' ? sheetBuilding(S.sheet.id) : k === 'jobs' ? sheetJobs() : k === 'boss' ? sheetBoss(S.sheet.id) : '';
+  const body = k === 'bld' ? sheetBuilding(S.sheet.id) : k === 'jobs' ? sheetJobs() : k === 'boss' ? sheetBoss(S.sheet.id) : k === 'res' ? sheetRes() : k === 'idea' ? sheetIdea() : '';
   el.innerHTML = `<div class="sheet-bg" data-act="closesheet"></div><div class="sheet"><button class="x" data-act="closesheet" aria-label="Close">×</button>${body}</div>`;
 }
 
@@ -250,8 +263,8 @@ function line(vals, labels) {
     ${labels.map((l, i) => l ? `<text x="${(i / Math.max(1, n - 1)) * w}" y="${h + 14}" text-anchor="middle">${l}</text>` : '').join('')}<line x1="0" y1="${h}" x2="${w}" y2="${h}" class="axis"/></svg>`;
 }
 function reportsView() {
-  const tab = S.rtab || 'study', C = S.ctx, d0 = gDay(gNow());
-  const seg = `<div class="seg big"><button class="btn small ${tab === 'study' ? 'primary' : ''}" data-act="rtab" data-v="study">${t('r_study')}</button><button class="btn small ${tab === 'colony' ? 'primary' : ''}" data-act="rtab" data-v="colony">${t('r_colony')}</button></div>`;
+  const tab = S.rtab || (G ? 'colony' : 'study'), C = S.ctx, d0 = gDay(gNow());
+  const seg = `<div class="seg big">${G ? `<button class="btn small ${tab === 'colony' ? 'primary' : ''}" data-act="rtab" data-v="colony">${t('r_colony')}</button>` : ''}<button class="btn small ${tab === 'study' ? 'primary' : ''}" data-act="rtab" data-v="study">${t('r_study')}</button></div>`;
   const tile = (lab, big, sub, cls) => `<div class="tile ${cls || ''}"><span>${lab}</span><b>${big}</b>${sub ? `<i>${sub}</i>` : ''}</div>`;
   let body = '';
   if (tab === 'study') {

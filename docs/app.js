@@ -2,7 +2,7 @@
 /* Sous la pierre (Under the Stone) — l'appli de poche de Matt : ses cours du Master lisibles sans réseau,
    et la colonie de Camponotus cruentatus que ses révisions font vivre. Les cours sont chiffrés (AES-GCM) ;
    la clé reste dans le téléphone. Les lectures se reportent dans Sentinelles par un code. */
-const APP_V = '2.2.1';
+const APP_V = '2.2.2';
 
 /* ---------- outils ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -495,7 +495,7 @@ function toast(msg) {
 }
 function hdr(title, sub) {
   const on = navigator.onLine;
-  return `<header class="top"><div class="row"><h1>${title}</h1><span class="chip ${on ? '' : 'off'}">${on ? t('online') : t('offline')}</span><button class="langb" data-act="lang">${lang() === 'fr' ? 'FR' : 'EN'}</button></div>${sub || ''}</header>`;
+  return `<header class="top"><div class="row"><h1>${title}</h1><span class="chip ${on ? '' : 'off'}">${on ? t('online') : t('offline')}</span><button class="langb${S.peek ? ' on' : ''}" data-act="peek" aria-label="${esc(t('peek_t'))}">${lang() === 'fr' ? 'FR' : 'EN'}</button></div>${sub || ''}</header>`;
 }
 function statusLine(c, st) {
   const r = st.read[c.key], f = st.fiche[c.key];
@@ -602,6 +602,105 @@ function hwCard() {
       ${end ? '<span class="okmark">✓</span>' : `<button class="btn small" data-act="hwend" data-id="${esc(h.id)}">${S.conf === 'hwend:' + h.id ? t('hw_end_conf') : t('hw_end')}</button>`}</div>`;
   }).join('') : `<p class="muted">${t('hw_none')}</p>`}<p class="muted small">${t('hw_note')}</p></section>`;
 }
+
+/* ---------- traduction au toucher (version 2.2.2) ----------
+   Le bouton EN/FR de l'en-tête arme la traduction ; le texte touché ensuite s'affiche dans l'autre langue, dans une bulle.
+   La langue de l'interface ne change pas : le bonus de l'anglais (×1,2) et le nectar des missions sont gardés.
+   Le changement complet de langue reste dans Plus, Réglages. */
+let TRMAP = null, TRTPL = null;
+const trClean = x => String(x).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+const trNorm = x => trClean(x).replace(/’/g, "'").toLowerCase();
+function trBuild() {
+  TRMAP = new Map(); TRTPL = [];
+  const add = (en, fr) => {
+    if (typeof en !== 'string' || typeof fr !== 'string' || !en.trim() || en === fr) return;
+    if (/\{\d\}/.test(en)) { TRTPL.push([en, fr], [fr, en]); return; }
+    TRMAP.set(trNorm(en), trClean(fr)); TRMAP.set(trNorm(fr), trClean(en));
+  };
+  for (const k in TX) { const [en, fr] = TX[k]; if (Array.isArray(en)) en.forEach((x, i) => add(x, fr[i])); else add(en, fr); }
+  const seen = new Set();
+  const walk = (o, d) => {
+    if (!o || typeof o !== 'object' || seen.has(o) || d > 6) return; seen.add(o);
+    if (typeof o.en === 'string' && typeof o.fr === 'string') add(o.en, o.fr);
+    for (const v of Array.isArray(o) ? o : Object.values(o)) if (v && typeof v === 'object') walk(v, d + 1);
+  };
+  [typeof BUILDINGS !== 'undefined' && BUILDINGS, typeof QUESTS !== 'undefined' && QUESTS, typeof BOSSES !== 'undefined' && BOSSES,
+   typeof TACTICS !== 'undefined' && TACTICS, typeof GUIDE !== 'undefined' && GUIDE, typeof PROLOGUE !== 'undefined' && PROLOGUE,
+   typeof LESSONS !== 'undefined' && LESSONS].forEach(o => walk(o, 0));
+}
+function trTpl(txt) {
+  const n = trClean(txt);
+  for (const [src, dst] of TRTPL) {
+    const parts = trClean(src).split(/\{(\d)\}/), idx = []; let re = '^';
+    parts.forEach((x, i) => { if (i % 2) { re += '(.+?)'; idx.push(Number(x)); } else re += x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); });
+    const m = n.match(new RegExp(re + '$', 'i'));
+    if (m) { const val = {}; idx.forEach((k, i) => { val[k] = m[i + 1]; }); return trClean(dst).replace(/\{(\d)\}/g, (_, k) => val[k] != null ? val[k] : ''); }
+  }
+  return null;
+}
+function trOf(txt) {
+  if (!TRMAP) trBuild();
+  const k = trNorm(txt); if (!k) return null;
+  if (TRMAP.has(k)) return TRMAP.get(k);
+  const k2 = k.replace(/[.:!?…·]+$/, '').trim(); if (TRMAP.has(k2)) return TRMAP.get(k2);
+  return trTpl(txt);
+}
+function trElement(el) {
+  for (let e = el, i = 0; e && i < 4 && e !== document.body; e = e.parentElement, i++) {
+    const r = trOf(e.innerText || e.textContent || ''); if (r) return [e, r];
+    if (e.childNodes.length > 1) {          // texte composé : chaque morceau traduit à part
+      let any = false; const out = [];
+      e.childNodes.forEach(n => { const x = trClean(n.innerText || n.textContent || ''); if (!x) return; const r2 = trOf(x); if (r2) any = true; out.push(r2 || x); });
+      if (any) return [e, out.join(' ')];
+    }
+  }
+  return [el, null];
+}
+function peekHint() {
+  document.querySelectorAll('[data-act="peek"]').forEach(b => b.classList.toggle('on', !!S.peek));
+  document.body.classList.toggle('peeking', !!S.peek);
+  if (S.peek) toast(t('peek_hint'));
+}
+function trBubble(el, txt) {
+  const old = $('#trbub'); if (old) old.remove();
+  const b = document.createElement('div'); b.id = 'trbub'; b.className = 'trbub'; b.textContent = txt; document.body.appendChild(b);
+  const r = el.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight;
+  b.style.maxWidth = Math.min(W - 24, 360) + 'px';
+  const top = r.bottom + 8 + b.offsetHeight > H ? Math.max(8, r.top - 8 - b.offsetHeight) : r.bottom + 8;
+  b.style.left = Math.max(12, Math.min(W - 12 - b.offsetWidth, r.left)) + 'px'; b.style.top = top + 'px';
+  el.classList.add('trhl'); setTimeout(() => el.classList.remove('trhl'), 2400);
+  const close = () => { b.remove(); document.removeEventListener('pointerdown', close, true); };
+  setTimeout(() => document.addEventListener('pointerdown', close, true), 60);
+}
+document.addEventListener('click', e => {
+  if (!S.peek || e.target.closest('[data-act="peek"]')) return;
+  e.preventDefault(); e.stopPropagation();
+  S.peek = false; peekHint();
+  const [el, tr] = trElement(e.target);
+  trBubble(el, tr || t('peek_none'));
+}, true);
+
+/* ---------- boîte à idées (version 2.2.2) : Matt note ses idées en jouant, puis les colle dans sa conversation avec Claude ---------- */
+function ideaAdd() {
+  const v = (S.ideaDraft || '').trim(); if (!v) return;
+  (S.st.ideas = S.st.ideas || []).unshift({d: new Date().toISOString(), t: v, done: false});
+  S.ideaDraft = ''; save(); toast(t('idea_saved')); if (S.sheet && S.sheet.kind === 'idea') renderSheet(); render();
+}
+async function ideaCopy(share) {
+  const list = (S.st.ideas || []).filter(x => !x.done);
+  const txt = `Idées d'amélioration pour Under the Stone (${list.length}), notées dans l'appli (version ${APP_V}) :\n` + list.map((x, i) => `${i + 1}. [${x.d.slice(0, 10)}] ${x.t}`).join('\n');
+  if (share && navigator.share) { try { await navigator.share({title: 'Under the Stone : idées', text: txt}); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(txt); toast(t('idea_copied')); }
+  catch (e) { const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); toast(t('idea_copied')); } catch (e2) {} ta.remove(); }
+}
+function ideasCard() {
+  const ideas = S.st.ideas || [], open = ideas.filter(x => !x.done).length;
+  return `<section class="card ideas"><h2>${t('idea_t')}</h2><p class="muted small">${t('idea_p')}</p>
+    <textarea data-in="idea" rows="3" placeholder="${esc(t('idea_ph'))}">${esc(S.ideaDraft || '')}</textarea>
+    <div class="row2"><button class="btn primary" data-act="idea_add">${t('idea_add')}</button>${open ? `<button class="btn" data-act="idea_copy">${t('idea_copy')}</button>${navigator.share ? `<button class="btn" data-act="idea_copy" data-v="share">${t('idea_share')}</button>` : ''}` : ''}</div>
+    ${ideas.length ? `<ul class="idealist">${ideas.map((x, i) => `<li class="${x.done ? 'done' : ''}"><p><span class="d">${esc(fmtD(x.d.slice(0, 10)))}</span> ${esc(x.t)}</p><span class="acts"><button class="btn small" data-act="idea_done" data-i="${i}">${x.done ? t('idea_undo') : t('idea_ok')}</button><button class="btn small" data-act="idea_del" data-i="${i}">${S.conf === 'idea' + i ? t('idea_del_c') : t('idea_del')}</button></span></li>`).join('')}</ul>` : ''}
+  </section>`;
+}
 function moreView() {
   const fs = S.st.prefs.fs, th = S.st.prefs.theme, lt = G ? lessonToday() : null, pend = pending().length;
   return hdr(t('nav_more')) + `<main>
@@ -611,6 +710,7 @@ function moreView() {
       <button class="entry" data-act="hwlist"><span class="pl">${t('hw_t')}</span><b>${hwList().filter(h => !hwEnded(h.id)).length}</b><i>${t('hw_sub2')}</i></button>
       <button class="entry" data-act="nav" data-v="sync"><span class="pl">${t('sync_t')}</span><b>${pend || '✓'}</b><i>Sentinelles</i></button></div>
     ${S.showHw ? hwCard() : ''}
+    ${ideasCard()}
     <section class="card"><h2>${t('settings')}</h2>
       <p class="small">${t('language')}</p><div class="seg"><button class="btn small ${lang() === 'en' ? 'primary' : ''}" data-act="setlang" data-v="en">English</button><button class="btn small ${lang() === 'fr' ? 'primary' : ''}" data-act="setlang" data-v="fr">Français</button></div>
       <p class="muted small">${t('lang_note')}</p>
@@ -683,7 +783,7 @@ function fnCheck() {
 document.addEventListener('click', async e => {
   const el = e.target.closest('[data-act]'); if (!el) return;
   const a = el.dataset.act;
-  if (!['sent', 'lock', 'letsgo', 'hwend'].includes(a)) S.conf = '';
+  if (!['sent', 'lock', 'letsgo', 'hwend', 'idea_del'].includes(a)) S.conf = '';
   if (a === 'nav') { if (S.over) { S.over = null; renderOver(); } closeSheet(); S.view = el.dataset.v; S.reader = null; S.res = S.view === 'courses' ? S.res : null; gameUpdate(); render(); window.scrollTo(0, 0); }
   else if (a === 'open') { if (S.over) { S.over = null; renderOver(); } openDoc(el.dataset.id, el.dataset.k, el.dataset.hl ? S.q.trim() : ''); }
   else if (a === 'back') history.back();
@@ -718,6 +818,15 @@ document.addEventListener('click', async e => {
   else if (a === 'closeover') { if (S.over && S.over.kind === 'battle') { S.scout = null; Battle.stop(); } history.back(); }
   else if (a === 'dig') { const r = gStartBuild(el.dataset.id); if (r.ok) { toast(t('dig_started')); gSave(); closeSheet(); render(); } else renderSheet(); }
   else if (a === 'jobs') openSheet('jobs', {});
+  else if (a === 'jobd') setJob(el.dataset.job, jobCount(el.dataset.job) + Number(el.dataset.d));
+  else if (a === 'fightd') { const maxF = Math.max(1, workers() - 2); S.fighters = Math.max(1, Math.min(maxF, (S.fighters || 1) + Number(el.dataset.d))); renderSheet(); }
+  else if (a === 'reslegend') openSheet('res', {});
+  else if (a === 'peek') { S.peek = !S.peek; peekHint(); render(); }
+  else if (a === 'idea_add') ideaAdd();
+  else if (a === 'ideaquick') openSheet('idea', {});
+  else if (a === 'idea_done') { const it = (S.st.ideas || [])[Number(el.dataset.i)]; if (it) { it.done = !it.done; save(); render(); } }
+  else if (a === 'idea_del') { if (S.conf === 'idea' + el.dataset.i) { S.st.ideas.splice(Number(el.dataset.i), 1); S.conf = ''; save(); } else S.conf = 'idea' + el.dataset.i; render(); }
+  else if (a === 'idea_copy') ideaCopy(el.dataset.v === 'share');
   else if (a === 'diet') { G.diet = el.dataset.v; gSave(); renderSheet(); }
   else if (a === 'guide') openOver('guide', {id: null});
   else if (a === 'guideid') { S.over.id = el.dataset.id; renderOver(); window.scrollTo(0, 0); }
@@ -760,19 +869,23 @@ document.addEventListener('input', e => {
     const q = e.target.value; S.q = q; clearTimeout(searchT);
     searchT = setTimeout(() => { S.focusSearch = true; search(q); }, 280);
   }
-  if (e.target.dataset.job) {
-    const j = e.target.dataset.job, v = Number(e.target.value), others = ['forage', 'nurse', 'build', 'guard'].filter(x => x !== j);
-    const rest = 100 - v, sumO = others.reduce((s, x) => s + G.jobs[x], 0);
-    G.jobs[j] = v;
-    let acc = 0; others.forEach((x, i) => { const nv = i === others.length - 1 ? rest - acc : Math.round((sumO ? G.jobs[x] / sumO : 1 / others.length) * rest / 5) * 5; G.jobs[x] = Math.max(0, nv); acc += G.jobs[x]; });
-    gSave();
-    document.querySelectorAll('[data-job]').forEach(inp => { const x = inp.dataset.job; if (x !== j) inp.value = G.jobs[x]; const em = inp.parentElement.querySelector('em'); if (em) em.textContent = G.jobs[x] + '%'; });
-  }
-  if (e.target.hasAttribute && e.target.hasAttribute('data-fighters')) { S.fighters = Number(e.target.value); const h = e.target.previousElementSibling; if (h) h.textContent = t('fighters', S.fighters); }
+  if (e.target.dataset.in === 'idea') S.ideaDraft = e.target.value;
 });
+/* postes : on tape le nombre de fourmis ; les autres postes se partagent le reste au prorata (plus forts restes) */
+function setJob(j, n) {
+  const w = workers(), jobs = ['forage', 'nurse', 'build', 'guard'], others = jobs.filter(x => x !== j);
+  n = Math.max(0, Math.min(w, Math.round(Number(n) || 0)));
+  const cur = Object.fromEntries(jobs.map(x => [x, jobCount(x)])), rest = w - n, sumO = others.reduce((s, x) => s + cur[x], 0);
+  const raw = others.map(x => (sumO ? cur[x] / sumO : 1 / others.length) * rest), base = raw.map(Math.floor);
+  let left = rest - base.reduce((s, v) => s + v, 0);
+  raw.map((v, i) => [v - base[i], i]).sort((a, b) => b[0] - a[0]).forEach(([, i]) => { if (left > 0) { base[i]++; left--; } });
+  const cnt = {[j]: n}; others.forEach((x, i) => { cnt[x] = base[i]; });
+  jobs.forEach(x => { G.jobs[x] = w ? cnt[x] / w * 100 : 25; });
+  gSave(); renderSheet(); Scene.update(sceneModel());
+}
 document.addEventListener('change', e => {
-  if (e.target.dataset && e.target.dataset.job) { renderSheet(); Scene.update(sceneModel()); }
-  if (e.target.hasAttribute && e.target.hasAttribute('data-fighters')) renderSheet();
+  if (e.target.dataset && e.target.dataset.jobn) setJob(e.target.dataset.jobn, e.target.value);
+  if (e.target.hasAttribute && e.target.hasAttribute('data-fighters')) { const maxF = Math.max(1, workers() - 2); S.fighters = Math.max(1, Math.min(maxF, Math.round(Number(e.target.value) || 1))); renderSheet(); }
 });
 let scrollT = 0;
 window.addEventListener('scroll', () => {
