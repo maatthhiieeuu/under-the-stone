@@ -310,3 +310,15 @@ body.peeking main,body.peeking .gbar,body.peeking #sheet{cursor:help}
 .seg.wrap{flex-wrap:wrap;gap:6px}
 button.tile{font:inherit;color:inherit;text-align:left;cursor:pointer;width:100%}
 .tile .qi{font-style:normal;font-size:11px;border:1px solid var(--line);border-radius:50%;width:15px;height:15px;display:inline-grid;place-items:center;color:var(--muted);margin-left:2px}
+
+/* version 2.2.4 : centre « Diplôme » */
+.kds{display:grid;grid-template-columns:1fr 1fr;gap:8px}.kd{border:1px solid var(--line);border-radius:10px;padding:8px 10px}.kd span{display:block;font-size:13px;color:var(--muted)}.kd b{display:block;font-size:17px}.kd i{font-style:normal;font-size:13px;color:var(--ink2)}
+.gitem{display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--line)}.gi{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--line)}
+.gt{flex:1;min-width:0}.gt b{display:block}.gt>span{font-size:14px;color:var(--muted)}.gt p{margin:4px 0 0}
+.gacts{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
+.chipd{font-size:13px;padding:3px 9px;border-radius:999px;border:1px solid var(--line)}.chipd.warm{border-color:#e0b552;color:#e0b552}.chipd.hot{border-color:#e07a5f;color:#e07a5f;font-weight:700}.chipd.late{background:#e07a5f;color:#1b1510;border-color:#e07a5f;font-weight:700}.chipd.none{color:var(--muted)}
+.mform input,.mform select{width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:9px 10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);margin:0 0 8px}
+.mform .row2{display:flex;gap:8px}.mform .row2>*{flex:1}
+.gprog{width:100%;border-collapse:collapse}.gprog th,.gprog td{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line);font-size:15px}
+.card.remind{border-left:5px solid #e07a5f}.card.remind p{margin:4px 0}
+nav.tabs button{font-size:12px}

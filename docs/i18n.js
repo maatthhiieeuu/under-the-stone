@@ -1,6 +1,22 @@
 'use strict';
 /* Textes de l'interface : anglais par défaut (Matt travaille son anglais en jouant), français au bouton FR. */
 const TX = {
+  // version 2.2.4 : centre « Diplôme »
+  nav_grad: ['Degree', 'Diplôme'], g_sub: ['Deadlines, reminders and progress toward your degree', 'Échéances, rappels et progression vers ton diplôme'],
+  g_keys: ['Key dates', 'Dates clés'], g_nextcourse: ['Next class day', 'Prochain jour de cours'], g_exams1: ['Exams', 'Partiels'], g_exams2: ['End-of-year exams', 'Partiels de fin d’année'],
+  g_oral: ['Final oral, in English', 'Soutenance de fin d’année, en anglais'], g_tbc: ['date to confirm', 'date à confirmer'], g_oral_d: ['add it below as soon as you know it', 'ajoute-la ci-dessous dès que tu la connais'],
+  g_in: ['in {0} d', 'dans {0} j'], g_late: ['{0} d late', '{0} j de retard'], g_today: ['today', 'aujourd’hui'],
+  g_list: ['To do and to hand in', 'À faire et à rendre'], g_late_h: ['Late', 'En retard'], g_week: ['Within 7 days', 'Dans les 7 jours'], g_month: ['This month', 'Dans le mois'], g_later: ['Later', 'Plus tard'], g_nodate: ['No due date', 'Sans échéance'],
+  g_none: ['Nothing to do: well done.', 'Rien à faire : bravo.'], g_done: ['Done', 'Terminé'], g_cal: ['Calendar', 'Agenda'],
+  g_cal_all: ['Add all deadlines to my calendar', 'Ajouter toutes les échéances à mon agenda'],
+  g_cal_d: ['Each deadline goes in with two reminders at 9 am, 7 days and 2 days before: your phone’s calendar will notify you even when the app is closed.', 'Chaque échéance arrive avec deux rappels à 9 h, 7 jours et 2 jours avant : l’agenda du téléphone te prévient même appli fermée.'],
+  g_cal_ok: ['Calendar file ready: open it with your calendar app.', 'Fichier d’agenda prêt : ouvre-le avec ton agenda.'],
+  g_add: ['Add a deadline or an action', 'Ajouter une échéance ou une action'], g_f_title: ['What? (e.g. email the tutor)', 'Quoi ? (par exemple : écrire à la formatrice)'], g_f_due: ['Due date', 'Échéance'],
+  g_f_mat: ['Subject (optional)', 'Matière (facultatif)'], g_f_detail: ['Details (optional)', 'Détail (facultatif)'], g_f_add: ['Add', 'Ajouter'], g_added: ['Added: it also counts in your reminders.', 'Ajouté : il compte aussi dans tes rappels.'],
+  g_k_devoir: ['Homework', 'Devoir'], g_k_projet: ['Project', 'Projet'], g_k_contact: ['Contact someone', 'Prise de contact'], g_k_action: ['Action', 'Action'], g_k_examen: ['Exam or oral', 'Examen ou oral'],
+  g_prog: ['Progress by subject', 'Progression par matière'], g_p_mat: ['Subject', 'Matière'], g_p_courses: ['Courses read', 'Cours lus'], g_p_hw: ['Homework done', 'Devoirs faits'],
+  g_ended: ['Done', 'Terminés'], g_remind: ['Reminders', 'Rappels'], g_open: ['See all deadlines', 'Voir toutes les échéances'],
+  g_r_d7: ['In 7 days:', 'Dans 7 jours :'], g_r_d2: ['In 2 days:', 'Dans 2 jours :'], g_r_d1: ['Tomorrow:', 'Demain :'], g_r_d0: ['Today:', 'Aujourd’hui :'], g_r_late: ['{0} d late:', '{0} j de retard :'],
   // version 2.2.3 : postes, relecture, explications des tableaux de bord
   maj_t: ['Majors ({0}): their post', 'Majors ({0}) : leur poste'], maj_guard: ['Guard: {0}', 'Garder : {0}'], maj_forage: ['Look for food', 'Chercher à manger'],
   maj_d: ['On guard, a major counts double for defence; out foraging, she brings back bigger loads.', 'De garde, une major compte double pour la défense ; à la récolte, elle rapporte de plus grosses charges.'],

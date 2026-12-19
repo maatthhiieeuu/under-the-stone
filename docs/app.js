@@ -2,7 +2,7 @@
 /* Sous la pierre (Under the Stone) — l'appli de poche de Matt : ses cours du Master lisibles sans réseau,
    et la colonie de Camponotus cruentatus que ses révisions font vivre. Les cours sont chiffrés (AES-GCM) ;
    la clé reste dans le téléphone. Les lectures se reportent dans Sentinelles par un code. */
-const APP_V = '2.2.3';
+const APP_V = '2.2.4';
 
 /* ---------- outils ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -130,7 +130,7 @@ function readOK(D) { if (D < V2_FROM) return true; const k = dayKind(D); return 
    les vacances et jours fériés, puis les samedis, puis les soirs en entreprise ; jamais le dimanche, et les
    jours d'école seulement si l'échéance l'exige. Chaque jour garde au moins MIN_REV minutes de rappels. */
 const HW_MIN = 15, HW_BASE = 15;
-const hwList = () => ((S.idx && S.idx.hw) || []).filter(h => h && h.id && h.title);
+const hwList = () => ((S.idx && S.idx.hw) || []).concat((S.st && S.st.mine) || []).filter(h => h && h.id && h.title);
 const hwById = id => hwList().find(h => h.id === id);
 const hwDoneMin = (id, before) => S.st.log.filter(a => a.t === 'hw' && a.k === id && (!before || a.d < before)).reduce((n, a) => n + (+a.min || 0), 0);
 const hwEnded = (id, before) => S.st.log.some(a => a.t === 'hwend' && a.k === id && (!before || a.d < before));
@@ -533,7 +533,7 @@ function homeView() {
   const dl = S.dl ? `<div class="banner"><b>${t('dl_prog')}<span id="dl">${S.dl.n} / ${S.dl.of}</span></b></div>`
     : !allHere() ? `<div class="banner"><b>${navigator.onLine ? t('dl_miss') : t('dl_miss_off')}</b>${navigator.onLine ? `<button class="btn small" data-act="fetch">${t('dl_btn')}</button>` : ''}</div>` : '';
   const sync = pend ? `<div class="banner"><b>${t('to_report', pend)}</b><button class="btn small" data-act="nav" data-v="sync">${t('report_btn')}</button></div>` : '';
-  return hdr(t('nav_today'), j > 0 ? `<p class="sub">${t('countdown', j)}</p>` : '') + `<main>${inst}${dl}${sync}
+  return hdr(t('nav_today'), j > 0 ? `<p class="sub">${t('countdown', j)}</p>` : '') + `<main>${remindersCard()}${inst}${dl}${sync}
     <section class="card"><h2>${t('mission')}</h2><p class="muted small">${esc(capF(dateLong(today())))} · ${t('wk_' + (today() < V2_FROM ? weekType(today()) : dayKind(today()) === 'holiday' && weekType(today()) !== 'vacances' ? 'ferie' : weekType(today())))}${m.items.length ? ` · ${done} / ${m.items.length} · ${m.min} min` : ''}</p>
       ${m.items.length ? `<div class="prog"><i style="width:${Math.round(100 * done / m.items.length)}%"></i></div>` : ''}${items}${extra}${eng}
       ${m.items.length && done === m.items.length ? `<p class="small" style="margin:10px 0 0">${t('mission_done')}</p>` : ''}</section>
@@ -705,6 +705,93 @@ function ideasCard() {
     ${ideas.length ? `<ul class="idealist">${ideas.map((x, i) => `<li class="${x.done ? 'done' : ''}"><p><span class="d">${esc(fmtD(x.d.slice(0, 10)))}</span> ${esc(x.t)}</p><span class="acts"><button class="btn small" data-act="idea_done" data-i="${i}">${x.done ? t('idea_undo') : t('idea_ok')}</button><button class="btn small" data-act="idea_del" data-i="${i}">${S.conf === 'idea' + i ? t('idea_del_c') : t('idea_del')}</button></span></li>`).join('')}</ul>` : ''}
   </section>`;
 }
+
+/* ---------- centre « Diplôme » (version 2.2.4) : échéances, rappels à J-7 et J-2, échéances personnelles, agenda ----------
+   Les devoirs relevés par la tâche du matin et les échéances que Matt ajoute lui-même forment une seule liste. */
+const KINDS = ['devoir', 'projet', 'contact', 'action', 'examen'];
+const KIND_ICON = {devoir: '✎', projet: '◆', contact: '✆', action: '➜', examen: '★', exercice: '✎'};
+const daysTo = h => h.due ? diffDays(today(), h.due) : null;
+function openItems() { return hwList().filter(h => !hwEnded(h.id)).sort((a, b) => (a.due || '9999') < (b.due || '9999') ? -1 : (a.due || '9999') > (b.due || '9999') ? 1 : (a.ord || 0) - (b.ord || 0)); }
+/* rappel du jour : J-7, J-2, veille, jour J, en retard */
+function remindOf(h) { const n = daysTo(h); return n == null ? null : n < 0 ? 'late' : n === 0 ? 'd0' : n === 1 ? 'd1' : n === 2 ? 'd2' : n === 7 ? 'd7' : null; }
+function dueChip(h) {
+  const n = daysTo(h); if (n == null) return `<span class="chipd none">${t('hw_nodate')}</span>`;
+  const cls = n < 0 ? 'late' : n <= 2 ? 'hot' : n <= 7 ? 'warm' : '';
+  return `<span class="chipd ${cls}">${n < 0 ? t('g_late', -n) : n === 0 ? t('g_today') : t('g_in', n)}</span>`;
+}
+function itemRow(h, full) {
+  const mine = String(h.id).startsWith('m-'), conf = S.conf === 'hwend:' + h.id;
+  return `<div class="gitem"><div class="gi">${KIND_ICON[h.kind] || '✎'}</div><div class="gt"><b>${esc(h.title)}</b>
+    <span>${esc(h.mat || '')}${h.due ? ` · ${esc(fmtD(h.due))}` : ''}</span>${full && h.detail ? `<p class="small muted">${esc(h.detail)}</p>` : ''}
+    <div class="gacts">${dueChip(h)}<button class="btn small" data-act="hwend" data-id="${esc(h.id)}">${conf ? t('hw_end_conf') : t('g_done')}</button>${h.due ? `<button class="btn small" data-act="ics" data-id="${esc(h.id)}">${t('g_cal')}</button>` : ''}${mine ? `<button class="btn small" data-act="mine_del" data-id="${esc(h.id)}">${S.conf === 'mdel:' + h.id ? t('idea_del_c') : t('idea_del')}</button>` : ''}</div></div></div>`;
+}
+function nextCourseDay() { let d = addDays(today(), 1); for (let i = 0; i < 400; i++, d = addDays(d, 1)) if (dayKind(d) === 'cours') return d; return null; }
+function gradView() {
+  const items = openItems(), td = today(), late = items.filter(h => daysTo(h) != null && daysTo(h) < 0), week = items.filter(h => daysTo(h) != null && daysTo(h) >= 0 && daysTo(h) <= 7);
+  const month = items.filter(h => daysTo(h) > 7 && daysTo(h) <= 31), later = items.filter(h => daysTo(h) > 31), nodate = items.filter(h => !h.due);
+  const ended = hwList().filter(h => hwEnded(h.id));
+  const nc = nextCourseDay(), jx = diffDays(td, S.idx.conj);
+  const key = (lab, d, sub) => `<div class="kd"><span>${lab}</span><b>${d}</b>${sub ? `<i>${sub}</i>` : ''}</div>`;
+  const group = (lab, arr) => arr.length ? `<h3>${lab} <span class="muted">(${arr.length})</span></h3>${arr.map(h => itemRow(h, true)).join('')}` : '';
+  /* progression par matière : cours lus, devoirs faits */
+  const mats = {}; const st = S.ctx ? S.ctx.st : effective();
+  for (const c of S.idx.courses) { const m = matOf(c.key); (mats[m] = mats[m] || {c: 0, r: 0, h: 0, hd: 0}).c++; if (st.read[c.key]) mats[m].r++; }
+  for (const h of hwList()) { const m = (h.mat || '').split(' (')[0]; const k = Object.keys(mats).find(x => m.startsWith(x.split(' ')[0])) || m; (mats[k] = mats[k] || {c: 0, r: 0, h: 0, hd: 0}).h++; if (hwEnded(h.id)) mats[k].hd++; }
+  const prog = Object.keys(mats).sort().map(m => { const x = mats[m]; return `<tr><td>${esc(m)}</td><td>${x.c ? `${x.r}/${x.c}` : '—'}</td><td>${x.h ? `${x.hd}/${x.h}` : '—'}</td></tr>`; }).join('');
+  return hdr(t('nav_grad'), `<p class="sub">${t('g_sub')}</p>`) + `<main>
+    <section class="card"><h2>${t('g_keys')}</h2><div class="kds">
+      ${nc ? key(t('g_nextcourse'), esc(fmtD(nc)), t('g_in', diffDays(td, nc))) : ''}
+      ${jx > 0 ? key(t('g_exams1'), '22–26/02/2027', t('g_in', jx)) : ''}
+      ${key(t('g_exams2'), lang() === 'fr' ? 'semaine du 14/06/2027' : 'week of 14/06/2027', t('g_in', diffDays(td, '2027-06-14')))}
+      ${key(t('g_oral'), t('g_tbc'), t('g_oral_d'))}</div></section>
+    <section class="card"><h2>${t('g_list')}</h2>${items.length ? group(t('g_late_h'), late) + group(t('g_week'), week) + group(t('g_month'), month) + group(t('g_later'), later) + group(t('g_nodate'), nodate) : `<p class="muted">${t('g_none')}</p>`}
+      ${items.some(h => h.due) ? `<button class="btn wide" data-act="ics" data-id="all">${t('g_cal_all')}</button><p class="muted small">${t('g_cal_d')}</p>` : ''}</section>
+    <section class="card"><h2>${t('g_add')}</h2><form data-form="mine" class="mform">
+      <input name="title" type="text" maxlength="140" placeholder="${esc(t('g_f_title'))}" required>
+      <div class="row2"><input name="due" type="date" aria-label="${esc(t('g_f_due'))}"><select name="kind">${KINDS.map(k => `<option value="${k}">${t('g_k_' + k)}</option>`).join('')}</select></div>
+      <input name="mat" type="text" maxlength="60" placeholder="${esc(t('g_f_mat'))}" list="matlist"><datalist id="matlist">${[...new Set(S.idx.courses.map(c => matOf(c.key)))].map(m => `<option value="${esc(m)}">`).join('')}</datalist>
+      <input name="detail" type="text" maxlength="280" placeholder="${esc(t('g_f_detail'))}">
+      <button class="btn primary wide">${t('g_f_add')}</button></form></section>
+    <section class="card"><h2>${t('g_prog')}</h2><table class="gprog"><tr><th>${t('g_p_mat')}</th><th>${t('g_p_courses')}</th><th>${t('g_p_hw')}</th></tr>${prog}</table></section>
+    ${ended.length ? `<section class="card"><h2>${t('g_ended')} <span class="muted">(${ended.length})</span></h2>${ended.map(h => `<p class="small muted">✓ ${esc(h.title)}${h.mat ? ' · ' + esc(h.mat) : ''}</p>`).join('')}</section>` : ''}
+  </main>`;
+}
+const matOf = k => k.replace(/-\d+$/, '');
+/* rappels du jour, en tête d'« Aujourd'hui » */
+function remindersCard() {
+  const r = openItems().map(h => [h, remindOf(h)]).filter(x => x[1]);
+  if (!r.length) return '';
+  return `<section class="card remind"><h2>${t('g_remind')}</h2>${r.map(([h, k]) => `<p><b>${t('g_r_' + k, Math.abs(daysTo(h)))}</b> ${esc(h.title)}${h.mat ? ` · <span class="muted">${esc(h.mat)}</span>` : ''}</p>`).join('')}
+    <button class="btn small" data-act="nav" data-v="grad">${t('g_open')}</button></section>`;
+}
+/* agenda : un fichier .ics avec, pour chaque échéance, le jour J et deux rappels à 9 h, à J-7 et à J-2 (alarme comprise) */
+function icsText(list) {
+  const esc2 = x => String(x || '').replace(/\\/g, '\\\\').replace(/[,;]/g, m => '\\' + m).replace(/\r?\n/g, '\\n');
+  const d8 = d => d.replace(/-/g, ''), stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+  const ev = [];
+  for (const h of list) {
+    if (!h.due) continue;
+    const sum = (h.mat ? h.mat + ' : ' : '') + h.title;
+    ev.push(['BEGIN:VEVENT', `UID:${h.id}@under-the-stone`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${d8(h.due)}`, `DTEND;VALUE=DATE:${d8(addDays(h.due, 1))}`,
+      `SUMMARY:${esc2((lang() === 'fr' ? 'À rendre : ' : 'Due: ') + sum)}`, `DESCRIPTION:${esc2(h.detail || '')}`, 'END:VEVENT'].join('\r\n'));
+    for (const n of [7, 2]) {
+      const day = addDays(h.due, -n); if (day < today()) continue;
+      ev.push(['BEGIN:VEVENT', `UID:${h.id}-j${n}@under-the-stone`, `DTSTAMP:${stamp}`, `DTSTART:${d8(day)}T090000`, `DTEND:${d8(day)}T091500`,
+        `SUMMARY:${esc2((lang() === 'fr' ? `Rappel J-${n} : ` : `Reminder D-${n}: `) + sum)}`, `DESCRIPTION:${esc2(h.detail || '')}`,
+        'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${esc2(sum)}`, 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT'].join('\r\n'));
+    }
+  }
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Under the Stone//Master 1//FR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', ...ev, 'END:VCALENDAR'].join('\r\n') + '\r\n';
+}
+async function icsExport(id) {
+  const list = id === 'all' ? openItems() : [hwById(id)].filter(Boolean);
+  const txt = icsText(list), name = id === 'all' ? 'echeances-master.ics' : `echeance-${String(id).replace(/[^\w-]/g, '')}.ics`;
+  S.lastIcs = txt;
+  const file = new File([txt], name, {type: 'text/calendar'});
+  if (navigator.canShare && navigator.canShare({files: [file]})) { try { await navigator.share({files: [file], title: name}); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  toast(t('g_cal_ok'));
+}
 function moreView() {
   const fs = S.st.prefs.fs, th = S.st.prefs.theme, lt = G ? lessonToday() : null, pend = pending().length;
   return hdr(t('nav_more')) + `<main>
@@ -735,6 +822,7 @@ function lockView() {
     <p class="center"><button class="langb" data-act="lang">${lang() === 'fr' ? 'EN' : 'FR'}</button></p></div></div>`;
 }
 const NAVI = {
+  grad: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M2.5 9.5 12 5l9.5 4.5L12 14z"/><path d="M6.5 11.5v4.2c1.6 1.5 3.4 2.2 5.5 2.2s3.9-.7 5.5-2.2v-4.2"/><path d="M21.5 9.5v5"/></svg>',
   colony: '<svg viewBox="0 0 24 24"><g fill="currentColor"><ellipse cx="6" cy="13.5" rx="3.6" ry="2.8"/><ellipse cx="11.6" cy="12.6" rx="2.5" ry="1.7"/><circle cx="16.4" cy="11.6" r="2.3"/></g><g stroke="currentColor" stroke-width="1.2" fill="none"><path d="M10.4 14l-2 4.4M12 14.2l.2 4.6M13.6 13.8l2.6 4M17.4 9.8l2.2-3.6M16.3 9.5l-.4-3.8"/></g></svg>',
   home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="8"/><path d="M12 4v3M12 17v3M4 12h3M17 12h3M12 12l3.5-3.5"/></svg>',
   courses: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 5.5c3-1 6-1 8 .8v13c-2-1.6-5-1.6-8-.6zM20 5.5c-3-1-6-1-8 .8v13c2-1.6 5-1.6 8-.6z"/></svg>',
@@ -760,12 +848,13 @@ function render() {
   else {
     S.forceFull = false;
     if (v !== 'colony') Scene.stop();
-    app.innerHTML = v === 'read' ? readerView() : v === 'courses' ? coursesView() : v === 'sync' ? syncView() : v === 'more' ? moreView() : v === 'reports' && G ? reportsView() : v === 'home' ? homeView() : G ? colonyView() : homeView();
+    app.innerHTML = v === 'read' ? readerView() : v === 'courses' ? coursesView() : v === 'sync' ? syncView() : v === 'more' ? moreView() : v === 'reports' && G ? reportsView() : v === 'grad' ? gradView() : v === 'home' ? homeView() : G ? colonyView() : homeView();
     if (v === 'colony' && G) mountScene();
   }
   let nav = $('nav.tabs'); if (!nav) { nav = document.createElement('nav'); nav.className = 'tabs'; document.body.appendChild(nav); }
   const pend = pending().length, cur = v === 'read' ? S.prev : v === 'sync' ? 'more' : v;
-  nav.innerHTML = [['colony', 'nav_colony'], ['home', 'nav_today'], ['courses', 'nav_courses'], ['reports', 'nav_reports'], ['more', 'nav_more']].map(([k, l]) => `<button class="${cur === k ? 'on' : ''}" data-act="nav" data-v="${k}"><span class="${k === 'more' && pend ? 'dot' : ''}">${NAVI[k]}</span>${t(l)}</button>`).join('');
+  const hot = openItems().filter(h => daysTo(h) != null && daysTo(h) <= 7).length;
+  nav.innerHTML = [['colony', 'nav_colony'], ['home', 'nav_today'], ['grad', 'nav_grad'], ['courses', 'nav_courses'], ['reports', 'nav_reports'], ['more', 'nav_more']].map(([k, l]) => `<button class="${cur === k ? 'on' : ''}" data-act="nav" data-v="${k}"><span class="${(k === 'more' && pend) || (k === 'grad' && hot) ? 'dot' : ''}">${NAVI[k]}</span>${t(l)}</button>`).join('');
   nav.style.display = v === 'read' ? 'none' : '';
   if (v === 'courses' && S.focusSearch) { const i = $('.search'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } S.focusSearch = false; }
 }
@@ -787,7 +876,7 @@ function fnCheck() {
 document.addEventListener('click', async e => {
   const el = e.target.closest('[data-act]'); if (!el) return;
   const a = el.dataset.act;
-  if (!['sent', 'lock', 'letsgo', 'hwend', 'idea_del'].includes(a)) S.conf = '';
+  if (!['sent', 'lock', 'letsgo', 'hwend', 'idea_del', 'mine_del'].includes(a)) S.conf = '';
   if (a === 'nav') { if (S.over) { S.over = null; renderOver(); } closeSheet(); S.view = el.dataset.v; S.reader = null; S.res = S.view === 'courses' ? S.res : null; gameUpdate(); render(); window.scrollTo(0, 0); }
   else if (a === 'open') { if (S.over) { S.over = null; renderOver(); } openDoc(el.dataset.id, el.dataset.k, el.dataset.hl ? S.q.trim() : ''); }
   else if (a === 'back') history.back();
@@ -829,6 +918,8 @@ document.addEventListener('click', async e => {
   else if (a === 'tilehelp') openSheet('tile', {k: el.dataset.k});
   else if (a === 'peek') { S.peek = !S.peek; peekHint(); render(); }
   else if (a === 'idea_add') ideaAdd();
+  else if (a === 'ics') icsExport(el.dataset.id);
+  else if (a === 'mine_del') { const id = el.dataset.id; if (S.conf !== 'mdel:' + id) { S.conf = 'mdel:' + id; return render(); } S.conf = ''; S.st.mine = (S.st.mine || []).filter(h => h.id !== id); save(); gameUpdate(); render(); }
   else if (a === 'ideaquick') openSheet('idea', {});
   else if (a === 'idea_done') { const it = (S.st.ideas || [])[Number(el.dataset.i)]; if (it) { it.done = !it.done; save(); render(); } }
   else if (a === 'idea_del') { if (S.conf === 'idea' + el.dataset.i) { S.st.ideas.splice(Number(el.dataset.i), 1); S.conf = ''; save(); } else S.conf = 'idea' + el.dataset.i; render(); }
@@ -863,6 +954,11 @@ document.addEventListener('submit', e => {
   const f = e.target.closest('[data-form]'); if (!f) return;
   e.preventDefault();
   if (f.dataset.form === 'unlock') { const p = f.pass.value; if (p.trim()) unlock(p); }
+  if (f.dataset.form === 'mine') {
+    const title = (f.title.value || '').trim(); if (!title) return;
+    (S.st.mine = S.st.mine || []).push({id: 'm-' + rid(), kind: f.kind.value, mat: (f.mat.value || '').trim(), title, detail: (f.detail.value || '').trim(), due: f.due.value || null, est: 0, from: today(), ord: 100 + S.st.mine.length});
+    save(); toast(t('g_added')); gameUpdate(); render();
+  }
   if (f.dataset.form === 'queen') {
     const n = (f.qn.value || '').trim().slice(0, 24) || 'Cruenta';
     G = newGame(n); G.prologue = true; gLog('start', `${n} and her eight daughters, under the stone.`, `${n} et ses huit filles, sous la pierre.`); gSave();
