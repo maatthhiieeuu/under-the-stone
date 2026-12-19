@@ -2,7 +2,7 @@
 /* Sous la pierre (Under the Stone) — l'appli de poche de Matt : ses cours du Master lisibles sans réseau,
    et la colonie de Camponotus cruentatus que ses révisions font vivre. Les cours sont chiffrés (AES-GCM) ;
    la clé reste dans le téléphone. Depuis la 2.2.7 (19/12/2026), Under the Stone est la seule appli : Sentinelles et l'univers d'Orsel sont supprimés. */
-const APP_V = '2.2.7';
+const APP_V = '2.2.8';
 
 /* ---------- outils ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -923,6 +923,23 @@ function viewHTML() {
   const v = S.view;
   return v === 'read' ? readerView() : v === 'courses' ? coursesView() : v === 'more' ? moreView() : v === 'reports' && G ? reportsView() : v === 'grad' ? gradView() : v === 'home' ? homeView() : G ? colonyView() : homeView();
 }
+/* remise à zéro (version 2.2.8, demande de Matt du 19/12/2026 : « reprendre tout depuis le début, nouvelle partie, remise à zéro des lectures »).
+   Une seule fois par identifiant (S.idx.reset) : lectures et fiches effacées (point de départ vide dans les cours), missions figées oubliées,
+   ancien état de Sentinelles oublié, nouvelle partie. Devoirs, sessions de travail, échéances, idées et réglages sont gardés.
+   Copie de secours dans S.st.archive (journal, missions, ancien état, partie). */
+function applyReset() {
+  const id = S.idx && S.idx.reset; if (!id || S.st.resetDone === id) return;
+  const keep = a => a.t === 'hw' || a.t === 'hwend' || a.t === 'ws';
+  let game = null; try { game = localStorage.getItem(GK); } catch (e) {}
+  S.st.archive = {id, at: new Date().toISOString(), log: S.st.log.filter(a => !keep(a)), mis: S.st.mis || {}, snap: S.st.snap || null, game};
+  S.st.log = S.st.log.filter(keep); delete S.st.snap; S.st.mis = {};
+  S.st.resetDone = id; save();
+  try { localStorage.removeItem(GK); } catch (e) {}
+  const had = !!G; G = null; S.ctx = null; S.forceFull = true;
+  if (typeof Scene !== 'undefined' && Scene.stop) Scene.stop();
+  S.sheet = null; if (typeof renderSheet === 'function') renderSheet();
+  if (had || S.st.archive.log.length) setTimeout(() => toast(t('reset_done')), 400);
+}
 function render() {
   if (S.updPending && S.view !== 'read' && !S.over) { S.updPending = false; location.reload(); return; }
   applyPrefs();
@@ -935,6 +952,7 @@ function render() {
     }
     app.innerHTML = hdr(t('lock_t')) + `<main><section class="card"><p>${esc(S.err || t('opening'))}</p></section></main>`; return;
   }
+  applyReset();
   if (!S.ctx) S.ctx = studyCtx();
   if (!G && !S.over) { openOver('prologue', {}); return; }
   const v = S.view;

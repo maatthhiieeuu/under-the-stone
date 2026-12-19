@@ -18,6 +18,8 @@ const TX = {
   g_prog: ['Progress by subject', 'Progression par matière'], g_p_mat: ['Subject', 'Matière'], g_p_courses: ['Courses read', 'Cours lus'], g_p_hw: ['Homework done', 'Devoirs faits'],
   g_ended: ['Done', 'Terminés'], g_remind: ['Reminders', 'Rappels'], g_open: ['See all deadlines', 'Voir toutes les échéances'],
   g_r_dn: ['In {0} days:', 'Dans {0} jours :'], g_r_d1: ['Tomorrow:', 'Demain :'], g_r_d0: ['Today:', 'Aujourd’hui :'], g_r_late: ['{0} d late:', '{0} j de retard :'],
+  // version 2.2.8 : remise à zéro
+  reset_done: ['New game: your readings start again from zero. A backup copy is kept.', 'Nouvelle partie : tes lectures repartent de zéro. Une copie de secours est gardée.'],
   // version 2.2.6 : sessions de travail, traduction dans les fenêtres
   ws_t: ['Work sessions', 'Sessions de travail'], ws_sub: ['{0} sessions a week, about {1} min each, on the days you choose, Sunday included.', '{0} sessions par semaine, d’environ {1} min chacune, les jours que tu veux, dimanche compris.'],
   ws_week: ['This week', 'Cette semaine'], ws_done_n: ['done: {0} of {1}', 'faites : {0} sur {1}'], ws_s: ['Session {0}', 'Session {0}'], ws_for: ['for {0}', 'pour {0}'],

@@ -96,7 +96,7 @@ def build(key, meta):
     index = {'built': built, 'courses': courses, 'mats': mats,
              'state': {k: st.get(k, {}) for k in ('read', 'rem', 'fiche')}, 'state_ts': st['ts'],
              'deadlines': st['deadlines'], 'conj': st['conj'], 'conj_end': st['conj_end'], 'restSunday': st['restSunday'],
-             'sentinelles': st['sentinelles_url'], 'hw': src.get('devoirs', [])}
+             'sentinelles': st['sentinelles_url'], 'hw': src.get('devoirs', []), 'reset': st.get('reset')}
     open(os.path.join(DATA, 'index.enc'), 'wb').write(seal(key, index))
     meta.update({'built': built})
     save_meta(meta)
