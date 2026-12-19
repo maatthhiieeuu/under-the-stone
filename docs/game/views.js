@@ -172,7 +172,7 @@ function sheetBody() {
 function sheetInner() { return `<button class="x" data-act="closesheet" aria-label="Close">×</button>${peekBtn('shl')}${sheetBody()}`; }
 function overInner() {
   const k = S.over.kind;
-  const body = k === 'lesson' ? pageLesson() : k === 'guide' ? pageGuide() : k === 'journal' ? pageJournal() : k === 'prologue' ? pagePrologue() : k === 'battle' ? pageBattle() : '';
+  const body = k === 'lesson' ? pageLesson() : k === 'guide' ? pageGuide() : k === 'journal' ? pageJournal() : k === 'prologue' ? pagePrologue() : k === 'battle' ? pageBattle() : k === 'sudden' ? pageSudden() : '';
   return (k === 'prologue' || k === 'battle' ? '' : `<button class="back" data-act="closeover" aria-label="Back">←</button>`) + (k === 'prologue' || k === 'battle' ? '' : peekBtn('ovl')) + `<div class="page">${body}</div>`;
 }
 function openSheet(kind, o) { S.sheet = {kind, ...o}; renderSheet(); }
@@ -332,4 +332,109 @@ function reportsView() {
       <section class="card"><h3>${t('buildings')}</h3><ul class="log">${BUILD_ORDER.filter(id => G.b[id]).map(id => `<li>${esc(L(BUILDINGS[id].name))} · ${roman(G.b[id])}</li>`).join('')}</ul></section>`;
   }
   return `<header class="top"><h1>${t('nav_reports')}</h1></header><main>${seg}${body}</main>`;
+}
+
+/* ---------- défis « mort subite » (version 2.2.10, demande de Matt du 19/12/2026) ----------
+   Sur un cours déjà lu en entier : 12 questions de plus en plus dures (niveaux 1 à 3). L'équipe engagée (1 à 3 ouvrières)
+   multiplie le gain (niveau × équipe par bonne réponse). Paliers après les questions 4 et 8 : le gain y est mis à l'abri.
+   Une erreur arrête le défi ; avant le premier palier, c'est un accident et l'équipe meurt (la colonie garde au moins
+   4 ouvrières, la reine ne meurt jamais). Un défi par cours et par jour ; quitter en cours de route compte comme une erreur. */
+const SD_PAL = [4, 8], SD_FLOOR = 4;
+const sdTeamMax = () => Math.max(1, Math.min(3, Math.floor(workers() / 4)));
+const sdLog = () => (G.sd = G.sd || {log: [], best: {}}).log;
+const sdToday = key => sdLog().find(x => x.k === key && x.d === gDay(gNow()));
+function sdAvail() { const st = S.ctx ? S.ctx.st : effective(); return S.idx.courses.filter(c => c.nq && st.read[c.key]); }
+function sdBtn(c, st) {
+  if (!G || !c.nq || !st.read[c.key]) return '';
+  return `<button class="btn small sdb" data-act="sudden" data-id="${c.id}">${sdToday(c.key) ? '✓ ' : '☠ '}${t('sd_btn')}</button>`;
+}
+async function openSudden(id) {
+  const c = S.idx.courses.find(x => x.id === id);
+  if (!c) { openOver('sudden', {phase: 'pick'}); return; }
+  openOver('sudden', {id, key: c.key, phase: 'setup', team: Math.min(2, sdTeamMax()), busy: true});
+  try {
+    const body = await text(c), seed = c.key + gDay(gNow());
+    const qs = [1, 2, 3].flatMap(lv => shuffled((body.quiz || []).filter(q => q.lv === lv), seed + lv).map(o => o.a))
+      .map((q, i) => { const o = shuffled(q.a.map((x, j) => ({x, ok: j === 0})), seed + 'q' + i); return {q: q.q, lv: q.lv, ex: q.ex, opts: o.map(y => y.a.x), good: o.findIndex(y => y.a.ok)}; });
+    if (S.over && S.over.kind === 'sudden' && S.over.id === id) { S.over.qs = qs; S.over.busy = false; renderOver(); }
+  } catch (e) { if (S.over && S.over.kind === 'sudden') { S.over.busy = false; S.over.err = true; renderOver(); } }
+}
+function sdStart() {
+  const P = S.over; if (!P || !P.qs || sdToday(P.key)) return;
+  P.team = Math.max(1, Math.min(sdTeamMax(), P.team || 1));
+  P.run = rid(); P.i = 0; P.pot = 0; P.bank = 0; P.phase = 'q'; P.ans = null;
+  sdLog().push({id: P.run, d: gDay(gNow()), k: P.key, team: P.team, i: 0, pot: 0, bank: 0, open: 1}); gSave(); renderOver(); window.scrollTo(0, 0);
+}
+function sdAnswer(j) {
+  const P = S.over; if (!P || P.phase !== 'q') return;
+  const q = P.qs[P.i], e = sdLog().find(x => x.id === P.run); P.ans = j; P.ok = j === q.good;
+  if (P.ok) {
+    P.pot += q.lv * P.team;
+    const n = P.i + 1;
+    if (SD_PAL.includes(n) || n === P.qs.length) { P.bank += P.pot; P.pot = 0; P.pal = n < P.qs.length ? n : 0; } else P.pal = 0;
+  }
+  if (e) { e.i = P.i; e.pot = P.pot; e.bank = P.bank; }
+  P.phase = 'fb'; gSave(); renderOver();
+}
+function sdNext() {
+  const P = S.over; if (!P || P.phase !== 'fb') return;
+  if (!P.ok) return sdFinish(false);
+  P.i++; P.ans = null; P.pal = 0;
+  if (P.i >= P.qs.length) return sdFinish(true);
+  P.phase = 'q'; renderOver(); window.scrollTo(0, 0);
+}
+/* fin d'un défi : réussite complète, erreur, ou défi quitté (journal resté ouvert) */
+function sdSettle(e, total, perfect) {
+  const early = !perfect && e.i < SD_PAL[0];
+  const lost = early ? Math.max(0, Math.min(e.team, G.pop.minor, workers() - SD_FLOOR)) : 0;
+  const gain = early ? 0 : e.bank + (perfect ? 5 * e.team : 0);
+  G.pop.minor -= lost; G.stats.lost += lost; G.res.P += gain; G.stats.P += gain;
+  const n = perfect ? total : e.i;
+  Object.assign(e, {open: 0, n, gain, lost, perfect: !!perfect});
+  const B = G.sd.best; B[e.k] = Math.max(B[e.k] || 0, n);
+  gLog('sudden', perfect ? `Sudden death on ${e.k}: perfect run, +${gain} pheromones.` : lost ? `Sudden death on ${e.k}: accident, ${lost} worker(s) lost.` : `Sudden death on ${e.k}: stopped at question ${e.i + 1}, +${gain} pheromones kept.`,
+    perfect ? `Mort subite sur ${e.k} : sans faute, +${gain} phéromones.` : lost ? `Mort subite sur ${e.k} : accident, ${lost} ouvrière(s) perdue(s).` : `Mort subite sur ${e.k} : arrêt à la question ${e.i + 1}, +${gain} phéromones gardées.`);
+  gSave();
+  return {n, gain, lost, perfect: !!perfect, i: e.i};
+}
+function sdFinish(perfect) {
+  const P = S.over, e = sdLog().find(x => x.id === P.run); if (!e) return;
+  P.res = sdSettle(e, P.qs.length, perfect); P.phase = 'end'; P.run = null;
+  renderOver(); window.scrollTo(0, 0); if (typeof refreshColony === 'function' && $('#cv')) refreshColony();
+}
+/* un défi resté ouvert (fenêtre fermée, appli quittée) compte comme une erreur à la question en cours */
+function sdResolveOpen() {
+  if (!G || !G.sd) return;
+  for (const e of G.sd.log) if (e.open && !(S.over && S.over.kind === 'sudden' && S.over.run === e.id)) { const r = sdSettle(e, 12, false); toast(r.lost ? t('sd_res_acc', e.i + 1, r.lost) : t('sd_res_stop', e.i + 1, r.gain)); }
+}
+function pageSudden() {
+  const P = S.over;
+  if (P.phase === 'pick') {
+    const av = sdAvail();
+    return `<div class="pl">${t('sd_sub')}</div><h1>${t('sd_t')}</h1><p class="lesson">${t('sd_rules')}</p>` + (av.length ? av.map(c => {
+      const done = sdToday(c.key), best = (G.sd && G.sd.best[c.key]) || 0;
+      return `<button class="entry" data-act="sudden" data-id="${c.id}"><span class="pl">${done ? '✓ ' + t('sd_today_s') : '☠'}</span><b>${esc(c.key)}</b><i>${esc(c.title)}${best ? ' · ' + t('sd_best', best) : ''}</i></button>`; }).join('') : `<p class="muted">${t('sd_none')}</p>`);
+  }
+  const head = `<div class="pl">${t('sd_t')} · ${esc(P.key)}</div>`;
+  if (P.busy) return head + `<p class="muted">${t('opening')}</p>`;
+  if (P.err || !P.qs || !P.qs.length) return head + `<p>${t('sd_none')}</p>`;
+  if (P.phase === 'setup') {
+    const done = sdToday(P.key), max = sdTeamMax();
+    return head + `<h1>${t('sd_t')}</h1><p class="lesson">${t('sd_rules')}</p>
+      ${done ? `<p class="result ${done.lost ? 'ko' : 'ok'}">${t('sd_today')}</p>` : `<h3>${t('sd_team', P.team)}</h3>
+      <div class="seg">${[1, 2, 3].filter(n => n <= max).map(n => `<button class="btn small ${P.team === n ? 'primary' : ''}" data-act="sdteam" data-n="${n}">${n}</button>`).join('')}</div>
+      <p class="muted small">${t('sd_team_d', workers())}</p><button class="btn primary wide" data-act="sdgo">${t('sd_go')}</button>`}`;
+  }
+  if (P.phase === 'end') {
+    const r = P.res;
+    return head + `<h1>${r.perfect ? '🏆' : r.lost ? '☠' : '⚑'} ${t('sd_t')}</h1>
+      <p class="result ${r.lost ? 'ko' : 'ok'}">${r.perfect ? t('sd_res_win', r.n, P.qs.length, r.gain) : r.lost ? t('sd_res_acc', r.i + 1, r.lost) : t('sd_res_stop', r.i + 1, r.gain)}</p>
+      <button class="btn wide" data-act="closeover">${t('continue')}</button>`;
+  }
+  const q = P.qs[P.i], stars = '★'.repeat(q.lv) + '☆'.repeat(3 - q.lv), fb = P.phase === 'fb';
+  return head + `<div class="sdbar"><span>${t('sd_q', P.i + 1, P.qs.length)} · ${stars}</span><span>${t('sd_pot', P.pot, P.bank)}</span></div>
+    <div class="sdpal">${P.qs.map((x, i) => `<i class="${i < P.i || (fb && P.ok && i === P.i) ? 'ok' : i === P.i ? 'cur' : ''}${SD_PAL.includes(i + 1) ? ' pal' : ''}"></i>`).join('')}</div>
+    <div class="q"><p><b>${esc(q.q)}</b></p><div class="opts">${q.opts.map((o, j) => `<button class="opt ${fb ? (j === q.good ? 'ok' : j === P.ans ? 'ko' : '') : ''}" data-act="sdans" data-j="${j}" ${fb ? 'disabled' : ''}>${esc(o)}</button>`).join('')}</div></div>
+    ${fb ? `<p class="result ${P.ok ? 'ok' : 'ko'}">${P.ok ? t('sd_ok') : t('sd_ko')}${P.ok ? '' : '<br>' + t('sd_good', esc(q.opts[q.good]))}${q.ex ? '<br><span class="small">' + esc(q.ex) + '</span>' : ''}${P.ok && P.pal ? '<br><b>' + t('sd_pal', P.bank) + '</b>' : ''}</p>
+      <button class="btn primary wide" data-act="sdnext">${P.ok && P.i + 1 < P.qs.length ? t('sd_next') : t('sd_end')}</button>` : `<p class="muted small center">${t('sd_quit')}</p>`}`;
 }

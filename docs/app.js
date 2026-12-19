@@ -2,7 +2,7 @@
 /* Sous la pierre (Under the Stone) — l'appli de poche de Matt : ses cours du Master lisibles sans réseau,
    et la colonie de Camponotus cruentatus que ses révisions font vivre. Les cours sont chiffrés (AES-GCM) ;
    la clé reste dans le téléphone. Depuis la 2.2.7 (19/12/2026), Under the Stone est la seule appli : Sentinelles et l'univers d'Orsel sont supprimés. */
-const APP_V = '2.2.9';
+const APP_V = '2.2.10';
 
 /* ---------- outils ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -531,7 +531,7 @@ function coursesView() {
     body = S.idx.mats.map(mt => {
       const cs = S.idx.courses.filter(c => c.mat === mt); if (!cs.length) return '';
       return `<div class="mat"><i style="background:${cs[0].color}"></i>${esc(mt)}</div>` + cs.map(c => `<div class="card crs"><div class="t"><b>${esc(c.key)}</b><span>${esc(c.title)}</span><span>${esc(statusLine(c, st))}</span></div>
-        <div class="acts"><button class="btn small" data-act="open" data-id="${c.id}" data-k="cc">${t('btn_course')}</button><button class="btn small" data-act="open" data-id="${c.id}" data-k="rev">${t('btn_sheet')}</button></div></div>`).join('');
+        <div class="acts"><button class="btn small" data-act="open" data-id="${c.id}" data-k="cc">${t('btn_course')}</button><button class="btn small" data-act="open" data-id="${c.id}" data-k="rev">${t('btn_sheet')}</button>${sdBtn(c, st)}</div></div>`).join('');
     }).join('');
   }
   return hdr(t('nav_courses'), `<p class="sub">${t('courses_sub')}</p>`) + `<main><input class="search" type="search" placeholder="${esc(t('search_ph'))}" value="${esc(S.q)}" data-in="search" autocomplete="off">${body}</main>`;
@@ -889,6 +889,7 @@ function moreView() {
     <div class="menu">${G ? `<button class="entry" data-act="fn"><span class="pl">${t('notes')}</span><b>${lt ? esc(lt.title) : fnLimit() ? t('fn_tomorrow') : '—'}</b><i>${t('eng_item')}</i></button>
       <button class="entry" data-act="guide"><span class="pl">${t('guide')}</span><b>${Object.keys(GUIDE).length}</b><i>${lang() === 'fr' ? 'planches naturalistes' : 'naturalist plates'}</i></button>
       <button class="entry" data-act="journal"><span class="pl">${t('journal')}</span><b>${QUESTS.filter(q => G.q.done[q.id]).length}/${QUESTS.length}</b><i>${t('chapter1')}</i></button>` : ''}
+      ${G ? `<button class="entry" data-act="sudden"><span class="pl">${t('sd_t')}</span><b>${sdAvail().length}</b><i>${t('sd_sub')}</i></button>` : ''}
       <button class="entry" data-act="hwlist"><span class="pl">${t('hw_t')}</span><b>${hwList().filter(h => !hwEnded(h.id)).length}</b><i>${t('hw_sub2')}</i></button></div>
     ${S.showHw ? hwCard() : ''}
     ${ideasCard()}
@@ -953,6 +954,7 @@ function render() {
     app.innerHTML = hdr(t('lock_t')) + `<main><section class="card"><p>${esc(S.err || t('opening'))}</p></section></main>`; return;
   }
   applyReset();
+  if (G && typeof sdResolveOpen === 'function') sdResolveOpen();
   if (!S.ctx) S.ctx = studyCtx();
   if (!G && !S.over) { openOver('prologue', {}); return; }
   const v = S.view;
@@ -1010,6 +1012,12 @@ document.addEventListener('click', async e => {
   }
   /* jeu */
   else if (a === 'closesheet') closeSheet();
+  else if (a === 'closeover' && S.over && S.over.kind === 'sudden' && (S.over.phase === 'q' || S.over.phase === 'fb') && S.conf !== 'sdquit') { S.conf = 'sdquit'; toast(t('sd_quit_c')); }
+  else if (a === 'sudden') openSudden(el.dataset.id);
+  else if (a === 'sdteam') { S.over.team = Number(el.dataset.n); renderOver(); }
+  else if (a === 'sdgo') sdStart();
+  else if (a === 'sdans') sdAnswer(Number(el.dataset.j));
+  else if (a === 'sdnext') sdNext();
   else if (a === 'closeover') { if (S.over && S.over.kind === 'battle') { S.scout = null; Battle.stop(); } history.back(); }
   else if (a === 'dig') { const r = gStartBuild(el.dataset.id); if (r.ok) { toast(t('dig_started')); gSave(); closeSheet(); render(); } else renderSheet(); }
   else if (a === 'jobs') openSheet('jobs', {});
