@@ -2,7 +2,7 @@
 /* Sous la pierre (Under the Stone) — l'appli de poche de Matt : ses cours du Master lisibles sans réseau,
    et la colonie de Camponotus cruentatus que ses révisions font vivre. Les cours sont chiffrés (AES-GCM) ;
    la clé reste dans le téléphone. Les lectures se reportent dans Sentinelles par un code. */
-const APP_V = '2.2.5';
+const APP_V = '2.2.6';
 
 /* ---------- outils ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -134,6 +134,9 @@ const hwList = () => ((S.idx && S.idx.hw) || []).concat((S.st && S.st.mine) || [
 const hwById = id => hwList().find(h => h.id === id);
 const hwDoneMin = (id, before) => S.st.log.filter(a => a.t === 'hw' && a.k === id && (!before || a.d < before)).reduce((n, a) => n + (+a.min || 0), 0);
 const hwEnded = (id, before) => S.st.log.some(a => a.t === 'hwend' && a.k === id && (!before || a.d < before));
+/* version 2.2.6 : les devoirs quittent la mission du jour pour des sessions de travail à la semaine, le jour que Matt choisit */
+const WS_FROM = '2026-12-19';
+const hwEst = h => Math.max(0, (+h.est || 0) + (((S.st && S.st.estx) || {})[h.id] || 0));
 function hwWeight(D) { const k = dayKind(D); return k === 'sunday' || veilleDay(D) ? 0 : k === 'holiday' ? 3 : k === 'saturday' ? 2 : k === 'entreprise' ? 1 : 0.5; }
 function hwFill(list, days, k) {
   const left = list.map(h => h.need), out = {};
@@ -150,8 +153,8 @@ function hwFill(list, days, k) {
 }
 // au jour « from » : minutes de devoir à faire chaque jour, par devoir (la plus petite charge qui tient toutes les échéances)
 function hwAlloc(from) {
-  const list = hwList().filter(h => h.due && +h.est > 0 && h.due > from && (!h.from || h.from <= from) && !hwEnded(h.id, from))
-    .map(h => ({id: h.id, due: h.due, ord: +h.ord || 0, need: Math.max(0, +h.est - hwDoneMin(h.id, from))})).filter(h => h.need > 0)
+  const list = hwList().filter(h => h.due && hwEst(h) > 0 && h.due > from && (!h.from || h.from <= from) && !hwEnded(h.id, from))
+    .map(h => ({id: h.id, due: h.due, ord: +h.ord || 0, need: Math.max(0, hwEst(h) - hwDoneMin(h.id, from))})).filter(h => h.need > 0)
     .sort((a, b) => a.due.localeCompare(b.due) || a.ord - b.ord);
   if (!list.length) return {};
   const days = [], last = addDays(list[list.length - 1].due, -1);
@@ -195,7 +198,7 @@ function buildPlan(days, st, from) {
   const read = {...st.read}, rem = {};
   for (const c of cs) rem[c.key] = JSON.parse(JSON.stringify(st.rem[c.key] || {}));
   const order = c => c.t || '';
-  const out = [], alloc = hwAlloc(t0 < V2_FROM ? V2_FROM : t0);
+  const out = [], alloc = t0 >= WS_FROM ? {} : hwAlloc(t0 < V2_FROM ? V2_FROM : t0);
   for (let i = 0; i < days; i++) {
     const D = addDays(t0, i);
     const unread = cs.filter(c => !read[c.key]);
@@ -206,7 +209,7 @@ function buildPlan(days, st, from) {
     const school = D >= V2_FROM && schoolDay(D), fresh = unread.filter(c => freshOn(c, D)).sort((a, b) => (a.t || '').localeCompare(b.t || ''));   // le plus ancien d'abord : il cesse d'être frais le premier
     if (school && fresh.length) cap = Math.max(cap, MIN_READ + MIN_REV);
     const items = []; let min = 0;
-    for (const a of (alloc[D] || [])) { items.push({type: 'hw', key: a.id, min: a.min}); min += a.min; }
+    for (const a of (D < WS_FROM ? (alloc[D] || []) : [])) { items.push({type: 'hw', key: a.id, min: a.min}); min += a.min; }
     if (cap - min >= MIN_READ && (fresh.length && (school || readOK(D)) || unread.length && readOK(D))) {
       const c = fresh.length ? fresh[0] : unread.slice().sort((a, b) => near(a) - near(b) || order(a).localeCompare(order(b)) || a.key.localeCompare(b.key, 'fr'))[0];
       items.push(fresh.length ? {type: 'read', key: c.key, min: MIN_READ, veille: true} : {type: 'read', key: c.key, min: MIN_READ}); min += MIN_READ; read[c.key] = D;
@@ -250,7 +253,7 @@ function mission() {
     f = S.st.mis[t] = {rest: !!p.rest, items: p.items.map(it => ({type: it.type, key: it.key, stage: it.stage, min: it.min, late: it.late, ...(it.veille ? {veille: true} : {})}))};
     save();
   }
-  const items = f.items.filter(it => it.type === 'hw' ? !!hwById(it.key) : !!byKey(it.key)).map(it => ({...it}));
+  const items = f.items.filter(it => it.type === 'hw' ? (t < WS_FROM && !!hwById(it.key)) : !!byKey(it.key)).map(it => ({...it}));
   for (const it of items) it.done = it.type === 'read' ? !!full.read[it.key] : it.type === 'rev' ? (doneOn(full.rem[it.key], t) || !!actOn('rev', it.key, t)) : it.type === 'hw' ? (!!actOn('hw', it.key, t) || hwEnded(it.key, addDays(t, 1))) : false;
   return {date: t, rest: f.rest, items, min: items.reduce((n, it) => n + (+it.min || 0), 0)};
 }
@@ -287,11 +290,11 @@ function studyCtx() {
   for (const a of S.st.log) if (a.t === 'cc' && st.read[a.k] && a.d > st.read[a.k] && !ev.some(e => e.t === 'ccr' && e.k === a.k && e.d === a.d)) add(`cr|${a.k}|${a.d}`, 'ccr', a.k, a.d);
   for (const key in st.rem) { const R = st.rem[key] || {}; for (const s of ['3', '7', '14', '30', 'F']) if (R[s]) add(`rv|${key}|${s}`, 'rev', key, R[s], s); for (const x of R.x || []) add(`rv|${key}|x|${x}`, 'rev', key, x, 'x'); }
   for (const key in st.fiche) { const f = st.fiche[key]; for (const dd of new Set([f.d, f.last])) if (!ev.some(e => e.t === 'rev' && e.k === key && e.d === dd)) add(`fi|${key}|${dd}`, 'fiche', key, dd); }
-  for (const a of S.st.log) if (a.t === 'hw' && a.d >= GAME_START && a.d <= d0 && hwById(a.k)) ev.push({id: 'hw|' + a.id, t: 'hw', k: a.k, d: a.d, base: HW_BASE, min: +a.min || 0, en: !!a.en});
+  for (const a of S.st.log) if (a.t === 'hw' && a.d >= GAME_START && a.d <= d0 && hwById(a.k)) ev.push({id: 'hw|' + a.id, t: 'hw', k: a.k, d: a.d, base: Math.max(HW_BASE, Math.round((+a.min || 0) / 2)), min: +a.min || 0, en: !!a.en, ws: !!a.ws});
   const minutes = {};
   for (const e of ev) {
     const m = missionOn(e.d);
-    e.planned = m.items.some(it => it.key === e.k && (e.t === 'cc' ? it.type === 'read' : e.t === 'hw' ? it.type === 'hw' : it.type === 'rev')) || (e.t === 'cc' && freshOn(byKey(e.k), e.d));
+    e.planned = (e.t === 'hw' && (e.ws || e.d >= WS_FROM)) || m.items.some(it => it.key === e.k && (e.t === 'cc' ? it.type === 'read' : e.t === 'hw' ? it.type === 'hw' : it.type === 'rev')) || (e.t === 'cc' && freshOn(byKey(e.k), e.d));
     if (e.t !== 'hw') e.en = !!S.st.log.find(a => a.k === e.k && a.d === e.d && a.en && (e.t === 'cc' || e.t === 'ccr' ? a.t === 'cc' : a.t === 'rev'));
     const mm = minutes[e.d] || (minutes[e.d] = {on: 0, off: 0}); mm[e.planned ? 'on' : 'off'] += e.t === 'hw' ? e.min : e.base;
   }
@@ -537,6 +540,7 @@ function homeView() {
     <section class="card"><h2>${t('mission')}</h2><p class="muted small">${esc(capF(dateLong(today())))} · ${t('wk_' + (today() < V2_FROM ? weekType(today()) : dayKind(today()) === 'holiday' && weekType(today()) !== 'vacances' ? 'ferie' : weekType(today())))}${m.items.length ? ` · ${done} / ${m.items.length} · ${m.min} min` : ''}</p>
       ${m.items.length ? `<div class="prog"><i style="width:${Math.round(100 * done / m.items.length)}%"></i></div>` : ''}${items}${extra}${eng}
       ${m.items.length && done === m.items.length ? `<p class="small" style="margin:10px 0 0">${t('mission_done')}</p>` : ''}</section>
+    ${wsCard(false)}
     <section class="card"><h2>${t('next_days')}</h2><ul class="days">${days}</ul></section>
     <p class="muted small center">${t('courses_of', esc(fmtD(S.idx.built.slice(0, 10))), allOffline() ? t('all_offline') : allHere() ? t('sw_wait') : t('dl_incomplete'))}</p></main>`;
 }
@@ -599,9 +603,9 @@ function syncView() {
 }
 function hwCard() {
   const list = hwList().slice().sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999') || (+a.ord || 0) - (+b.ord || 0));
-  const plan = hwAlloc(today()), next = id => Object.keys(plan).sort().find(d => plan[d].some(x => x.id === id));
+  const next = () => '';
   return `<section class="card" id="hwcard"><h2>${t('hw_t')}</h2>${list.length ? list.map(h => {
-    const est = +h.est || 0, done = hwDoneMin(h.id), end = hwEnded(h.id), pct = est ? Math.min(100, Math.round(100 * done / est)) : 0, nx = end ? '' : next(h.id);
+    const est = hwEst(h), done = hwDoneMin(h.id), end = hwEnded(h.id), pct = est ? Math.min(100, Math.round(100 * done / est)) : 0, nx = end ? '' : next(h.id);
     return `<div class="item ${end ? 'done' : ''}"><div class="ico">✎</div><div class="t"><b>${esc(h.title)}</b><span>${esc(h.mat)} · ${h.due ? t('hw_due', fmtD(h.due)) : t('hw_nodate')}${est ? ' · ' + t('hw_left', Math.max(0, est - done), est) : ''}${nx ? ' · ' + t('hw_next', esc(dayShort(nx))) : ''}</span>${est ? `<div class="prog"><i style="width:${pct}%"></i></div>` : ''}</div>
       ${end ? '<span class="okmark">✓</span>' : `<button class="btn small" data-act="hwend" data-id="${esc(h.id)}">${S.conf === 'hwend:' + h.id ? t('hw_end_conf') : t('hw_end')}</button>`}</div>`;
   }).join('') : `<p class="muted">${t('hw_none')}</p>`}<p class="muted small">${t('hw_note')}</p></section>`;
@@ -626,6 +630,8 @@ function trBuild() {
   const walk = (o, d) => {
     if (!o || typeof o !== 'object' || seen.has(o) || d > 6) return; seen.add(o);
     if (typeof o.en === 'string' && typeof o.fr === 'string') add(o.en, o.fr);
+    if (Array.isArray(o.en) && Array.isArray(o.fr)) o.en.forEach((x, i) => add(x, o.fr[i]));
+    if (typeof o.text === 'string' && typeof o.fr === 'string') add(o.text, o.fr);
     for (const v of Array.isArray(o) ? o : Object.values(o)) if (v && typeof v === 'object') walk(v, d + 1);
   };
   [typeof BUILDINGS !== 'undefined' && BUILDINGS, typeof QUESTS !== 'undefined' && QUESTS, typeof BOSSES !== 'undefined' && BOSSES,
@@ -676,11 +682,35 @@ function trBubble(el, txt) {
   const close = () => { b.remove(); document.removeEventListener('pointerdown', close, true); };
   setTimeout(() => document.addEventListener('pointerdown', close, true), 60);
 }
+/* version 2.2.6 : toute fenêtre (fiche, page plein écran, onglet) se traduit en refaisant le même écran dans l'autre langue,
+   puis en lisant l'élément placé au même endroit ; à défaut, le dictionnaire des textes du jeu */
+function trAlt(target) {
+  const other = lang() === 'en' ? 'fr' : 'en', sh = target.closest('#sheet .sheet'), ov = target.closest('#over'), app = target.closest('#app');
+  const alt = fn => { const keep = S.st.prefs.lang; S.st.prefs.lang = other; try { return fn(); } catch (err) { return null; } finally { S.st.prefs.lang = keep; } };
+  let root = null, html = null;
+  if (sh && S.sheet && typeof sheetInner === 'function') { root = sh; html = alt(sheetInner); }
+  else if (ov && S.over && typeof overInner === 'function') { root = ov; html = alt(overInner); }
+  else if (app && S.view !== 'read') { root = app; html = alt(viewHTML); }
+  if (!root || html == null) return null;
+  const path = [];
+  for (let e = target; e !== root; e = e.parentElement) { if (!e || !e.parentElement) return null; path.unshift([...e.parentElement.children].indexOf(e)); }
+  const tmp = document.createElement('div'); tmp.innerHTML = html;
+  let n = tmp; for (const i of path) { n = n && n.children[i]; if (!n) return null; }
+  // on remonte seulement depuis une icône ou un nombre ; le premier élément qui a des mots décide
+  for (let cur = target, k = 0; cur && n && cur !== root && k < 4; cur = cur.parentElement, n = n.parentElement, k++) {
+    const a = trClean(cur.textContent || ''), b = trClean(n.textContent || '');
+    if (!/[a-zà-ÿ]/i.test(a)) continue;
+    return a !== b && /[a-zà-ÿ]/i.test(b) ? [cur, b] : null;
+  }
+  return null;
+}
 document.addEventListener('click', e => {
   if (!S.peek || e.target.closest('[data-act="peek"]')) return;
   e.preventDefault(); e.stopPropagation();
   S.peek = false; peekHint();
-  const [el, tr] = trElement(e.target);
+  let hit = null; try { hit = trAlt(e.target); } catch (err) { hit = null; }
+  const [el, tr] = hit || trElement(e.target);
+  if (tr && S.over && S.over.kind === 'lesson' && e.target.closest('#over')) S.over.usedFr = true;   // Field Note : la traduction lue enlève le +1, comme le bouton FR
   trBubble(el, tr || t('peek_none'));
 }, true);
 
@@ -728,8 +758,8 @@ function dueChip(h) {
 function itemRow(h, full) {
   const mine = String(h.id).startsWith('m-'), conf = S.conf === 'hwend:' + h.id;
   return `<div class="gitem"><div class="gi">${KIND_ICON[h.kind] || '✎'}</div><div class="gt"><b>${esc(h.title)}</b>
-    <span>${esc(h.mat || '')}${h.due ? ` · ${esc(fmtD(h.due))}` : ''}</span>${full && h.detail ? `<p class="small muted">${esc(h.detail)}</p>` : ''}
-    <div class="gacts">${dueChip(h)}<button class="btn small" data-act="hwend" data-id="${esc(h.id)}">${conf ? t('hw_end_conf') : t('g_done')}</button>${h.due ? `<button class="btn small" data-act="ics" data-id="${esc(h.id)}">${t('g_cal')}</button>` : ''}${mine ? `<button class="btn small" data-act="mine_del" data-id="${esc(h.id)}">${S.conf === 'mdel:' + h.id ? t('idea_del_c') : t('idea_del')}</button>` : ''}</div></div></div>`;
+    <span>${esc(h.mat || '')}${h.due ? ` · ${esc(fmtD(h.due))}` : ''}${hwEst(h) ? ` · ${t('g_left', Math.max(0, hwEst(h) - hwDoneMin(h.id)), hwEst(h))}` : ''}</span>${full && h.detail ? `<p class="small muted">${esc(h.detail)}</p>` : ''}
+    <div class="gacts">${dueChip(h)}${h.kind !== 'contact' ? `<button class="btn small" data-act="estplus" data-id="${esc(h.id)}">${t('g_more')}</button>` : ''}<button class="btn small" data-act="hwend" data-id="${esc(h.id)}">${conf ? t('hw_end_conf') : t('g_done')}</button>${h.due ? `<button class="btn small" data-act="ics" data-id="${esc(h.id)}">${t('g_cal')}</button>` : ''}${mine ? `<button class="btn small" data-act="mine_del" data-id="${esc(h.id)}">${S.conf === 'mdel:' + h.id ? t('idea_del_c') : t('idea_del')}</button>` : ''}</div></div></div>`;
 }
 function icsPending(items) { const x = (S.st && S.st.icsx) || {}; return items.filter(h => h.due && x[h.id] !== h.due); }
 function calBlock(items) {
@@ -737,6 +767,87 @@ function calBlock(items) {
   const fresh = icsPending(items), first = !Object.keys((S.st && S.st.icsx) || {}).length;
   return (fresh.length ? `<button class="btn primary wide" data-act="ics" data-id="new">${first ? t('g_cal_all', fresh.length) : t('g_cal_new', fresh.length)}</button>`
     : `<p class="calok">✓ ${t('g_cal_up')}</p>`) + `<p class="muted small">${t('g_cal_d')}</p>${first ? '' : `<button class="btn small" data-act="ics" data-id="all">${t('g_cal_redo')}</button>`}`;
+}
+
+/* ---------- sessions de travail (version 2.2.6) ----------
+   Demande de Matt du 19/12 : trois sessions par semaine, sans jour imposé, pour finir les devoirs avant leurs échéances.
+   Le plan se recalcule à chaque affichage : semaine en cours (sessions restantes), puis les semaines suivantes.
+   Durée d'une session : la plus courte (par pas de 15 min, de 30 à 240) qui tient toutes les échéances, échéance la plus proche d'abord.
+   Un devoir à rendre au plus tard le lundi est fini la semaine d'avant ; un devoir en retard passe en premier. */
+const monOf = d => addDays(d, -((parseD(d).getDay() + 6) % 7));
+const wsCfg = () => Math.max(1, Math.min(7, Math.round(+((S.st && S.st.wsn) || 3))));
+const wsDoneIn = (mon, sun) => S.st.log.filter(a => a.t === 'ws' && a.d >= mon && a.d <= sun);
+function wsItems() {
+  return hwList().filter(h => !hwEnded(h.id)).map(h => ({id: h.id, due: h.due || null, ord: +h.ord || 0, from: h.from || null, need: Math.max(0, hwEst(h) - hwDoneMin(h.id))}))
+    .filter(x => x.need > 0).sort((a, b) => (a.due || '9999-12-31').localeCompare(b.due || '9999-12-31') || a.ord - b.ord);
+}
+function wsFill(items, weeks, L) {
+  const need = items.map(x => x.need), td = today(), out = [];
+  for (const w of weeks) {
+    const W = {mon: w.mon, sun: w.sun, sessions: []};
+    for (let s = 0; s < w.n; s++) {
+      let cap = L; const ch = [];
+      for (let i = 0; i < items.length && cap >= 15; i++) {
+        const x = items[i];
+        if (need[i] <= 0 || (x.from && x.from > w.sun)) continue;
+        if (x.due && x.due >= td && x.due <= w.mon) continue;
+        const m = Math.min(cap, need[i]);
+        if (m < need[i] && m < 15) continue;
+        ch.push({id: x.id, min: m}); need[i] -= m; cap -= m;
+      }
+      if (!ch.length) break;
+      const dues = ch.map(c => (items.find(x => x.id === c.id) || {}).due).filter(d => d && d <= addDays(w.sun, 1)).sort();
+      W.sessions.push({items: ch, min: L - cap, due: dues[0] || null});
+    }
+    out.push(W);
+    if (need.every(x => x <= 0)) break;
+  }
+  return {weeks: out, late: items.filter((x, i) => need[i] > 0 && x.due && x.due >= td).map(x => x.id)};
+}
+function wsPlan() {
+  const per = wsCfg(), td = today(), mon = monOf(td), sun = addDays(mon, 6);
+  if (!S.st.wsStart) { S.st.wsStart = td; save(); }
+  const quota = S.st.wsStart >= mon ? Math.max(1, Math.round(per * (diffDays(S.st.wsStart, sun) + 1) / 7)) : per;
+  const done = wsDoneIn(mon, sun), n0 = Math.max(0, quota - done.length), items = wsItems(), weeks = [];
+  for (let i = 0; i < 60; i++) { const m = addDays(mon, 7 * i); weeks.push({mon: m, sun: addDays(m, 6), n: i ? per : n0}); }
+  let best = null;
+  for (let L = 30; L <= 240 && !best; L += 15) { const r = wsFill(items, weeks, L); if (!r.late.length) best = {...r, L}; }
+  if (!best) best = {...wsFill(items, weeks, 240), L: 240};
+  return {...best, per, quota, done, n0, mon, sun, items};
+}
+function wsNext(P) { for (const w of P.weeks) if (w.sessions.length) return {w, s: w.sessions[0]}; return null; }
+function wsChunks(s) {
+  return `<ul class="wsl">${s.items.map(c => { const h = hwById(c.id); return h ? `<li><span>${esc(h.title)}</span><i>${c.min} min</i></li>` : ''; }).join('')}</ul>`;
+}
+function wsBlock(s, i, btn) {
+  return `<div class="wss"><div class="wsh"><b>${t('ws_s', i)}</b><span>${s.min} min${s.due ? ` · <em>${t('ws_for', esc(dayShort(s.due)))}</em>` : ''}</span></div>${wsChunks(s)}${btn || ''}</div>`;
+}
+function wsCard(full) {
+  const P = wsPlan(), nx = wsNext(P), cur = P.weeks[0], nd = P.done.length;
+  if (!nx && !nd) return full ? `<section class="card ws"><h2>${t('ws_t')}</h2><p class="muted">${t('ws_none')}</p>${wsPerCtl(P)}</section>` : '';
+  const doBtn = ahead => `<button class="btn primary wide" data-act="wsdo">${t(ahead ? 'ws_ahead' : 'ws_do')}</button>`;
+  let body = `<p class="muted small">${t('ws_sub', P.per, P.L)}</p><h3>${t('ws_week')} <span class="muted">· ${t('ws_done_n', nd, P.quota)}</span></h3>`;
+  body += P.done.map((a, i) => `<div class="wss done"><div class="wsh"><b>✓ ${t('ws_s', i + 1)}</b><span>${esc(dayShort(a.d))}</span></div>${a.items ? wsChunks({items: a.items}) : ''}</div>`).join('');
+  if (cur.sessions.length) body += cur.sessions.map((s, i) => wsBlock(s, nd + i + 1, i === 0 ? doBtn(false) : '')).join('');
+  else if (nx) body += `<p class="calok">✓ ${t('ws_alldone')}</p><h3>${t('ws_next')}</h3>` + wsBlock(nx.s, 1, doBtn(true));
+  else body += `<p class="calok">✓ ${t('ws_none')}</p>`;
+  for (const id of P.late) { const h = hwById(id); if (h) body += `<p class="warn">${t('ws_late', esc(h.title))}</p>`; }
+  if (!full) return `<section class="card ws"><h2>${t('ws_t')}</h2>${body}<button class="btn small" data-act="nav" data-v="grad">${t('ws_all')}</button></section>`;
+  const later = P.weeks.slice(1).filter(w => w.sessions.length);
+  if (later.length) body += `<details class="wsd"><summary>${t('ws_later')} (${later.length})</summary>${later.map(w => `<div class="wsw"><b>${t('ws_wk', esc(fmtD(w.mon)))}</b>${w.sessions.map((s, i) => `<p class="small"><span class="muted">${t('ws_s', i + 1)} · ${s.min} min${s.due ? ' · ' + t('ws_for', esc(dayShort(s.due))) : ''}</span><br>${s.items.map(c => { const h = hwById(c.id); return h ? esc(h.title) + ` (${c.min} min)` : ''; }).filter(Boolean).join(' · ')}</p>`).join('')}</div>`).join('')}</details>`;
+  const noest = openItems().filter(h => !hwEst(h) && h.kind !== 'contact').length;
+  if (noest) body += `<p class="muted small">${t('ws_noest', noest)}</p>`;
+  return `<section class="card ws" id="wscard"><h2>${t('ws_t')}</h2>${body}${wsPerCtl(P)}</section>`;
+}
+function wsPerCtl(P) {
+  return `<div class="wsper"><span>${t('ws_per')}</span><div class="num"><button class="btn small" data-act="wsper" data-d="-1" aria-label="−">−</button><b>${P.per}</b><button class="btn small" data-act="wsper" data-d="1" aria-label="+">+</button></div></div><p class="muted small">${t('ws_per_d')}</p>`;
+}
+function wsDo() {
+  const nx = wsNext(wsPlan()); if (!nx) return;
+  const d = today(), en = lang() === 'en';
+  for (const c of nx.s.items) S.st.log.push({id: rid(), t: 'hw', k: c.id, d, ts: Date.now(), en, min: c.min, ws: 1});
+  S.st.log.push({id: rid(), t: 'ws', d, ts: Date.now(), items: nx.s.items.map(c => ({id: c.id, min: c.min}))});
+  save(); toast(t('ws_noted')); gameUpdate(); render();
 }
 function nextCourseDay() { let d = addDays(today(), 1); for (let i = 0; i < 400; i++, d = addDays(d, 1)) if (dayKind(d) === 'cours') return d; return null; }
 function gradView() {
@@ -756,7 +867,7 @@ function gradView() {
     const x = mats[k] = mats[k] || z(); x.h++; if (hwEnded(h.id)) x.hd++;
   }
   const prog = Object.keys(mats).filter(m => mats[m].c || mats[m].h).map(m => { const x = mats[m]; return `<tr><td>${esc(m)}</td><td>${x.c ? `${x.r}/${x.c}` : '—'}</td><td>${x.h ? `${x.hd}/${x.h}` : '—'}</td></tr>`; }).join('');
-  return hdr(t('nav_grad'), `<p class="sub">${t('g_sub')}</p>`) + `<main>
+  return hdr(t('nav_grad'), `<p class="sub">${t('g_sub')}</p>`) + `<main>${wsCard(true)}
     <section class="card"><h2>${t('g_keys')}</h2><div class="kds">
       ${nc ? key(t('g_nextcourse'), esc(fmtD(nc)), t('g_in', diffDays(td, nc))) : ''}
       ${jx > 0 ? key(t('g_exams1'), '22–26/02/2027', t('g_in', jx)) : ''}
@@ -769,6 +880,7 @@ function gradView() {
       <div class="row2"><input name="due" type="date" aria-label="${esc(t('g_f_due'))}"><select name="kind">${KINDS.map(k => `<option value="${k}">${t('g_k_' + k)}</option>`).join('')}</select></div>
       <input name="mat" type="text" maxlength="60" placeholder="${esc(t('g_f_mat'))}" list="matlist"><datalist id="matlist">${(S.idx.mats || []).map(m => `<option value="${esc(m)}">`).join('')}</datalist>
       <input name="detail" type="text" maxlength="280" placeholder="${esc(t('g_f_detail'))}">
+      <input name="est" type="number" min="0" max="1200" step="15" inputmode="numeric" placeholder="${esc(t('g_f_est'))}">
       <button class="btn primary wide">${t('g_f_add')}</button></form></section>
     <section class="card"><h2>${t('g_prog')}</h2><table class="gprog"><tr><th>${t('g_p_mat')}</th><th>${t('g_p_courses')}</th><th>${t('g_p_hw')}</th></tr>${prog}</table></section>
     ${ended.length ? `<section class="card"><h2>${t('g_ended')} <span class="muted">(${ended.length})</span></h2>${ended.map(h => `<p class="small muted">✓ ${esc(h.title)}${h.mat ? ' · ' + esc(h.mat) : ''}</p>`).join('')}</section>` : ''}
@@ -776,9 +888,11 @@ function gradView() {
 }
 /* rappels du jour, en tête d'« Aujourd'hui » */
 function remindersCard() {
-  const r = openItems().map(h => [h, remindOf(h)]).filter(x => x[1]);
-  if (!r.length) return '';
-  return `<section class="card remind"><h2>${t('g_remind')}</h2>${r.map(([h, k]) => `<div class="rrow"><p><b>${t('g_r_' + k, Math.abs(daysTo(h)))}</b> ${esc(h.title)}${h.mat ? ` · <span class="muted">${esc(h.mat)}</span>` : ''}</p>${k === 'late' || k === 'd0' ? '' : `<button class="btn small" data-act="seen" data-id="${esc(h.id)}">${t('g_seen')}</button>`}</div>`).join('')}
+  const r = openItems().map(h => [h, remindOf(h)]).filter(x => x[1]), wd = parseD(today()).getDay();
+  const P = wd === 5 || wd === 6 || wd === 0 ? wsPlan() : null, left = P && P.weeks[0] ? P.weeks[0].sessions.length : 0;
+  const wl = left ? `<div class="rrow"><p><b>${t('ws_left_r', left)}</b></p></div>` : '';
+  if (!r.length && !wl) return '';
+  return `<section class="card remind"><h2>${t('g_remind')}</h2>${r.map(([h, k]) => `<div class="rrow"><p><b>${t('g_r_' + k, Math.abs(daysTo(h)))}</b> ${esc(h.title)}${h.mat ? ` · <span class="muted">${esc(h.mat)}</span>` : ''}</p>${k === 'late' || k === 'd0' ? '' : `<button class="btn small" data-act="seen" data-id="${esc(h.id)}">${t('g_seen')}</button>`}</div>`).join('')}${wl}
     <button class="btn small" data-act="nav" data-v="grad">${t('g_open')}</button></section>`;
 }
 /* agenda : un fichier .ics avec, pour chaque échéance, le jour J et deux rappels à 9 h, à J-7 et à J-2 (alarme comprise) */
@@ -848,6 +962,10 @@ const NAVI = {
   reports: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 20h16M6 17v-5M10 17V8M14 17v-7M18 17V5"/></svg>',
   more: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="6" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="18" cy="12" r="1.7"/></svg>'
 };
+function viewHTML() {
+  const v = S.view;
+  return v === 'read' ? readerView() : v === 'courses' ? coursesView() : v === 'sync' ? syncView() : v === 'more' ? moreView() : v === 'reports' && G ? reportsView() : v === 'grad' ? gradView() : v === 'home' ? homeView() : G ? colonyView() : homeView();
+}
 function render() {
   if (S.updPending && S.view !== 'read' && !S.over) { S.updPending = false; location.reload(); return; }
   applyPrefs();
@@ -867,7 +985,7 @@ function render() {
   else {
     S.forceFull = false;
     if (v !== 'colony') Scene.stop();
-    app.innerHTML = v === 'read' ? readerView() : v === 'courses' ? coursesView() : v === 'sync' ? syncView() : v === 'more' ? moreView() : v === 'reports' && G ? reportsView() : v === 'grad' ? gradView() : v === 'home' ? homeView() : G ? colonyView() : homeView();
+    app.innerHTML = viewHTML();
     if (v === 'colony' && G) mountScene();
   }
   let nav = $('nav.tabs'); if (!nav) { nav = document.createElement('nav'); nav.className = 'tabs'; document.body.appendChild(nav); }
@@ -935,9 +1053,12 @@ document.addEventListener('click', async e => {
   else if (a === 'fightd') { const maxF = Math.max(1, workers() - 2); S.fighters = Math.max(1, Math.min(maxF, (S.fighters || 1) + Number(el.dataset.d))); renderSheet(); }
   else if (a === 'reslegend') openSheet('res', {});
   else if (a === 'tilehelp') openSheet('tile', {k: el.dataset.k});
-  else if (a === 'peek') { S.peek = !S.peek; peekHint(); render(); }
+  else if (a === 'peek') { S.peek = !S.peek; peekHint(); if (!el.closest('#sheet') && !el.closest('#over')) render(); }
   else if (a === 'idea_add') ideaAdd();
   else if (a === 'ics') icsExport(el.dataset.id);
+  else if (a === 'wsdo') wsDo();
+  else if (a === 'wsper') { S.st.wsn = Math.max(1, Math.min(7, wsCfg() + Number(el.dataset.d))); save(); render(); }
+  else if (a === 'estplus') { const id = el.dataset.id; S.st.estx = S.st.estx || {}; S.st.estx[id] = (S.st.estx[id] || 0) + 30; save(); toast(t('g_more_ok')); render(); }
   else if (a === 'seen') { const h = hwById(el.dataset.id); if (h && h.due) { const n = daysTo(h); (S.st.seen = S.st.seen || {})[h.id] = {lvl: n <= 2 ? 2 : 7, due: h.due}; save(); render(); } }
   else if (a === 'mine_del') { const id = el.dataset.id; if (S.conf !== 'mdel:' + id) { S.conf = 'mdel:' + id; return render(); } S.conf = ''; S.st.mine = (S.st.mine || []).filter(h => h.id !== id); save(); gameUpdate(); render(); }
   else if (a === 'ideaquick') openSheet('idea', {});
@@ -976,7 +1097,7 @@ document.addEventListener('submit', e => {
   if (f.dataset.form === 'unlock') { const p = f.pass.value; if (p.trim()) unlock(p); }
   if (f.dataset.form === 'mine') {
     const title = (f.title.value || '').trim(); if (!title) return;
-    (S.st.mine = S.st.mine || []).push({id: 'm-' + rid(), kind: f.kind.value, mat: (f.mat.value || '').trim(), title, detail: (f.detail.value || '').trim(), due: f.due.value || null, est: 0, from: today(), ord: 100 + S.st.mine.length});
+    (S.st.mine = S.st.mine || []).push({id: 'm-' + rid(), kind: f.kind.value, mat: (f.mat.value || '').trim(), title, detail: (f.detail.value || '').trim(), due: f.due.value || null, est: Math.max(0, Math.min(1200, Math.round(+(f.est && f.est.value) || 0))), from: today(), ord: 100 + S.st.mine.length});
     save(); toast(t('g_added')); gameUpdate(); render();
   }
   if (f.dataset.form === 'queen') {

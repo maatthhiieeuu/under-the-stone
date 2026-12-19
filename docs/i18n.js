@@ -18,6 +18,18 @@ const TX = {
   g_prog: ['Progress by subject', 'Progression par matière'], g_p_mat: ['Subject', 'Matière'], g_p_courses: ['Courses read', 'Cours lus'], g_p_hw: ['Homework done', 'Devoirs faits'],
   g_ended: ['Done', 'Terminés'], g_remind: ['Reminders', 'Rappels'], g_open: ['See all deadlines', 'Voir toutes les échéances'],
   g_r_dn: ['In {0} days:', 'Dans {0} jours :'], g_r_d1: ['Tomorrow:', 'Demain :'], g_r_d0: ['Today:', 'Aujourd’hui :'], g_r_late: ['{0} d late:', '{0} j de retard :'],
+  // version 2.2.6 : sessions de travail, traduction dans les fenêtres
+  ws_t: ['Work sessions', 'Sessions de travail'], ws_sub: ['{0} sessions a week, about {1} min each, on the days you choose.', '{0} sessions par semaine, d’environ {1} min chacune, les jours que tu veux.'],
+  ws_week: ['This week', 'Cette semaine'], ws_done_n: ['done: {0} of {1}', 'faites : {0} sur {1}'], ws_s: ['Session {0}', 'Session {0}'], ws_for: ['for {0}', 'pour {0}'],
+  ws_do: ['Session done', 'Session faite'], ws_ahead: ['Do one ahead', 'En faire une d’avance'], ws_alldone: ['This week’s sessions are done. Well done.', 'Les sessions de la semaine sont faites. Bravo.'],
+  ws_next: ['Next session', 'Prochaine session'], ws_later: ['Following weeks', 'Semaines suivantes'], ws_wk: ['Week of {0}', 'Semaine du {0}'], ws_all: ['See the whole plan', 'Voir tout le plan'],
+  ws_per: ['Sessions per week', 'Sessions par semaine'], ws_per_d: ['More sessions make each one shorter. The plan adapts to the work you have logged.', 'Plus de sessions, et chacune raccourcit. Le plan s’adapte au travail que tu as noté.'],
+  ws_late: ['At this pace, “{0}” would be late: add a session per week.', 'À ce rythme, « {0} » serait en retard : ajoute une session par semaine.'],
+  ws_none: ['Nothing to plan: every task with a work time is done.', 'Rien à planifier : tout ce qui a un temps de travail est fait.'], ws_noted: ['Session noted: well done.', 'Session notée : bravo.'],
+  ws_left_r: ['Work sessions: {0} left this week', 'Sessions de travail : il en reste {0} cette semaine'],
+  ws_noest: ['{0} tasks have no work time, so no session: tap “+30 min” on them to plan some.', '{0} tâches n’ont pas de temps de travail, donc pas de session : touche « +30 min » pour en prévoir.'],
+  g_more: ['+30 min', '+30 min'], g_more_ok: ['30 more minutes planned.', '30 minutes de plus prévues.'], g_left: ['{0} min left of {1}', 'reste {0} min sur {1}'],
+  g_f_est: ['Work time in minutes (optional)', 'Temps de travail en minutes (facultatif)'], per_day: ['per day', 'par jour'],
   // version 2.2.3 : postes, relecture, explications des tableaux de bord
   maj_t: ['Majors ({0}): their post', 'Majors ({0}) : leur poste'], maj_guard: ['Guard: {0}', 'Garder : {0}'], maj_forage: ['Look for food', 'Chercher à manger'],
   maj_d: ['On guard, a major counts double for defence; out foraging, she brings back bigger loads.', 'De garde, une major compte double pour la défense ; à la récolte, elle rapporte de plus grosses charges.'],

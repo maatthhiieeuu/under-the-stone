@@ -323,3 +323,16 @@ button.tile{font:inherit;color:inherit;text-align:left;cursor:pointer;width:100%
 .card.remind{border-left:5px solid #e07a5f}.card.remind p{margin:4px 0}
 nav.tabs button{font-size:12px}
 .rrow{display:flex;gap:8px;align-items:center;justify-content:space-between}.rrow p{margin:4px 0}.calok{color:#7bc47f;margin:10px 0 2px}
+
+/* version 2.2.6 : sessions de travail, traduction dans les fenêtres */
+.sheet .langb.shl{position:absolute;right:52px;top:12px;background:var(--paper)}
+.sheet > h2:first-of-type{padding-right:96px}
+#over .langb.ovl{position:fixed;top:calc(12px + env(safe-area-inset-top));right:12px;z-index:3;background:var(--paper)}
+#over.dark .langb.ovl{color:#fff8ea;border-color:rgba(255,248,234,.7);background:rgba(0,0,0,.4)}
+.card.ws h3{margin:12px 0 6px}
+.wss{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0}.wss.done{opacity:.7}
+.wsh{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.wsh span{font-size:14px;color:var(--muted)}.wsh em{font-style:normal;color:#e07a5f;font-weight:700}
+.wsl{list-style:none;margin:6px 0 8px;padding:0}.wsl li{display:flex;justify-content:space-between;gap:10px;padding:3px 0;border-top:1px dashed var(--line)}.wsl li:first-child{border-top:0}.wsl i{font-style:normal;color:var(--muted);white-space:nowrap}
+.wsd{margin:10px 0}.wsd summary{cursor:pointer;font-weight:600}.wsw{padding:8px 0;border-top:1px solid var(--line)}.wsw p{margin:4px 0}
+.wsper{display:flex;justify-content:space-between;align-items:center;margin-top:12px}.wsper .num{display:flex;align-items:center;gap:10px}.wsper .num b{min-width:22px;text-align:center;font-size:18px}
+.bres .langb.bresl{float:right;margin:0 0 6px 8px}

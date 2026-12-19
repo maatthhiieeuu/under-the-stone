@@ -125,7 +125,7 @@ function sheetJobs() {
     <p class="small"><b>${t('diet')}</b></p><div class="seg"><button class="btn small ${G.diet === 'normal' ? 'primary' : ''}" data-act="diet" data-v="normal">${t('diet_n')}</button><button class="btn small ${G.diet === 'rich' ? 'primary' : ''}" data-act="diet" data-v="rich">${t('diet_r')}</button></div>
     <p class="muted small">${t('diet_d')}</p>
     <div class="kpis"><div><span>${t('prod')}</span><b data-live="prod">${(r.prod * 24).toFixed(1)}</b></div><div><span>${t('eat')}</span><b data-live="eat">${(r.eat * 24).toFixed(1)}</b></div><div><span>${t('net')}</span><b data-live="net" class="${r.net < 0 ? 'neg' : ''}">${(r.net * 24).toFixed(1)}</b></div></div>
-    <p class="muted small center">${lang() === 'fr' ? 'par jour' : 'per day'}</p>`;
+    <p class="muted small center">${t('per_day')}</p>`;
 }
 /* mise à jour sur place des chiffres de la fiche des postes, sans la refermer ni la rouvrir */
 function refreshJobs() {
@@ -164,15 +164,24 @@ function sheetIdea() {
     <textarea data-in="idea" rows="4" placeholder="${esc(t('idea_ph'))}">${esc(S.ideaDraft || '')}</textarea>
     <button class="btn primary wide" data-act="idea_add">${t('idea_add')}</button><p class="muted small center">${t('idea_n', n)}</p>`;
 }
+const peekBtn = cls => `<button class="langb ${cls}${S.peek ? ' on' : ''}" data-act="peek" aria-label="${esc(t('peek_t'))}">${lang() === 'en' ? 'FR' : 'EN'}</button>`;
+function sheetBody() {
+  const k = S.sheet.kind;
+  return k === 'bld' ? sheetBuilding(S.sheet.id) : k === 'jobs' ? sheetJobs() : k === 'boss' ? sheetBoss(S.sheet.id) : k === 'res' ? sheetRes() : k === 'idea' ? sheetIdea() : k === 'tile' ? sheetTile(S.sheet.k) : '';
+}
+function sheetInner() { return `<button class="x" data-act="closesheet" aria-label="Close">×</button>${peekBtn('shl')}${sheetBody()}`; }
+function overInner() {
+  const k = S.over.kind;
+  const body = k === 'lesson' ? pageLesson() : k === 'guide' ? pageGuide() : k === 'journal' ? pageJournal() : k === 'prologue' ? pagePrologue() : k === 'battle' ? pageBattle() : '';
+  return (k === 'prologue' || k === 'battle' ? '' : `<button class="back" data-act="closeover" aria-label="Back">←</button>`) + (k === 'prologue' || k === 'battle' ? '' : peekBtn('ovl')) + `<div class="page">${body}</div>`;
+}
 function openSheet(kind, o) { S.sheet = {kind, ...o}; renderSheet(); }
 function closeSheet() { S.sheet = null; renderSheet(); if (Scene.zoomed) Scene.zoom(null); }
 function renderSheet() {
   let el = $('#sheet');
   if (!S.sheet) { if (el) el.remove(); return; }
   if (!el) { el = document.createElement('div'); el.id = 'sheet'; document.body.appendChild(el); }
-  const k = S.sheet.kind;
-  const body = k === 'bld' ? sheetBuilding(S.sheet.id) : k === 'jobs' ? sheetJobs() : k === 'boss' ? sheetBoss(S.sheet.id) : k === 'res' ? sheetRes() : k === 'idea' ? sheetIdea() : k === 'tile' ? sheetTile(S.sheet.k) : '';
-  el.innerHTML = `<div class="sheet-bg" data-act="closesheet"></div><div class="sheet"><button class="x" data-act="closesheet" aria-label="Close">×</button>${body}</div>`;
+  el.innerHTML = `<div class="sheet-bg" data-act="closesheet"></div><div class="sheet">${sheetInner()}</div>`;
 }
 
 /* ---------- pages plein écran ---------- */
@@ -237,7 +246,7 @@ function pageBattle() {
   const R = S.over.res, done = S.over.done, B = BOSSES[S.over.id];
   const lost = R.lost.minor + R.lost.major;
   return `<div class="battle"><canvas id="bcv"></canvas>${done ? '' : `<button class="btn small skip" data-act="bskip">${t('skip')}</button>`}</div>
-    ${done ? `<div class="bres ${R.win ? 'win' : 'lose'}"><h1>${R.win ? t('victory') : t('defeat')}</h1><p>${esc(L(R.win ? B.win : B.lose))}</p>
+    ${done ? `<div class="bres ${R.win ? 'win' : 'lose'}">${peekBtn('bresl')}<h1>${R.win ? t('victory') : t('defeat')}</h1><p>${esc(L(R.win ? B.win : B.lose))}</p>
       <p>${t('losses', lost ? lost : t('none'))}</p>${R.rew ? `<p class="rew">${ICON.P}+${R.rew.P} ${ICON.F}+${R.rew.F}</p>` : ''}
       <button class="btn primary wide" data-act="closeover">${t('continue')}</button></div>` : ''}`;
 }
@@ -253,9 +262,8 @@ function renderOver() {
     if (!$('.bres')) { const tmp = document.createElement('div'); tmp.innerHTML = pageBattle(); const r = tmp.querySelector('.bres'); if (r) el.querySelector('.page').appendChild(r); }
     return;
   }
-  const body = k === 'lesson' ? pageLesson() : k === 'guide' ? pageGuide() : k === 'journal' ? pageJournal() : k === 'prologue' ? pagePrologue() : k === 'battle' ? pageBattle() : '';
   el.className = k === 'battle' ? 'dark' : '';
-  el.innerHTML = (k === 'prologue' || k === 'battle' ? '' : `<button class="back" data-act="closeover" aria-label="Back">←</button>`) + `<div class="page">${body}</div>`;
+  el.innerHTML = overInner();
   const pc = $('#platecv');
   if (pc) { const w = pc.clientWidth; pc.width = Math.round(w * 2); pc.height = Math.round(w * 2 * 0.62); drawPlate(pc, k === 'prologue' ? 'cruentatus' : S.over.id); }
   if (k === 'battle' && !S.over.started) {
