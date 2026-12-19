@@ -1,8 +1,8 @@
 'use strict';
 /* Sous la pierre (Under the Stone) — l'appli de poche de Matt : ses cours du Master lisibles sans réseau,
    et la colonie de Camponotus cruentatus que ses révisions font vivre. Les cours sont chiffrés (AES-GCM) ;
-   la clé reste dans le téléphone. Les lectures se reportent dans Sentinelles par un code. */
-const APP_V = '2.2.6';
+   la clé reste dans le téléphone. Depuis la 2.2.7 (19/12/2026), Under the Stone est la seule appli : Sentinelles et l'univers d'Orsel sont supprimés. */
+const APP_V = '2.2.7';
 
 /* ---------- outils ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -66,7 +66,7 @@ const courseUrl = c => `data/c/${c.id}.enc?v=${c.v}`;
 const course = id => S.idx.courses.find(c => c.id === id);
 const byKey = k => S.idx.courses.find(c => c.key === k);
 
-/* ---------- planning (même règles que Sentinelles) ---------- */
+/* ---------- planning ---------- */
 const REV_ST = [3, 7, 14, 30], CAPS = {wk: 45, sat: 90, wk2: 90, sat2: 120}, MIN_READ = 30, MIN_REV = 10;
 const sunShift = d => parseD(d).getDay() === 0 ? addDays(d, 1) : d;
 function nextRev(r, R, D, idx) {
@@ -81,7 +81,7 @@ function nextRev(r, R, D, idx) {
   if (last) { const due = sunShift(addDays(last, 21)); if (due <= D && due < fw) return {stage: 'x', due, cover: ['x']}; }
   return null;
 }
-// point de départ : l'état le plus récent entre celui des cours (construction) et celui reçu de Sentinelles
+// point de départ : l'état des cours (construction ; dernier état de Sentinelles, appli supprimée le 19/12/2026) ou un ancien état reçu
 function base() {
   const a = S.idx, s = S.st.snap, ta = Date.parse(a.state_ts) || 0, ts = s ? (Date.parse(s.ts) || 0) : -1;
   if (s && ts > ta) return {state: s, ts, deadlines: s.deadlines || a.deadlines, restSunday: s.restSunday != null ? s.restSunday : a.restSunday, ids: new Set(s.ids || [])};
@@ -174,7 +174,7 @@ function deadlineFor(m, D) {
   }
   return best;
 }
-// état = point de départ + actions faites ici (sauf celles que Sentinelles a déjà reçues)
+// état = point de départ + actions faites ici (sauf celles que l'ancien point de départ contient déjà)
 function effective() {
   const B = base(), b = B.state || {}, st = {read: {...(b.read || {})}, rem: JSON.parse(JSON.stringify(b.rem || {})), fiche: JSON.parse(JSON.stringify(b.fiche || {}))};
   S.idx.courses.forEach((c, i) => { c.i = i; });
@@ -339,35 +339,12 @@ function undo(ty, k) {
   const d = today(), i = S.st.log.findIndex(a => a.t === ty && a.k === k && a.d === d && !a.sent);
   if (i >= 0) { S.st.log.splice(i, 1); save(); toast(t('undone')); render(); }
 }
-const pending = () => S.st.log.filter(a => !a.sent && (a.t === 'cc' || a.t === 'rev'));
-function b64urlDec(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return new TextDecoder().decode(unb64(s)); }
-function importSnap(code) {
-  const m = String(code || '').match(/SS1\.([A-Za-z0-9_-]+)/); if (!m) return 'bad';
-  let o; try { o = JSON.parse(b64urlDec(m[1])); } catch (e) { return 'bad'; }
-  if (!o || o.v !== 1 || typeof o.read !== 'object' || typeof o.rem !== 'object') return 'bad';
-  const ts = Date.parse(o.ts) || 0, cur = S.st.snap ? (Date.parse(S.st.snap.ts) || 0) : 0;
-  if (!ts) return 'bad';
-  if (cur && ts <= cur) return 'old';
-  S.st.snap = {ts: o.ts, read: o.read, rem: o.rem, fiche: o.fiche || {}, deadlines: o.deadlines, restSunday: o.restSunday, ids: o.ids || [], mission: o.mission && typeof o.mission === 'object' ? o.mission : null};
-  const ids = new Set(o.ids || []);
-  for (const a of S.st.log) if (!a.sent && ids.has(a.id)) a.sent = ts;
-  save(); return 'ok';
-}
-function readHash() {
-  const h = location.hash; if (!/^#s=/.test(h)) return;
-  const r = importSnap(decodeURIComponent(h.slice(3)));
-  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
-  S.hashMsg = t('snap_' + r);
-}
+const pending = () => [];   // plus rien à reporter : Under the Stone est la seule appli (2.2.7)
 function prune() {
   const lim = Date.now() - 120 * 864e5, n = S.st.log.length;
   S.st.log = S.st.log.filter(a => !a.sent || a.ts > lim || a.t === 'hw' || a.t === 'hwend');
   if (S.st.mis) { const old = ymd(new Date(Date.now() - 130 * 864e5)); for (const d of Object.keys(S.st.mis)) if (d < old) delete S.st.mis[d]; }
   if (S.st.log.length !== n) save();
-}
-function syncCode() {
-  const a = pending().map(x => [x.t === 'cc' ? 'c' : 'f', x.k, x.d, x.id]);
-  return a.length ? 'SP1.' + b64url(JSON.stringify({v: 1, a})) : '';
 }
 
 /* ---------- données : déverrouillage, mises à jour, téléchargement ---------- */
@@ -512,7 +489,7 @@ function gain(it) {
   return `<em class="gain">${ICON.P}+${v}</em>`;
 }
 function homeView() {
-  const m = mission(), done = m.items.filter(i => i.done).length, pend = pending().length, st = S.ctx ? S.ctx.st : effective();
+  const m = mission(), done = m.items.filter(i => i.done).length, st = S.ctx ? S.ctx.st : effective();
   const next = buildPlan(7, st, addDays(today(), 1)), j = diffDays(today(), S.idx.conj);
   const items = m.rest ? `<p class="muted">${t('rest_day')}</p>` : m.items.length ? m.items.map(it => {
     if (it.type === 'hw') {
@@ -520,7 +497,6 @@ function homeView() {
       return `<div class="item ${it.done ? 'done' : ''}"><div class="ico">✎</div><div class="t"><b>${esc(h.title)}</b><span>${esc(h.mat)}${h.due ? ' · ' + t('hw_due', fmtD(h.due)) : ''} · ${it.min} min ${it.done ? '' : gain(it)}</span></div>
         ${it.done ? '<span class="okmark">✓</span>' : `<button class="btn small primary" data-act="hwdone" data-id="${esc(h.id)}" data-min="${it.min}">${t('hw_btn')}</button>`}</div>`;
     }
-    if (it.type === 'rituel') return `<div class="item ${it.done ? 'done' : ''}"><div class="ico">✦</div><div class="t"><b>${t('ritual')}</b><span>${t('ritual_sub', it.min)}</span></div>${it.done ? '<span class="okmark">✓</span>' : ''}</div>`;
     const c = byKey(it.key); if (!c) return '';
     const doc = it.type === 'read' ? c.key + '-CC' : c.key + '-Rev', what = it.type === 'read' ? t(it.veille ? 'veille_read' : 'first_read') : stageTxt(it.stage);
     return `<div class="item ${it.done ? 'done' : ''}"><div class="ico">${it.type === 'read' ? '❧' : '↻'}</div><div class="t"><b>${esc(doc)}</b><span>${esc(what)} · ${it.min} min${it.late ? `<span class="tag">${t('late')}</span>` : ''} ${it.done ? '' : gain(it)}</span></div>
@@ -535,8 +511,7 @@ function homeView() {
   const inst = S.inst && !matchMedia('(display-mode: standalone)').matches ? `<div class="banner"><b>${t('install')}</b><button class="btn small primary" data-act="install">${t('install_btn')}</button></div>` : '';
   const dl = S.dl ? `<div class="banner"><b>${t('dl_prog')}<span id="dl">${S.dl.n} / ${S.dl.of}</span></b></div>`
     : !allHere() ? `<div class="banner"><b>${navigator.onLine ? t('dl_miss') : t('dl_miss_off')}</b>${navigator.onLine ? `<button class="btn small" data-act="fetch">${t('dl_btn')}</button>` : ''}</div>` : '';
-  const sync = pend ? `<div class="banner"><b>${t('to_report', pend)}</b><button class="btn small" data-act="nav" data-v="sync">${t('report_btn')}</button></div>` : '';
-  return hdr(t('nav_today'), j > 0 ? `<p class="sub">${t('countdown', j)}</p>` : '') + `<main>${remindersCard()}${inst}${dl}${sync}
+  return hdr(t('nav_today'), j > 0 ? `<p class="sub">${t('countdown', j)}</p>` : '') + `<main>${remindersCard()}${inst}${dl}
     <section class="card"><h2>${t('mission')}</h2><p class="muted small">${esc(capF(dateLong(today())))} · ${t('wk_' + (today() < V2_FROM ? weekType(today()) : dayKind(today()) === 'holiday' && weekType(today()) !== 'vacances' ? 'ferie' : weekType(today())))}${m.items.length ? ` · ${done} / ${m.items.length} · ${m.min} min` : ''}</p>
       ${m.items.length ? `<div class="prog"><i style="width:${Math.round(100 * done / m.items.length)}%"></i></div>` : ''}${items}${extra}${eng}
       ${m.items.length && done === m.items.length ? `<p class="small" style="margin:10px 0 0">${t('mission_done')}</p>` : ''}</section>
@@ -583,23 +558,6 @@ function readerView() {
     <button data-act="fs" data-d="-1" aria-label="A-">A−</button><button data-act="fs" data-d="1" aria-label="A+">A+</button><button data-act="theme" aria-label="Theme"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg></button><i class="pbar"></i></div>
     <div class="rhead"><div class="k" style="--mc:${c.color}">${esc(c.mat)} · ${R.kind === 'cc' ? t('full_course') : t('rev_sheet')}</div><h2>${esc(R.kind === 'cc' ? c.title : c.key + '-Rev')}</h2></div>
     <article lang="fr">${R.busy ? `<p class="muted">${t('opening')}</p>` : R.err ? `<p>${esc(R.err)}</p>` : R.html}</article><div class="rfoot">${foot}</div>`;
-}
-function syncView() {
-  const p = pending(), code = syncCode(), sent = S.st.log.filter(a => a.sent).slice(-15).reverse();
-  const li = a => `<li>${esc(fmtD(a.d))} · ${a.t === 'cc' ? t('li_cc') : t('li_rev')} · <b>${esc(a.k)}</b></li>`;
-  return hdr(t('sync_t')) + `<main><p><button class="link" data-act="nav" data-v="more">← ${t('nav_more')}</button></p>
-    <section class="card"><h2>${t('sync_t')}</h2>
-      ${p.length ? `<p class="small">${t('sync_how')}</p><ul class="log">${p.map(li).join('')}</ul>
-        <textarea class="code" readonly data-in="code">${esc(code)}</textarea>
-        <div class="row2"><button class="btn primary" data-act="copy">${t('copy_code')}</button><a class="btn" href="${esc(S.idx.sentinelles)}" target="_blank" rel="noopener">${t('open_sent')}</a></div>
-        <p style="margin:12px 0 0"><button class="link" data-act="sent">${S.conf === 'sent' ? t('sent_conf') : t('sent_btn')}</button></p>`
-        : `<p class="muted">${t('nothing_report')}</p>`}
-    </section>
-    <section class="card"><h2>${t('recv_t')}</h2><p class="small">${t('recv_how')}</p>
-      <textarea class="code" data-in="snap" placeholder="SS1…" aria-label="SS1"></textarea>
-      <div class="row2"><button class="btn" data-act="snap">${t('recv_btn')}</button></div>
-      <p class="small muted" style="margin:10px 0 0">${t('recv_from', esc(fmtD((S.st.snap && Date.parse(S.st.snap.ts) > Date.parse(S.idx.state_ts) ? S.st.snap.ts : S.idx.state_ts).slice(0, 10))))}</p></section>
-    ${sent.length ? `<section class="card"><h2>${t('already_sent')}</h2><ul class="log">${sent.map(li).join('')}</ul></section>` : ''}</main>`;
 }
 function hwCard() {
   const list = hwList().slice().sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999') || (+a.ord || 0) - (+b.ord || 0));
@@ -926,13 +884,12 @@ async function icsExport(id) {
   mark(); toast(t('g_cal_ok'));
 }
 function moreView() {
-  const fs = S.st.prefs.fs, th = S.st.prefs.theme, lt = G ? lessonToday() : null, pend = pending().length;
+  const fs = S.st.prefs.fs, th = S.st.prefs.theme, lt = G ? lessonToday() : null;
   return hdr(t('nav_more')) + `<main>
     <div class="menu">${G ? `<button class="entry" data-act="fn"><span class="pl">${t('notes')}</span><b>${lt ? esc(lt.title) : fnLimit() ? t('fn_tomorrow') : '—'}</b><i>${t('eng_item')}</i></button>
       <button class="entry" data-act="guide"><span class="pl">${t('guide')}</span><b>${Object.keys(GUIDE).length}</b><i>${lang() === 'fr' ? 'planches naturalistes' : 'naturalist plates'}</i></button>
       <button class="entry" data-act="journal"><span class="pl">${t('journal')}</span><b>${QUESTS.filter(q => G.q.done[q.id]).length}/${QUESTS.length}</b><i>${t('chapter1')}</i></button>` : ''}
-      <button class="entry" data-act="hwlist"><span class="pl">${t('hw_t')}</span><b>${hwList().filter(h => !hwEnded(h.id)).length}</b><i>${t('hw_sub2')}</i></button>
-      <button class="entry" data-act="nav" data-v="sync"><span class="pl">${t('sync_t')}</span><b>${pend || '✓'}</b><i>Sentinelles</i></button></div>
+      <button class="entry" data-act="hwlist"><span class="pl">${t('hw_t')}</span><b>${hwList().filter(h => !hwEnded(h.id)).length}</b><i>${t('hw_sub2')}</i></button></div>
     ${S.showHw ? hwCard() : ''}
     ${ideasCard()}
     <section class="card"><h2>${t('settings')}</h2>
@@ -964,7 +921,7 @@ const NAVI = {
 };
 function viewHTML() {
   const v = S.view;
-  return v === 'read' ? readerView() : v === 'courses' ? coursesView() : v === 'sync' ? syncView() : v === 'more' ? moreView() : v === 'reports' && G ? reportsView() : v === 'grad' ? gradView() : v === 'home' ? homeView() : G ? colonyView() : homeView();
+  return v === 'read' ? readerView() : v === 'courses' ? coursesView() : v === 'more' ? moreView() : v === 'reports' && G ? reportsView() : v === 'grad' ? gradView() : v === 'home' ? homeView() : G ? colonyView() : homeView();
 }
 function render() {
   if (S.updPending && S.view !== 'read' && !S.over) { S.updPending = false; location.reload(); return; }
@@ -989,9 +946,9 @@ function render() {
     if (v === 'colony' && G) mountScene();
   }
   let nav = $('nav.tabs'); if (!nav) { nav = document.createElement('nav'); nav.className = 'tabs'; document.body.appendChild(nav); }
-  const pend = pending().length, cur = v === 'read' ? S.prev : v === 'sync' ? 'more' : v;
+  const cur = v === 'read' ? S.prev : v;
   const hot = S.idx ? openItems().filter(h => remindOf(h)).length : 0;
-  nav.innerHTML = [['colony', 'nav_colony'], ['home', 'nav_today'], ['grad', 'nav_grad'], ['courses', 'nav_courses'], ['reports', 'nav_reports'], ['more', 'nav_more']].map(([k, l]) => `<button class="${cur === k ? 'on' : ''}" data-act="nav" data-v="${k}"><span class="${(k === 'more' && pend) || (k === 'grad' && hot) ? 'dot' : ''}">${NAVI[k]}</span>${t(l)}</button>`).join('');
+  nav.innerHTML = [['colony', 'nav_colony'], ['home', 'nav_today'], ['grad', 'nav_grad'], ['courses', 'nav_courses'], ['reports', 'nav_reports'], ['more', 'nav_more']].map(([k, l]) => `<button class="${cur === k ? 'on' : ''}" data-act="nav" data-v="${k}"><span class="${(k === 'grad' && hot) ? 'dot' : ''}">${NAVI[k]}</span>${t(l)}</button>`).join('');
   nav.style.display = v === 'read' ? 'none' : '';
   if (v === 'courses' && S.focusSearch) { const i = $('.search'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } S.focusSearch = false; }
 }
@@ -1026,17 +983,7 @@ document.addEventListener('click', async e => {
   else if (a === 'theme') { const dark = document.documentElement.dataset.theme === 'dark'; S.st.prefs.theme = dark ? 'light' : 'dark'; save(); applyPrefs(); }
   else if (a === 'settheme') { S.st.prefs.theme = el.dataset.v; save(); render(); }
   else if (a === 'lang' || a === 'setlang') { S.st.prefs.lang = a === 'setlang' ? el.dataset.v : (lang() === 'en' ? 'fr' : 'en'); save(); S.forceFull = true; if (S.over) renderOver(); if (S.sheet) renderSheet(); render(); }
-  else if (a === 'copy') {
-    const code = syncCode();
-    try { await navigator.clipboard.writeText(code); toast(t('copied')); }
-    catch (err) { const tx = $('textarea.code'); if (tx) { tx.focus(); tx.select(); } toast(t('copy_sel')); }
-  }
-  else if (a === 'sent') {
-    if (S.conf !== 'sent') { S.conf = 'sent'; return render(); }
-    S.conf = ''; const now = Date.now(); for (const x of S.st.log) if (!x.sent) x.sent = now; save(); toast(t('marked_sent')); render();
-  }
   else if (a === 'update') checkUpdate(true);
-  else if (a === 'snap') { const tx = $('[data-in=snap]'), r = importSnap(tx && tx.value); toast(t('snap_' + r)); if (r === 'ok') { gameUpdate(); render(); } }
   else if (a === 'fetch') fetchAll();
   else if (a === 'install' && S.inst) { S.inst.prompt(); try { await S.inst.userChoice; } catch (err) {} S.inst = null; render(); }
   else if (a === 'lock') {
@@ -1102,7 +1049,10 @@ document.addEventListener('submit', e => {
   }
   if (f.dataset.form === 'queen') {
     const n = (f.qn.value || '').trim().slice(0, 24) || 'Cruenta';
-    G = newGame(n); G.prologue = true; gLog('start', `${n} and her eight daughters, under the stone.`, `${n} et ses huit filles, sous la pierre.`); gSave();
+    G = newGame(n); G.prologue = true;
+    // une colonie démarre sans phéromone : l'historique de révision est gardé, mais rien n'est crédité après coup (aussi pour la nouvelle partie de la 2.4)
+    for (const e of studyCtx().events) G.led[e.id] = {p: 0, d: e.d, pre: 1};
+    gLog('start', `${n} and her eight daughters, under the stone.`, `${n} et ses huit filles, sous la pierre.`); gSave();
     S.over = null; renderOver(); history.replaceState(null, ''); S.view = 'colony'; S.forceFull = true; gameUpdate(); render();
   }
 });
@@ -1142,7 +1092,6 @@ window.addEventListener('popstate', () => {
   if (S.sheet) { closeSheet(); return; }
   if (S.view === 'read') closeDoc();
 });
-window.addEventListener('hashchange', () => { if (/^#s=/.test(location.hash)) { readHash(); if (S.hashMsg) { toast(S.hashMsg); S.hashMsg = ''; } if (S.idx) { if (S.over) { S.over = null; renderOver(); } closeSheet(); S.view = 'home'; S.reader = null; gameUpdate(); render(); } } });
 window.addEventListener('online', () => { render(); if (S.idx) { checkUpdate(); fetchAll(); } });
 window.addEventListener('offline', () => render());
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); S.inst = e; if (S.idx && S.view === 'home') render(); });
@@ -1154,7 +1103,7 @@ setInterval(() => { if (S.idx && G && !document.hidden) { gameUpdate(); if (S.vi
 
 /* ---------- démarrage ---------- */
 (async function boot() {
-  gLoad(); applyPrefs(); readHash(); prune();
+  gLoad(); applyPrefs(); prune();
   if ('serviceWorker' in navigator) {
     const hadCtl = !!navigator.serviceWorker.controller;
     /* écouter avant d'enregistrer : une nouvelle version peut s'activer avant la fin de register() ;
@@ -1172,5 +1121,4 @@ setInterval(() => { if (S.idx && G && !document.hidden) { gameUpdate(); if (S.vi
   try { await document.fonts.load('16px "EB Garamond"'); await document.fonts.load('italic 16px "EB Garamond"'); await document.fonts.load('16px "IM Fell English"'); } catch (e) {}
   if (S.st.k) await openIndex(); else render();
   if (S.idx) { gameUpdate(); render(); }
-  if (S.hashMsg) { toast(S.hashMsg); S.hashMsg = ''; }
 })();

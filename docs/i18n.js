@@ -19,7 +19,7 @@ const TX = {
   g_ended: ['Done', 'Terminés'], g_remind: ['Reminders', 'Rappels'], g_open: ['See all deadlines', 'Voir toutes les échéances'],
   g_r_dn: ['In {0} days:', 'Dans {0} jours :'], g_r_d1: ['Tomorrow:', 'Demain :'], g_r_d0: ['Today:', 'Aujourd’hui :'], g_r_late: ['{0} d late:', '{0} j de retard :'],
   // version 2.2.6 : sessions de travail, traduction dans les fenêtres
-  ws_t: ['Work sessions', 'Sessions de travail'], ws_sub: ['{0} sessions a week, about {1} min each, on the days you choose.', '{0} sessions par semaine, d’environ {1} min chacune, les jours que tu veux.'],
+  ws_t: ['Work sessions', 'Sessions de travail'], ws_sub: ['{0} sessions a week, about {1} min each, on the days you choose, Sunday included.', '{0} sessions par semaine, d’environ {1} min chacune, les jours que tu veux, dimanche compris.'],
   ws_week: ['This week', 'Cette semaine'], ws_done_n: ['done: {0} of {1}', 'faites : {0} sur {1}'], ws_s: ['Session {0}', 'Session {0}'], ws_for: ['for {0}', 'pour {0}'],
   ws_do: ['Session done', 'Session faite'], ws_ahead: ['Do one ahead', 'En faire une d’avance'], ws_alldone: ['This week’s sessions are done. Well done.', 'Les sessions de la semaine sont faites. Bravo.'],
   ws_next: ['Next session', 'Prochaine session'], ws_later: ['Following weeks', 'Semaines suivantes'], ws_wk: ['Week of {0}', 'Semaine du {0}'], ws_all: ['See the whole plan', 'Voir tout le plan'],
@@ -82,7 +82,6 @@ const TX = {
   late: ['late', 'en retard'], read_btn: ['Read', 'Lire'], rest_day: ['Sunday: rest. Your mission resumes tomorrow.', 'Dimanche : repos. Ta mission reprend demain.'],
   nothing_today: ['Nothing planned today: reread the sheet of your choice.', 'Rien de prévu aujourd’hui : relis la fiche de ton choix.'],
   rest: ['rest', 'repos'], nothing: ['nothing planned', 'rien de prévu'],
-  ritual: ['Question ritual', 'Rituel de questions'], ritual_sub: ['In Sentinelles, online · {0} min', 'Dans Sentinelles, avec du réseau · {0} min'],
   eng_item: ['English · Field Note or “Let’s go”', 'Anglais · Field Note ou « Let’s go »'], eng_sub: ['Feeds the queen · 10 min', 'Nourrit la reine · 10 min'],
   mission_done: ['<b>Mission complete.</b> The trails of the colony grow stronger.', '<b>Mission accomplie.</b> Les pistes de la colonie se renforcent.'],
   install: ['Install the app on your home screen to open it without network.', 'Installe l’appli sur ton écran d’accueil pour l’ouvrir sans réseau.'], install_btn: ['Install', 'Installer'],
@@ -90,7 +89,6 @@ const TX = {
   dl_miss: ['Some courses are not on your phone yet.', 'Certains cours ne sont pas encore dans ton téléphone.'],
   dl_miss_off: ['Some courses are not on your phone yet: open the app with network.', 'Certains cours ne sont pas encore dans ton téléphone : ouvre l’appli avec du réseau.'],
   dl_btn: ['Download', 'Télécharger'],
-  to_report: ['{0} reading(s) to report to Sentinelles.', '{0} lecture(s) à reporter dans Sentinelles.'], report_btn: ['Report', 'Reporter'],
   courses_of: ['Courses of {0} · {1}', 'Cours du {0} · {1}'], all_offline: ['all available offline', 'tout est disponible hors ligne'], dl_incomplete: ['download incomplete', 'téléchargement incomplet'],
   // cours
   courses_sub: ['Your courses and sheets, readable without network.', 'Tes cours et leurs fiches, lisibles sans réseau.'],
@@ -108,18 +106,6 @@ const TX = {
   doc_off: ['This course is not on your phone yet: open the app once with network.', 'Ce cours n’est pas encore dans ton téléphone : ouvre l’appli une fois avec du réseau.'],
   noted_cc: ['Full course read: noted.', 'Cours complet lu : c’est noté.'], noted_rev: ['Sheet read: noted.', 'Fiche lue : c’est noté.'], undone: ['Undone.', 'Annulé.'],
   // synchro
-  sync_t: ['Report to Sentinelles', 'Reporter dans Sentinelles'],
-  sync_how: ['With network: copy the code, open Sentinelles, paste it in the Planning tab, “Under the Stone” card, then tap “Ouvrir Under the Stone”.', 'Quand tu as du réseau : copie le code, ouvre Sentinelles, colle-le dans l’onglet Planning, carte « Under the Stone », puis touche « Ouvrir Under the Stone ».'],
-  copy_code: ['Copy the code', 'Copier le code'], open_sent: ['Open Sentinelles', 'Ouvrir Sentinelles'],
-  sent_conf: ['Tap again to confirm', 'Touche encore pour confirmer'], sent_btn: ['Done: I pasted the code in Sentinelles', 'C’est fait : j’ai collé le code dans Sentinelles'],
-  nothing_report: ['Nothing to report: everything is up to date.', 'Rien à reporter : tout est à jour.'],
-  recv_t: ['Receive the planning from Sentinelles', 'Recevoir le planning de Sentinelles'],
-  recv_how: ['In Sentinelles, Planning tab, tap “Ouvrir Under the Stone”: the app updates itself. If the link opens elsewhere, copy the code from Sentinelles and paste it here.', 'Dans Sentinelles, onglet Planning, touche « Ouvrir Under the Stone » : l’appli se met à jour toute seule. Si le lien s’ouvre ailleurs, copie le code de Sentinelles et colle-le ici.'],
-  recv_btn: ['Update my planning', 'Mettre à jour mon planning'], recv_from: ['Planning from Sentinelles dated {0}.', 'Planning de Sentinelles du {0}.'],
-  snap_ok: ['Planning updated from Sentinelles.', 'Planning mis à jour depuis Sentinelles.'], snap_old: ['The app already had this planning, or a newer one.', 'L’appli avait déjà ce planning, ou un plus récent.'], snap_bad: ['This Sentinelles code is unreadable: copy it again in full.', 'Ce code de Sentinelles est illisible : recopie-le en entier.'],
-  copied: ['Code copied. Paste it in Sentinelles, Planning tab.', 'Code copié. Colle-le dans Sentinelles, onglet Planning.'], copy_sel: ['Select the code and copy it.', 'Sélectionne le code et copie-le.'],
-  marked_sent: ['Readings marked as reported.', 'Lectures marquées comme reportées.'], already_sent: ['Already reported', 'Déjà reporté'],
-  li_cc: ['full course read', 'cours complet lu'], li_rev: ['sheet read', 'fiche lue'],
   // réglages
   settings: ['Settings', 'Réglages'], text_size: ['Text size: {0} px', 'Taille du texte : {0} px'], theme: ['Theme', 'Thème'],
   th_auto: ['Auto', 'Auto'], th_light: ['Paper', 'Papier'], th_dark: ['Night lamp', 'Lampe de nuit'], language: ['Language', 'Langue'],
