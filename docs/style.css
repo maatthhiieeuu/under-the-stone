@@ -322,3 +322,4 @@ button.tile{font:inherit;color:inherit;text-align:left;cursor:pointer;width:100%
 .gprog{width:100%;border-collapse:collapse}.gprog th,.gprog td{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line);font-size:15px}
 .card.remind{border-left:5px solid #e07a5f}.card.remind p{margin:4px 0}
 nav.tabs button{font-size:12px}
+.rrow{display:flex;gap:8px;align-items:center;justify-content:space-between}.rrow p{margin:4px 0}.calok{color:#7bc47f;margin:10px 0 2px}

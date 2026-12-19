@@ -2,7 +2,7 @@
 /* Sous la pierre (Under the Stone) — l'appli de poche de Matt : ses cours du Master lisibles sans réseau,
    et la colonie de Camponotus cruentatus que ses révisions font vivre. Les cours sont chiffrés (AES-GCM) ;
    la clé reste dans le téléphone. Les lectures se reportent dans Sentinelles par un code. */
-const APP_V = '2.2.4';
+const APP_V = '2.2.5';
 
 /* ---------- outils ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -713,7 +713,13 @@ const KIND_ICON = {devoir: '✎', projet: '◆', contact: '✆', action: '➜', 
 const daysTo = h => h.due ? diffDays(today(), h.due) : null;
 function openItems() { return hwList().filter(h => !hwEnded(h.id)).sort((a, b) => (a.due || '9999') < (b.due || '9999') ? -1 : (a.due || '9999') > (b.due || '9999') ? 1 : (a.ord || 0) - (b.ord || 0)); }
 /* rappel du jour : J-7, J-2, veille, jour J, en retard */
-function remindOf(h) { const n = daysTo(h); return n == null ? null : n < 0 ? 'late' : n === 0 ? 'd0' : n === 1 ? 'd1' : n === 2 ? 'd2' : n === 7 ? 'd7' : null; }
+function remindOf(h) {
+  const n = daysTo(h); if (n == null || n > 7) return null;
+  if (n < 0) return 'late'; if (n === 0) return 'd0';
+  const lvl = n <= 2 ? 2 : 7, seen = ((S.st && S.st.seen) || {})[h.id];
+  if (seen && seen.due === h.due && seen.lvl <= lvl) return null;
+  return n === 1 ? 'd1' : 'dn';
+}
 function dueChip(h) {
   const n = daysTo(h); if (n == null) return `<span class="chipd none">${t('hw_nodate')}</span>`;
   const cls = n < 0 ? 'late' : n <= 2 ? 'hot' : n <= 7 ? 'warm' : '';
@@ -725,6 +731,13 @@ function itemRow(h, full) {
     <span>${esc(h.mat || '')}${h.due ? ` · ${esc(fmtD(h.due))}` : ''}</span>${full && h.detail ? `<p class="small muted">${esc(h.detail)}</p>` : ''}
     <div class="gacts">${dueChip(h)}<button class="btn small" data-act="hwend" data-id="${esc(h.id)}">${conf ? t('hw_end_conf') : t('g_done')}</button>${h.due ? `<button class="btn small" data-act="ics" data-id="${esc(h.id)}">${t('g_cal')}</button>` : ''}${mine ? `<button class="btn small" data-act="mine_del" data-id="${esc(h.id)}">${S.conf === 'mdel:' + h.id ? t('idea_del_c') : t('idea_del')}</button>` : ''}</div></div></div>`;
 }
+function icsPending(items) { const x = (S.st && S.st.icsx) || {}; return items.filter(h => h.due && x[h.id] !== h.due); }
+function calBlock(items) {
+  const dated = items.filter(h => h.due); if (!dated.length) return '';
+  const fresh = icsPending(items), first = !Object.keys((S.st && S.st.icsx) || {}).length;
+  return (fresh.length ? `<button class="btn primary wide" data-act="ics" data-id="new">${first ? t('g_cal_all', fresh.length) : t('g_cal_new', fresh.length)}</button>`
+    : `<p class="calok">✓ ${t('g_cal_up')}</p>`) + `<p class="muted small">${t('g_cal_d')}</p>${first ? '' : `<button class="btn small" data-act="ics" data-id="all">${t('g_cal_redo')}</button>`}`;
+}
 function nextCourseDay() { let d = addDays(today(), 1); for (let i = 0; i < 400; i++, d = addDays(d, 1)) if (dayKind(d) === 'cours') return d; return null; }
 function gradView() {
   const items = openItems(), td = today(), late = items.filter(h => daysTo(h) != null && daysTo(h) < 0), week = items.filter(h => daysTo(h) != null && daysTo(h) >= 0 && daysTo(h) <= 7);
@@ -734,10 +747,15 @@ function gradView() {
   const key = (lab, d, sub) => `<div class="kd"><span>${lab}</span><b>${d}</b>${sub ? `<i>${sub}</i>` : ''}</div>`;
   const group = (lab, arr) => arr.length ? `<h3>${lab} <span class="muted">(${arr.length})</span></h3>${arr.map(h => itemRow(h, true)).join('')}` : '';
   /* progression par matière : cours lus, devoirs faits */
-  const mats = {}; const st = S.ctx ? S.ctx.st : effective();
-  for (const c of S.idx.courses) { const m = matOf(c.key); (mats[m] = mats[m] || {c: 0, r: 0, h: 0, hd: 0}).c++; if (st.read[c.key]) mats[m].r++; }
-  for (const h of hwList()) { const m = (h.mat || '').split(' (')[0]; const k = Object.keys(mats).find(x => m.startsWith(x.split(' ')[0])) || m; (mats[k] = mats[k] || {c: 0, r: 0, h: 0, hd: 0}).h++; if (hwEnded(h.id)) mats[k].hd++; }
-  const prog = Object.keys(mats).sort().map(m => { const x = mats[m]; return `<tr><td>${esc(m)}</td><td>${x.c ? `${x.r}/${x.c}` : '—'}</td><td>${x.h ? `${x.hd}/${x.h}` : '—'}</td></tr>`; }).join('');
+  const mats = {}, st = S.ctx ? S.ctx.st : effective(), nrm = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(), z = () => ({c: 0, r: 0, h: 0, hd: 0});
+  for (const m of S.idx.mats || []) mats[m] = z();
+  for (const c of S.idx.courses) { const x = mats[c.mat] = mats[c.mat] || z(); x.c++; if (st.read[c.key]) x.r++; }
+  for (const h of hwList()) {
+    const hm = nrm((h.mat || '').split(' (')[0]), ks = Object.keys(mats);
+    const k = ks.find(m => nrm(m) === hm) || ks.find(m => hm && (hm.startsWith(nrm(m)) || nrm(m).startsWith(hm))) || (h.mat || t('g_other'));
+    const x = mats[k] = mats[k] || z(); x.h++; if (hwEnded(h.id)) x.hd++;
+  }
+  const prog = Object.keys(mats).filter(m => mats[m].c || mats[m].h).map(m => { const x = mats[m]; return `<tr><td>${esc(m)}</td><td>${x.c ? `${x.r}/${x.c}` : '—'}</td><td>${x.h ? `${x.hd}/${x.h}` : '—'}</td></tr>`; }).join('');
   return hdr(t('nav_grad'), `<p class="sub">${t('g_sub')}</p>`) + `<main>
     <section class="card"><h2>${t('g_keys')}</h2><div class="kds">
       ${nc ? key(t('g_nextcourse'), esc(fmtD(nc)), t('g_in', diffDays(td, nc))) : ''}
@@ -745,23 +763,22 @@ function gradView() {
       ${key(t('g_exams2'), lang() === 'fr' ? 'semaine du 14/06/2027' : 'week of 14/06/2027', t('g_in', diffDays(td, '2027-06-14')))}
       ${key(t('g_oral'), t('g_tbc'), t('g_oral_d'))}</div></section>
     <section class="card"><h2>${t('g_list')}</h2>${items.length ? group(t('g_late_h'), late) + group(t('g_week'), week) + group(t('g_month'), month) + group(t('g_later'), later) + group(t('g_nodate'), nodate) : `<p class="muted">${t('g_none')}</p>`}
-      ${items.some(h => h.due) ? `<button class="btn wide" data-act="ics" data-id="all">${t('g_cal_all')}</button><p class="muted small">${t('g_cal_d')}</p>` : ''}</section>
+      ${calBlock(items)}</section>
     <section class="card"><h2>${t('g_add')}</h2><form data-form="mine" class="mform">
       <input name="title" type="text" maxlength="140" placeholder="${esc(t('g_f_title'))}" required>
       <div class="row2"><input name="due" type="date" aria-label="${esc(t('g_f_due'))}"><select name="kind">${KINDS.map(k => `<option value="${k}">${t('g_k_' + k)}</option>`).join('')}</select></div>
-      <input name="mat" type="text" maxlength="60" placeholder="${esc(t('g_f_mat'))}" list="matlist"><datalist id="matlist">${[...new Set(S.idx.courses.map(c => matOf(c.key)))].map(m => `<option value="${esc(m)}">`).join('')}</datalist>
+      <input name="mat" type="text" maxlength="60" placeholder="${esc(t('g_f_mat'))}" list="matlist"><datalist id="matlist">${(S.idx.mats || []).map(m => `<option value="${esc(m)}">`).join('')}</datalist>
       <input name="detail" type="text" maxlength="280" placeholder="${esc(t('g_f_detail'))}">
       <button class="btn primary wide">${t('g_f_add')}</button></form></section>
     <section class="card"><h2>${t('g_prog')}</h2><table class="gprog"><tr><th>${t('g_p_mat')}</th><th>${t('g_p_courses')}</th><th>${t('g_p_hw')}</th></tr>${prog}</table></section>
     ${ended.length ? `<section class="card"><h2>${t('g_ended')} <span class="muted">(${ended.length})</span></h2>${ended.map(h => `<p class="small muted">✓ ${esc(h.title)}${h.mat ? ' · ' + esc(h.mat) : ''}</p>`).join('')}</section>` : ''}
   </main>`;
 }
-const matOf = k => k.replace(/-\d+$/, '');
 /* rappels du jour, en tête d'« Aujourd'hui » */
 function remindersCard() {
   const r = openItems().map(h => [h, remindOf(h)]).filter(x => x[1]);
   if (!r.length) return '';
-  return `<section class="card remind"><h2>${t('g_remind')}</h2>${r.map(([h, k]) => `<p><b>${t('g_r_' + k, Math.abs(daysTo(h)))}</b> ${esc(h.title)}${h.mat ? ` · <span class="muted">${esc(h.mat)}</span>` : ''}</p>`).join('')}
+  return `<section class="card remind"><h2>${t('g_remind')}</h2>${r.map(([h, k]) => `<div class="rrow"><p><b>${t('g_r_' + k, Math.abs(daysTo(h)))}</b> ${esc(h.title)}${h.mat ? ` · <span class="muted">${esc(h.mat)}</span>` : ''}</p>${k === 'late' || k === 'd0' ? '' : `<button class="btn small" data-act="seen" data-id="${esc(h.id)}">${t('g_seen')}</button>`}</div>`).join('')}
     <button class="btn small" data-act="nav" data-v="grad">${t('g_open')}</button></section>`;
 }
 /* agenda : un fichier .ics avec, pour chaque échéance, le jour J et deux rappels à 9 h, à J-7 et à J-2 (alarme comprise) */
@@ -784,13 +801,15 @@ function icsText(list) {
   return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Under the Stone//Master 1//FR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', ...ev, 'END:VCALENDAR'].join('\r\n') + '\r\n';
 }
 async function icsExport(id) {
-  const list = id === 'all' ? openItems() : [hwById(id)].filter(Boolean);
-  const txt = icsText(list), name = id === 'all' ? 'echeances-master.ics' : `echeance-${String(id).replace(/[^\w-]/g, '')}.ics`;
+  const list = (id === 'all' ? openItems() : id === 'new' ? icsPending(openItems()) : [hwById(id)].filter(Boolean)).filter(h => h.due);
+  if (!list.length) return toast(t('g_cal_up'));
+  const mark = () => { const x = S.st.icsx = S.st.icsx || {}; for (const h of list) x[h.id] = h.due; save(); render(); };
+  const txt = icsText(list), name = id === 'all' || id === 'new' ? 'echeances-master.ics' : `echeance-${String(id).replace(/[^\w-]/g, '')}.ics`;
   S.lastIcs = txt;
   const file = new File([txt], name, {type: 'text/calendar'});
-  if (navigator.canShare && navigator.canShare({files: [file]})) { try { await navigator.share({files: [file], title: name}); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  if (navigator.canShare && navigator.canShare({files: [file]})) { try { await navigator.share({files: [file], title: name}); mark(); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
   const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
-  toast(t('g_cal_ok'));
+  mark(); toast(t('g_cal_ok'));
 }
 function moreView() {
   const fs = S.st.prefs.fs, th = S.st.prefs.theme, lt = G ? lessonToday() : null, pend = pending().length;
@@ -853,7 +872,7 @@ function render() {
   }
   let nav = $('nav.tabs'); if (!nav) { nav = document.createElement('nav'); nav.className = 'tabs'; document.body.appendChild(nav); }
   const pend = pending().length, cur = v === 'read' ? S.prev : v === 'sync' ? 'more' : v;
-  const hot = openItems().filter(h => daysTo(h) != null && daysTo(h) <= 7).length;
+  const hot = S.idx ? openItems().filter(h => remindOf(h)).length : 0;
   nav.innerHTML = [['colony', 'nav_colony'], ['home', 'nav_today'], ['grad', 'nav_grad'], ['courses', 'nav_courses'], ['reports', 'nav_reports'], ['more', 'nav_more']].map(([k, l]) => `<button class="${cur === k ? 'on' : ''}" data-act="nav" data-v="${k}"><span class="${(k === 'more' && pend) || (k === 'grad' && hot) ? 'dot' : ''}">${NAVI[k]}</span>${t(l)}</button>`).join('');
   nav.style.display = v === 'read' ? 'none' : '';
   if (v === 'courses' && S.focusSearch) { const i = $('.search'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } S.focusSearch = false; }
@@ -919,6 +938,7 @@ document.addEventListener('click', async e => {
   else if (a === 'peek') { S.peek = !S.peek; peekHint(); render(); }
   else if (a === 'idea_add') ideaAdd();
   else if (a === 'ics') icsExport(el.dataset.id);
+  else if (a === 'seen') { const h = hwById(el.dataset.id); if (h && h.due) { const n = daysTo(h); (S.st.seen = S.st.seen || {})[h.id] = {lvl: n <= 2 ? 2 : 7, due: h.due}; save(); render(); } }
   else if (a === 'mine_del') { const id = el.dataset.id; if (S.conf !== 'mdel:' + id) { S.conf = 'mdel:' + id; return render(); } S.conf = ''; S.st.mine = (S.st.mine || []).filter(h => h.id !== id); save(); gameUpdate(); render(); }
   else if (a === 'ideaquick') openSheet('idea', {});
   else if (a === 'idea_done') { const it = (S.st.ideas || [])[Number(el.dataset.i)]; if (it) { it.done = !it.done; save(); render(); } }
