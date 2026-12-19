@@ -304,3 +304,9 @@ body.peeking main,body.peeking .gbar,body.peeking #sheet{cursor:help}
 .fc-mem{background:color-mix(in srgb,#a58bd6 14%,transparent)}.fc-mem span{color:#a58bd6}
 @media (max-width:380px){.sch.vs,.sch.grid{grid-template-columns:1fr}}
 .sch .bx b,.sch .bx span,.sch .cell b{overflow-wrap:normal;word-break:normal;hyphens:manual}
+
+/* version 2.2.3 : fourmis sans poste, poste des majors, tuiles expliquées */
+.job.idle{border-bottom:0}.job.idle .idlen{font-size:20px;min-width:64px;text-align:center}
+.seg.wrap{flex-wrap:wrap;gap:6px}
+button.tile{font:inherit;color:inherit;text-align:left;cursor:pointer;width:100%}
+.tile .qi{font-style:normal;font-size:11px;border:1px solid var(--line);border-radius:50%;width:15px;height:15px;display:inline-grid;place-items:center;color:var(--muted);margin-left:2px}

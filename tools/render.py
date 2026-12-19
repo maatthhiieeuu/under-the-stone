@@ -76,7 +76,6 @@ def cards_html(F):
         if c.get('mem'): h.append(f'<div class="fc-mem"><span>Pour s’en souvenir</span>{rich(c["mem"])}</div>')
         h.append('</section>')
         o.append(''.join(h))
-    if F.get('links'): o.append(f'<p class="tt">Liens avec les autres cours</p><p>{e(F["links"])}</p>')
     if F.get('sources'): o.append(f'<p class="note">{e(F["sources"])}</p>')
     return '\n'.join(o)
 def fiche_html(F):
@@ -93,8 +92,6 @@ def fiche_html(F):
             else: raise ValueError('bloc inconnu : ' + k)
         if F.get('traps'):
             o.append('<p class="tt">Les pièges à éviter</p><p>' + ' '.join(e(x) for x in F['traps']) + '</p>')
-        if F.get('links'):
-            o.append(f'<p class="tt">Liens avec les autres cours</p><p>{e(F["links"])}</p>')
         if F.get('sources'):
             o.append(f'<p class="note">{e(F["sources"])}</p>')
         return '\n'.join(o)
@@ -108,6 +105,4 @@ def fiche_html(F):
     o += (tabs + verso) if F.get('ideas_after_tables') else (verso + tabs)
     if F.get('traps'):
         o.append('<p class="tt">Les pièges à éviter</p><p>' + ' '.join(e(x) for x in F['traps']) + '</p>')
-    if F.get('links'):
-        o.append(f'<p class="tt">Liens avec les autres cours</p><p>{e(F["links"])}</p>')
     return '\n'.join(o)

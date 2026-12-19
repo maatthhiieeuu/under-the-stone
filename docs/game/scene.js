@@ -71,26 +71,30 @@ const Scene = (() => {
   const portal = (room, k) => { const p = (NEST.port[room] || {})[k]; return p ? [p[0], p[1], 0, 1] : null; };
 
   /* ---------- fourmis ---------- */
+  /* tailles de Camponotus cruentatus : reine jusqu'à 20 mm, majors 14 à 16 mm, ouvrières 6 à 10 mm ; 1 mm = 1,75 unité */
+  const MM = 1.75, sizeOf = a => (a.caste === 'major' ? 14 + 2 * a.sz : 6 + 4 * a.sz) * MM, QUEEN_L = 20 * MM;
   let seedN = 1; const rnd = () => { seedN = (seedN * 16807) % 2147483647; return seedN / 2147483647; };
   function newAgent(role, i) {
     const homes = IDS.filter(built);
     const node0 = role === 'nurse' ? (built('nursery') ? 'nursery' : 'royal') : role === 'guard' ? (built('gate') ? 'gate' : built('guard') ? 'guard' : 'royal') : homes[i % homes.length];
     const p = spot(node0);
-    return {role, caste: 'minor', node: node0, x: p[0], y: p[1], nx: 0, ny: 1, up: 1, path: null, k: 0, wait: rnd() * 3, ph: rnd(), ang: rnd() < 0.5 ? 0 : Math.PI, carry: null, seed: i, out: 0};
+    return {role, caste: 'minor', node: node0, x: p[0], y: p[1], nx: 0, ny: 1, up: 1, path: null, k: 0, wait: rnd() * 3, ph: rnd(), ang: rnd() < 0.5 ? 0 : Math.PI, carry: null, seed: i, out: 0, sz: rnd()};
   }
   function syncAgents() {
-    const n = Math.min(40, Math.max(0, model.w)), roles = [];
-    for (const r of ['guard', 'forage', 'nurse', 'build']) { const k = Math.round(n * model.jobs[r] / 100); for (let i = 0; i < k; i++) roles.push(r); }
-    while (roles.length < n) roles.push('nurse'); roles.length = n;
+    const n = Math.min(40, Math.max(0, model.w)), M = Math.min(model.major, n), nm = n - M, roles = [];
+    /* ouvrières : postes au prorata ; celles sans poste flânent (réserve) ; majors : leur propre poste */
+    for (const r of ['guard', 'forage', 'nurse', 'build']) { const k = Math.round(nm * (model.jobs[r] || 0) / 100); for (let i = 0; i < k && roles.length < nm; i++) roles.push(r); }
+    while (roles.length < nm) roles.push('idle');
+    const mp = String(model.mpost || 'guard:gate'), mrole = mp === 'forage' ? 'forage' : 'guard', mroom = mp.split(':')[1] || 'gate';
+    for (let i = 0; i < M; i++) roles.push('M' + mrole);
     const keep = [];
-    for (const r of roles) { const j = agents.findIndex(a => a.role === r && !keep.includes(a)); keep.push(j >= 0 ? agents[j] : newAgent(r, keep.length)); }
+    for (const r of roles) {
+      const maj = r[0] === 'M', role = maj ? r.slice(1) : r;
+      const j = agents.findIndex(a => a.role === role && (a.caste === 'major') === maj && !keep.includes(a));
+      const a = j >= 0 ? agents[j] : newAgent(role, keep.length);
+      a.caste = maj ? 'major' : 'minor'; a.post = maj && role === 'guard' ? mroom : null; keep.push(a);
+    }
     agents = keep;
-    /* les majors sont des soldates : elles prennent d'abord les postes de garde, et restent toujours visibles dans le nid */
-    let maj = Math.min(model.major, n);
-    agents.forEach(a => { a.caste = 'minor'; });
-    for (const a of agents) if (maj > 0 && a.role === 'guard') { a.caste = 'major'; maj--; }
-    for (const a of agents) if (maj > 0 && a.caste === 'minor' && a.role !== 'forage') { a.caste = 'major'; maj--; }
-    for (const a of agents) if (maj > 0 && a.caste === 'minor') { a.caste = 'major'; maj--; }
     agents.forEach(a => { if (ROOMS.has(a.node) && !open_(a.node)) { a.node = 'royal'; const p = spot('royal'); a.x = p[0]; a.y = p[1]; a.path = null; } });
   }
   function goTo(a, dest, end) {
@@ -141,8 +145,14 @@ const Scene = (() => {
       if (id !== a.node && rnd() < 0.5) goTo(a, id); else wander(a);
       return;
     }
-    const post = built('gate') ? 'gate' : built('guard') ? 'guard' : 'royal';    // garde : la major tient la porte
-    const post2 = a.caste === 'major' ? post : (built('guard') ? 'guard' : post);
+    if (a.role === 'idle') {                     // sans poste : on flâne, on change de chambre, on gratte une paroi pour rien
+      if (rnd() < 0.25) { a.digging = 1 + rnd() * 1.5; a.wait = 1.5 + rnd() * 2; return; }
+      const ids = IDS.filter(built), id = ids[Math.floor(rnd() * ids.length)];
+      if (id !== a.node && rnd() < 0.35) goTo(a, id); else wander(a);
+      return;
+    }
+    const post = built('gate') ? 'gate' : built('guard') ? 'guard' : 'royal';
+    const post2 = a.post && built(a.post) ? a.post : a.caste === 'major' ? post : (built('guard') ? 'guard' : post);
     if (a.node !== post2) { goTo(a, post2); return; }
     wander(a);
   }
@@ -157,7 +167,7 @@ const Scene = (() => {
     if (!a.path) { plan(a); return; }
     const sp = (a.caste === 'major' ? 12 : 15) * (model.trail || 1) * (model.night ? 0.85 : 1) * (a.carry ? 0.85 : 1);
     let move = sp * dt;
-    const L = a.caste === 'major' ? 17 : 14;
+    const L = sizeOf(a);
     while (move > 0 && a.path) {
       const tg = a.path[a.k + 1];
       if (!tg) { arrive(a); break; }
@@ -240,8 +250,8 @@ const Scene = (() => {
       gItem(c, 'fly', M.x + M.rx * 0.2, floorY('midden', M.x + M.rx * 0.2) + 1, 9, 2.6); gItem(c, 'fly', M.x - M.rx * 0.25, floorY('midden', M.x - M.rx * 0.25) + 1, 7, -2.8);
     }
     /* la reine et sa garde */
-    shadowAt(c, R.x + 8, floorY('royal', R.x + 8), 15); gAnt(c, R.x + 8, floorY('royal', R.x + 8), 30, {caste: 'queen', dir: -1, pose: 'idle', t, seed: 3});
-    if (model.w >= 3) { shadowAt(c, R.x - 24, floorY('royal', R.x - 24), 7); gAnt(c, R.x - 24, floorY('royal', R.x - 24), 14, {caste: 'minor', dir: 1, pose: 'idle', t: t * 1.3, seed: 7, rig: true}); }
+    shadowAt(c, R.x + 6, floorY('royal', R.x + 6), 16); gAnt(c, R.x + 6, floorY('royal', R.x + 6), QUEEN_L, {caste: 'queen', dir: -1, pose: 'idle', t, seed: 3});
+    if (model.w >= 3) { shadowAt(c, R.x - 26, floorY('royal', R.x - 26), 6); gAnt(c, R.x - 26, floorY('royal', R.x - 26), 13, {caste: 'minor', dir: 1, pose: 'idle', t: t * 1.3, seed: 7, rig: true}); }
   }
   function shadowAt(c, x, y, rx) { c.fillStyle = 'rgba(10,6,3,.28)'; c.beginPath(); c.ellipse(x, y, rx, rx * 0.22, 0, 0, 7); c.fill(); }
   function drawLabels(c) {
@@ -292,7 +302,7 @@ const Scene = (() => {
     drawNest(c, t); drawRooms(c, t);
     for (const a of agents) {
       if ((a.node === 'out' && !a.path) || a.x > VW + 10) continue;
-      const L = a.caste === 'major' ? 17 : 14, moving = a.wait <= 0 && a.path;
+      const L = sizeOf(a), moving = a.wait <= 0 && a.path;
       if (a.ny > 0.8 && Math.abs(Math.sin(a.ang)) < 0.45) shadowAt(c, a.x, a.y, L * 0.4);
       gAnt(c, a.x, a.y, L, {caste: a.caste, ang: a.ang, up: upOf(a), ph: a.ph, carry: a.carry, t, seed: a.seed, pose: moving ? 'walk' : 'idle', rig: true});
     }
@@ -356,7 +366,7 @@ const Scene = (() => {
     },
     resize, stop, get zoomed() { return zoomId; },
     /* position à l'écran d'une chambre (pour les tests et les indications) */
-    _agents: () => agents,
+    _agents: () => agents, _size: a => sizeOf(a), _queenL: QUEEN_L,
     where(id) { const C = ROOM(id); return {x: cssW / 2 + (C.x - camT.x) * (cssW / VW * camT.z), y: cssH / 2 + (C.y - camT.y) * (cssW / VW * camT.z)}; }
   };
 })();

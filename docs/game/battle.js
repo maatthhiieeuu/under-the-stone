@@ -9,7 +9,7 @@ const Battle = (() => {
   function setup(res, boss) {
     const ants = res.ants.slice(0, 10).map((a, i) => {
       const row = i % 2, col = Math.floor(i / 2);
-      const L = a.c === 'major' ? 80 : 62;
+      const L = a.c === 'major' ? 90 : 56;
       return {...a, L: L * (row ? 0.86 : 1), row, x0: 150 - col * 44 - row * 22, y: FLOOR - row * 20, dx: 0, flash: 0, dead: false, fall: 0, ph: Math.random() * 6};
     });
     return {ants, sp: {x: 218, x0: 218, lunge: 0, hurt: 0, alpha: 1, ph: 0, away: false}, hp: res.hp0, hp0: res.hp0, fx: [], nums: [], shake: 0,

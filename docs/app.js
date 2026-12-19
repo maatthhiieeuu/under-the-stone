@@ -2,7 +2,7 @@
 /* Sous la pierre (Under the Stone) — l'appli de poche de Matt : ses cours du Master lisibles sans réseau,
    et la colonie de Camponotus cruentatus que ses révisions font vivre. Les cours sont chiffrés (AES-GCM) ;
    la clé reste dans le téléphone. Les lectures se reportent dans Sentinelles par un code. */
-const APP_V = '2.2.2';
+const APP_V = '2.2.3';
 
 /* ---------- outils ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -26,10 +26,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 /* ---------- état local ---------- */
 const LS = 'sp1';
 function loadSt() {
-  const d = {k: '', built: '', log: [], prefs: {fs: 17, theme: 'dark', lang: 'en', th2: 1}, pos: {}, have: {}};
+  const d = {k: '', built: '', log: [], prefs: {fs: 17, theme: 'dark', lang: 'en', th2: 1, en2: 1}, pos: {}, have: {}};
   try {
     const o = JSON.parse(localStorage.getItem(LS) || '{}'), st = Object.assign(d, o, {prefs: Object.assign(d.prefs, o.prefs || {})});
     if (o.prefs && !o.prefs.th2) { st.prefs.theme = 'dark'; st.prefs.th2 = 1; }   // 16/12 : thème sombre par défaut, demande de Matt (réglable dans Plus)
+    if (o.prefs && !o.prefs.en2) { st.prefs.lang = 'en'; st.prefs.en2 = 1; }       // 19/12 : jeu en anglais par défaut, le bouton FR traduit le texte touché
     return st;
   } catch (e) { return d; }
 }
@@ -255,7 +256,7 @@ function mission() {
 }
 
 /* ---------- révisions : historique, séries, crédits du jeu ---------- */
-const MINS = {cc: 30, rev: 10, fiche: 5};
+const MINS = {cc: 30, ccr: 25, rev: 10, fiche: 5};
 function studyCtx() {
   const st = effective(), d0 = today(), cache = {};
   const missionOn = d => cache[d] || (cache[d] = d === d0 ? mission() : S.st.mis && S.st.mis[d] ? {rest: S.st.mis[d].rest, items: S.st.mis[d].items} : buildPlan(1, strip(st, d), d)[0]);
@@ -282,6 +283,8 @@ function studyCtx() {
   const ev = [];
   const add = (id, ty, key, dd, s) => { if (dd >= GAME_START && dd <= d0 && byKey(key)) ev.push({id, t: ty, k: key, d: dd, base: MINS[ty], s}); };
   for (const key in st.read) add('cc|' + key, 'cc', key, st.read[key]);
+  /* relecture d'un cours complet un autre jour : l'effort d'un cours entier, pas celui d'une fiche (une fois par cours et par jour) */
+  for (const a of S.st.log) if (a.t === 'cc' && st.read[a.k] && a.d > st.read[a.k] && !ev.some(e => e.t === 'ccr' && e.k === a.k && e.d === a.d)) add(`cr|${a.k}|${a.d}`, 'ccr', a.k, a.d);
   for (const key in st.rem) { const R = st.rem[key] || {}; for (const s of ['3', '7', '14', '30', 'F']) if (R[s]) add(`rv|${key}|${s}`, 'rev', key, R[s], s); for (const x of R.x || []) add(`rv|${key}|x|${x}`, 'rev', key, x, 'x'); }
   for (const key in st.fiche) { const f = st.fiche[key]; for (const dd of new Set([f.d, f.last])) if (!ev.some(e => e.t === 'rev' && e.k === key && e.d === dd)) add(`fi|${key}|${dd}`, 'fiche', key, dd); }
   for (const a of S.st.log) if (a.t === 'hw' && a.d >= GAME_START && a.d <= d0 && hwById(a.k)) ev.push({id: 'hw|' + a.id, t: 'hw', k: a.k, d: a.d, base: HW_BASE, min: +a.min || 0, en: !!a.en});
@@ -289,7 +292,7 @@ function studyCtx() {
   for (const e of ev) {
     const m = missionOn(e.d);
     e.planned = m.items.some(it => it.key === e.k && (e.t === 'cc' ? it.type === 'read' : e.t === 'hw' ? it.type === 'hw' : it.type === 'rev')) || (e.t === 'cc' && freshOn(byKey(e.k), e.d));
-    if (e.t !== 'hw') e.en = !!S.st.log.find(a => a.k === e.k && a.d === e.d && a.en && (e.t === 'cc' ? a.t === 'cc' : a.t === 'rev'));
+    if (e.t !== 'hw') e.en = !!S.st.log.find(a => a.k === e.k && a.d === e.d && a.en && (e.t === 'cc' || e.t === 'ccr' ? a.t === 'cc' : a.t === 'rev'));
     const mm = minutes[e.d] || (minutes[e.d] = {on: 0, off: 0}); mm[e.planned ? 'on' : 'off'] += e.t === 'hw' ? e.min : e.base;
   }
   return {st, events: ev, streak, best, trail: Math.max(0.5, Math.min(1.1, trail)), rate7: rate(7), rate30: rate(30), missionDays, minutes, missionOn};
@@ -302,7 +305,7 @@ function gameUpdate() {
   gSim(S.ctx);
   const lay = gTryLay(false); if (lay) pendingToasts.push(t('laid_toast', G.name, lay));
   const cr = gCredit(S.ctx.events, S.ctx.streak);
-  for (const e of cr.slice(-3)) pendingToasts.push(t('credit', e.p, e.t === 'hw' ? t('hw_label') : e.k + (e.t === 'cc' ? '-CC' : '-Rev')) + (e.planned ? '' : ' ' + t('off_plan_note')));
+  for (const e of cr.slice(-3)) pendingToasts.push(t('credit', e.p, e.t === 'hw' ? t('hw_label') : e.k + (e.t === 'cc' || e.t === 'ccr' ? '-CC' : '-Rev')) + (e.planned ? '' : ' ' + t('off_plan_note')));
   const qd = gQuests({...S.ctx, lang: lang()});
   for (const q of qd) pendingToasts.push(`${t('plate', q.plate)} · ${L(q.title)} ✓`);
   gSave();
@@ -495,7 +498,7 @@ function toast(msg) {
 }
 function hdr(title, sub) {
   const on = navigator.onLine;
-  return `<header class="top"><div class="row"><h1>${title}</h1><span class="chip ${on ? '' : 'off'}">${on ? t('online') : t('offline')}</span><button class="langb${S.peek ? ' on' : ''}" data-act="peek" aria-label="${esc(t('peek_t'))}">${lang() === 'fr' ? 'FR' : 'EN'}</button></div>${sub || ''}</header>`;
+  return `<header class="top"><div class="row"><h1>${title}</h1><span class="chip ${on ? '' : 'off'}">${on ? t('online') : t('offline')}</span><button class="langb${S.peek ? ' on' : ''}" data-act="peek" aria-label="${esc(t('peek_t'))}">${lang() === 'en' ? 'FR' : 'EN'}</button></div>${sub || ''}</header>`;
 }
 function statusLine(c, st) {
   const r = st.read[c.key], f = st.fiche[c.key];
@@ -560,7 +563,8 @@ function readerView() {
   if (!R.busy && !R.err) {
     if (R.kind === 'cc') {
       const r = st.read[c.key], mine = actOn('cc', c.key, td);
-      foot = r ? `<p class="done">${t('cc_done', esc(fmtD(r)))}</p>${mine && !mine.sent ? `<p class="center"><button class="link" data-act="undo" data-t="cc" data-key="${esc(c.key)}">${t('undo')}</button></p>` : ''}`
+      const undoB = mine && !mine.sent ? `<p class="center"><button class="link" data-act="undo" data-t="cc" data-key="${esc(c.key)}">${t('undo')}</button></p>` : '';
+      foot = r ? `<p class="done">${t('cc_done', esc(fmtD(r)))}</p>` + (r === td ? undoB : mine ? `<p class="done">${t('cc_reread')}</p>${undoB}` : `<button class="btn primary wide" data-act="done" data-t="cc" data-key="${esc(c.key)}">${t('did_ccr')}</button>`)
         : `<button class="btn primary wide" data-act="done" data-t="cc" data-key="${esc(c.key)}">${t('did_cc')}</button>`;
       foot += `<p class="center"><button class="btn" data-act="open" data-id="${c.id}" data-k="rev">${t('to_sheet')}</button></p>`;
     } else {
@@ -659,7 +663,7 @@ function trElement(el) {
 function peekHint() {
   document.querySelectorAll('[data-act="peek"]').forEach(b => b.classList.toggle('on', !!S.peek));
   document.body.classList.toggle('peeking', !!S.peek);
-  if (S.peek) toast(t('peek_hint'));
+  if (S.peek) toast('Touch a text · Touche un texte');
 }
 function trBubble(el, txt) {
   const old = $('#trbub'); if (old) old.remove();
@@ -695,7 +699,7 @@ async function ideaCopy(share) {
 }
 function ideasCard() {
   const ideas = S.st.ideas || [], open = ideas.filter(x => !x.done).length;
-  return `<section class="card ideas"><h2>${t('idea_t')}</h2><p class="muted small">${t('idea_p')}</p>
+  return `<section class="card ideas"><h2>${t('idea_t')}</h2><p class="muted small">${t('idea_p')}</p><p class="small"><b>${t('idea_where')}</b></p>
     <textarea data-in="idea" rows="3" placeholder="${esc(t('idea_ph'))}">${esc(S.ideaDraft || '')}</textarea>
     <div class="row2"><button class="btn primary" data-act="idea_add">${t('idea_add')}</button>${open ? `<button class="btn" data-act="idea_copy">${t('idea_copy')}</button>${navigator.share ? `<button class="btn" data-act="idea_copy" data-v="share">${t('idea_share')}</button>` : ''}` : ''}</div>
     ${ideas.length ? `<ul class="idealist">${ideas.map((x, i) => `<li class="${x.done ? 'done' : ''}"><p><span class="d">${esc(fmtD(x.d.slice(0, 10)))}</span> ${esc(x.t)}</p><span class="acts"><button class="btn small" data-act="idea_done" data-i="${i}">${x.done ? t('idea_undo') : t('idea_ok')}</button><button class="btn small" data-act="idea_del" data-i="${i}">${S.conf === 'idea' + i ? t('idea_del_c') : t('idea_del')}</button></span></li>`).join('')}</ul>` : ''}
@@ -819,8 +823,10 @@ document.addEventListener('click', async e => {
   else if (a === 'dig') { const r = gStartBuild(el.dataset.id); if (r.ok) { toast(t('dig_started')); gSave(); closeSheet(); render(); } else renderSheet(); }
   else if (a === 'jobs') openSheet('jobs', {});
   else if (a === 'jobd') setJob(el.dataset.job, jobCount(el.dataset.job) + Number(el.dataset.d));
+  else if (a === 'majpost') { G.majorPost = el.dataset.v; gSave(); renderSheet(); Scene.update(sceneModel()); }
   else if (a === 'fightd') { const maxF = Math.max(1, workers() - 2); S.fighters = Math.max(1, Math.min(maxF, (S.fighters || 1) + Number(el.dataset.d))); renderSheet(); }
   else if (a === 'reslegend') openSheet('res', {});
+  else if (a === 'tilehelp') openSheet('tile', {k: el.dataset.k});
   else if (a === 'peek') { S.peek = !S.peek; peekHint(); render(); }
   else if (a === 'idea_add') ideaAdd();
   else if (a === 'ideaquick') openSheet('idea', {});
@@ -871,17 +877,17 @@ document.addEventListener('input', e => {
   }
   if (e.target.dataset.in === 'idea') S.ideaDraft = e.target.value;
 });
-/* postes : on tape le nombre de fourmis ; les autres postes se partagent le reste au prorata (plus forts restes) */
+/* postes : on tape le nombre de fourmis. Une fourmi retirée d'un poste devient libre (réserve) ; une fourmi ajoutée
+   vient d'abord des libres, puis du poste le plus garni : rien ne bloque. */
 function setJob(j, n) {
-  const w = workers(), jobs = ['forage', 'nurse', 'build', 'guard'], others = jobs.filter(x => x !== j);
+  const w = workers(), cnt = Object.fromEntries(JOBS.map(x => [x, jobCount(x)]));
   n = Math.max(0, Math.min(w, Math.round(Number(n) || 0)));
-  const cur = Object.fromEntries(jobs.map(x => [x, jobCount(x)])), rest = w - n, sumO = others.reduce((s, x) => s + cur[x], 0);
-  const raw = others.map(x => (sumO ? cur[x] / sumO : 1 / others.length) * rest), base = raw.map(Math.floor);
-  let left = rest - base.reduce((s, v) => s + v, 0);
-  raw.map((v, i) => [v - base[i], i]).sort((a, b) => b[0] - a[0]).forEach(([, i]) => { if (left > 0) { base[i]++; left--; } });
-  const cnt = {[j]: n}; others.forEach((x, i) => { cnt[x] = base[i]; });
-  jobs.forEach(x => { G.jobs[x] = w ? cnt[x] / w * 100 : 25; });
-  gSave(); renderSheet(); Scene.update(sceneModel());
+  let need = n - cnt[j], idle = w - JOBS.reduce((s, x) => s + cnt[x], 0);
+  cnt[j] = n;
+  if (need > 0) { const fromIdle = Math.min(idle, need); need -= fromIdle;
+    while (need > 0) { const x = JOBS.filter(y => y !== j && cnt[y] > 0).sort((p, q) => cnt[q] - cnt[p])[0]; if (!x) break; cnt[x]--; need--; } }
+  JOBS.forEach(x => { G.jobs[x] = w ? cnt[x] / w * 100 : 0; });
+  gSave(); refreshJobs(); Scene.update(sceneModel());
 }
 document.addEventListener('change', e => {
   if (e.target.dataset && e.target.dataset.jobn) setJob(e.target.dataset.jobn, e.target.value);

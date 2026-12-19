@@ -109,10 +109,11 @@ function gCritter(c, k, x, y, L, o = {}) {
    alterné (avant et arrière d'un côté avec le milieu de l'autre). Antennes coudées qui palpent. Mêmes coordonnées que gCritter. */
 const RIG = {
   /* hanches côté visible [x, y] (fractions de l'image), pieds au repos (x), longueurs en fractions de la longueur du corps */
-  minor: {body: 'minor_b', cox: [[0.444, 0.374], [0.508, 0.398], [0.575, 0.386]], foot: [0.17, 0.49, 0.74],
-    fem: [0.27, 0.18, 0.21], tib: [0.3, 0.205, 0.24], tar: [0.1, 0.07, 0.07], ant: [0.694, 0.105], col: ['#5a2416', '#a2523a', '#2c120b']},
-  major: {body: 'major_b', cox: [[0.452, 0.438], [0.524, 0.45], [0.595, 0.438]], foot: [0.1, 0.465, 0.74],
-    fem: [0.28, 0.19, 0.21], tib: [0.31, 0.215, 0.24], tar: [0.09, 0.07, 0.07], ant: [0.726, 0.158], col: ['#4f1c11', '#94442f', '#27100a']}
+  /* clear : hauteur du sol sous le ventre (fraction de l'image) ; corps plus bas et pattes plus courtes depuis la 2.2.3 (plus d'échasses) */
+  minor: {body: 'minor_b', clear: 0.19, cox: [[0.444, 0.374], [0.508, 0.398], [0.575, 0.386]], foot: [0.22, 0.49, 0.7],
+    fem: [0.23, 0.15, 0.17], tib: [0.26, 0.165, 0.19], tar: [0.08, 0.06, 0.06], ant: [0.694, 0.105], col: ['#5a2416', '#a2523a', '#2c120b']},
+  major: {body: 'major_b', clear: 0.19, cox: [[0.452, 0.438], [0.524, 0.45], [0.595, 0.438]], foot: [0.15, 0.465, 0.7],
+    fem: [0.22, 0.14, 0.155], tib: [0.25, 0.15, 0.165], tar: [0.07, 0.05, 0.05], ant: [0.726, 0.158], col: ['#4f1c11', '#94442f', '#27100a']}
 };
 const STANCE = 0.56;
 /* pied d'une patte : phase u (0 à 1) ; appui = le pied recule sous le corps, vol = il revient en se levant */
@@ -135,7 +136,7 @@ function seg(c, x0, y0, x1, y1, w, col, hi) {
 }
 function drawLegs(c, R, w, h, bcx, fy, L, ph, far, walk, bob) {
   const [c0, c1, c2] = R.col, base = far ? '#2b120b' : c0, hi = far ? null : c1;
-  const stride = L * 0.2, lift = L * 0.07;
+  const stride = L * 0.16, lift = L * 0.05;
   for (let i = 0; i < 3; i++) {
     /* trépied : avant et arrière du côté visible ensemble, milieu en opposition ; l'autre côté à l'inverse */
     const off = ((i === 1) !== far) ? 0.5 : 0, u = walk ? ph + off : 0.25;
@@ -163,7 +164,7 @@ function drawAntenna(c, R, w, h, bcx, fy, L, t, seed, far, bob) {
 /* o : ang (cap), up (1 : pattes du côté +y local, -1 : retourné), ph (phase de marche en cycles), walk, t, seed, carry, alpha, flash */
 function gAntRig(c, caste, x, y, L, o) {
   const R = RIG[caste]; let im = gImg(R.body); if (!im) return false;
-  const M = GMETA[caste], w = L / (M.b1 - M.b0), h = w * M.h / M.w, bcx = (M.b0 + M.b1) / 2 * w, fy = M.feet * h;
+  const M = GMETA[caste], w = L / (M.b1 - M.b0), h = w * M.h / M.w, bcx = (M.b0 + M.b1) / 2 * w, fy = (M.belly + R.clear) * h;
   const walk = !!o.walk, t = o.t || 0, ph = o.ph || 0;
   const bob = walk ? Math.abs(Math.sin(ph * Math.PI * 2)) * L * 0.012 : Math.sin(t * 1.7 + (o.seed || 0)) * L * 0.006;
   const ang = o.ang != null ? o.ang : (o.dir || 1) > 0 ? 0 : Math.PI;

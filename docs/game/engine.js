@@ -32,7 +32,9 @@ const SEASON_F = {winter: 0.6, spring: 1.0, summer: 1.2, autumn: 0.9};
 /* production et consommation par heure, pour la simulation et le tableau de bord */
 function rates(ctx, ts) {
   const w = workers(), trail = ctx && ctx.trail != null ? ctx.trail : 1;
-  const forage = jobCount('forage') * 0.4 * (1 + 0.25 * G.b.gate) * SEASON_F[season(ts || gNow())] * trail;
+  /* les majors qu'on envoie chercher à manger rapportent de plus grosses charges (version 2.2.3) */
+  const mf = G.majorPost === 'forage' ? G.pop.major * 0.3 : 0;
+  const forage = (jobCount('forage') * 0.4 + mf) * (1 + 0.25 * G.b.gate) * SEASON_F[season(ts || gNow())] * trail;
   const eat = w * 0.02 + 0.05 + larvae() * 0.1 * (G.diet === 'rich' ? 1.8 : 1);
   return {prod: forage, eat, net: forage - eat};
 }

@@ -16,7 +16,7 @@ function sceneModel() {
   for (const id of BUILD_ORDER) un[id] = unlocked(id);
   const br = {egg: 0, larva: 0, pupa: 0}; for (const x of G.brood) br[x.st]++;
   const h = new Date(gNow()).getHours();
-  return {b, unlocked: un, w: workers(), major: G.pop.major, jobs: G.jobs, brood: br, food: G.res.F, cap: foodCap(), trail: S.ctx.trail, night: h < 7 || h >= 20,
+  return {b, unlocked: un, w: workers(), major: G.pop.major, jobs: G.jobs, mpost: G.majorPost || 'guard:gate', brood: br, food: G.res.F, cap: foodCap(), trail: S.ctx.trail, night: h < 7 || h >= 20,
     build: G.build ? {id: G.build.id, pct: Math.min(1, (gNow() - G.build.start) / (G.build.end - G.build.start))} : null};
 }
 
@@ -24,7 +24,7 @@ function sceneModel() {
 function gbar() {
   return `<header class="gbar"><button class="resbar" data-act="reslegend" aria-label="${esc(t('res_t'))}">${res('P', fmtN(G.res.P))}${res('N', fmtN(G.res.N))}${res('F', fmtN(G.res.F))}${res('W', workers())}</button>
     <button class="ideab" data-act="ideaquick" aria-label="${esc(t('idea_t'))}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.4 1.1 2.2h5c0-.8.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/></svg></button>
-    <button class="langb${S.peek ? ' on' : ''}" data-act="peek" aria-label="${esc(t('peek_t'))}">${lang() === 'fr' ? 'FR' : 'EN'}</button></header>`;
+    <button class="langb${S.peek ? ' on' : ''}" data-act="peek" aria-label="${esc(t('peek_t'))}">${lang() === 'en' ? 'FR' : 'EN'}</button></header>`;
 }
 function questCard() {
   const q = curQuest(), today = gDay(gNow());
@@ -109,14 +109,31 @@ function sheetBuilding(id) {
     ${lv ? `<p class="eff"><span>${t('effect_now')}</span> ${esc(B.effect[lang()](lv))}</p>` : ''}
     ${to <= B.max ? `<p class="eff"><span>${t('effect_next')}</span> ${esc(B.effect[lang()](to))}</p>` : ''}${action}`;
 }
+/* postes (version 2.2.3) : nombre de fourmis par poste, fourmis sans poste (réserve, jamais bloquante), poste des majors */
+const JOBS = ['forage', 'nurse', 'build', 'guard'];
+const idleCount = () => Math.max(0, workers() - JOBS.reduce((s, j) => s + jobCount(j), 0));
+const MPOSTS = ['gate', 'guard', 'royal', 'store'];
+function majorPost() { const m = G.majorPost || 'guard:gate'; return m === 'forage' ? {forage: true} : {room: m.split(':')[1] || 'gate'}; }
 function sheetJobs() {
-  const r = rates(S.ctx), w = workers();
+  const r = rates(S.ctx), w = workers(), mp = majorPost();
   const row = j => `<div class="job"><span><b>${t('j_' + j)}</b> <i>${t('j_' + j + '_d')}</i></span><div class="num"><button class="btn small" data-act="jobd" data-job="${j}" data-d="-1" aria-label="−">−</button><input type="number" inputmode="numeric" pattern="[0-9]*" min="0" max="${w}" value="${jobCount(j)}" data-jobn="${j}" aria-label="${esc(t('j_' + j))}"><button class="btn small" data-act="jobd" data-job="${j}" data-d="1" aria-label="+">+</button></div></div>`;
-  return `<h2>${t('jobs_t')}</h2><p class="muted small">${w} ${t('W')}</p>${['forage', 'nurse', 'build', 'guard'].map(row).join('')}
+  const rooms = MPOSTS.filter(id => id === 'royal' || G.b[id] > 0);
+  const maj = G.pop.major ? `<h3>${t('maj_t', G.pop.major)}</h3><div class="seg wrap">${rooms.map(id => `<button class="btn small ${!mp.forage && mp.room === id ? 'primary' : ''}" data-act="majpost" data-v="guard:${id}">${t('maj_guard', esc(L(BUILDINGS[id].name)))}</button>`).join('')}<button class="btn small ${mp.forage ? 'primary' : ''}" data-act="majpost" data-v="forage">${t('maj_forage')}</button></div><p class="muted small">${t('maj_d')}</p>` : '';
+  return `<h2>${t('jobs_t')}</h2><p class="muted small">${w} ${t('W')}</p>${JOBS.map(row).join('')}
+    <div class="job idle"><span><b>${t('j_idle')}</b> <i>${t('j_idle_d')}</i></span><b class="idlen" data-live="idle">${idleCount()}</b></div>
+    ${maj}
     <p class="small"><b>${t('diet')}</b></p><div class="seg"><button class="btn small ${G.diet === 'normal' ? 'primary' : ''}" data-act="diet" data-v="normal">${t('diet_n')}</button><button class="btn small ${G.diet === 'rich' ? 'primary' : ''}" data-act="diet" data-v="rich">${t('diet_r')}</button></div>
     <p class="muted small">${t('diet_d')}</p>
-    <div class="kpis"><div><span>${t('prod')}</span><b>${(r.prod * 24).toFixed(1)}</b></div><div><span>${t('eat')}</span><b>${(r.eat * 24).toFixed(1)}</b></div><div><span>${t('net')}</span><b class="${r.net < 0 ? 'neg' : ''}">${(r.net * 24).toFixed(1)}</b></div></div>
+    <div class="kpis"><div><span>${t('prod')}</span><b data-live="prod">${(r.prod * 24).toFixed(1)}</b></div><div><span>${t('eat')}</span><b data-live="eat">${(r.eat * 24).toFixed(1)}</b></div><div><span>${t('net')}</span><b data-live="net" class="${r.net < 0 ? 'neg' : ''}">${(r.net * 24).toFixed(1)}</b></div></div>
     <p class="muted small center">${lang() === 'fr' ? 'par jour' : 'per day'}</p>`;
+}
+/* mise à jour sur place des chiffres de la fiche des postes, sans la refermer ni la rouvrir */
+function refreshJobs() {
+  const sh = $('#sheet'); if (!sh || !S.sheet || S.sheet.kind !== 'jobs') return;
+  sh.querySelectorAll('input[data-jobn]').forEach(inp => { if (document.activeElement !== inp) inp.value = jobCount(inp.dataset.jobn); });
+  const r = rates(S.ctx), set = (k, v) => { const e = sh.querySelector(`[data-live="${k}"]`); if (e) e.textContent = v; };
+  set('idle', idleCount()); set('prod', (r.prod * 24).toFixed(1)); set('eat', (r.eat * 24).toFixed(1)); set('net', (r.net * 24).toFixed(1));
+  const n = sh.querySelector('[data-live="net"]'); if (n) n.classList.toggle('neg', r.net < 0);
 }
 function sheetBoss(id) {
   const B = BOSSES[id], sc = S.scout || {}, maxF = Math.max(1, workers() - 2);
@@ -139,6 +156,8 @@ function sheetRes() {
   return `<h2>${t('res_t')}</h2>${row('P', fmtN(G.res.P))}${row('N', fmtN(G.res.N))}${row('F', `${fmtN(G.res.F)} / ${foodCap()}`)}${row('W', `${G.pop.minor} + ${G.pop.major} major${G.pop.major > 1 ? 's' : ''}`)}
     <p class="muted small">${t('res_more')}</p>`;
 }
+/* tableaux de bord : ce que montre l'indicateur, comment il se calcule, comment le faire monter */
+function sheetTile(k) { return `<h2>${t(k)}</h2><p>${t('h_' + k)}</p>`; }
 function sheetIdea() {
   const n = (S.st.ideas || []).filter(x => !x.done).length;
   return `<h2>${t('idea_t')}</h2><p class="muted small">${t('idea_p')}</p>
@@ -152,7 +171,7 @@ function renderSheet() {
   if (!S.sheet) { if (el) el.remove(); return; }
   if (!el) { el = document.createElement('div'); el.id = 'sheet'; document.body.appendChild(el); }
   const k = S.sheet.kind;
-  const body = k === 'bld' ? sheetBuilding(S.sheet.id) : k === 'jobs' ? sheetJobs() : k === 'boss' ? sheetBoss(S.sheet.id) : k === 'res' ? sheetRes() : k === 'idea' ? sheetIdea() : '';
+  const body = k === 'bld' ? sheetBuilding(S.sheet.id) : k === 'jobs' ? sheetJobs() : k === 'boss' ? sheetBoss(S.sheet.id) : k === 'res' ? sheetRes() : k === 'idea' ? sheetIdea() : k === 'tile' ? sheetTile(S.sheet.k) : '';
   el.innerHTML = `<div class="sheet-bg" data-act="closesheet"></div><div class="sheet"><button class="x" data-act="closesheet" aria-label="Close">×</button>${body}</div>`;
 }
 
@@ -265,7 +284,7 @@ function line(vals, labels) {
 function reportsView() {
   const tab = S.rtab || (G ? 'colony' : 'study'), C = S.ctx, d0 = gDay(gNow());
   const seg = `<div class="seg big">${G ? `<button class="btn small ${tab === 'colony' ? 'primary' : ''}" data-act="rtab" data-v="colony">${t('r_colony')}</button>` : ''}<button class="btn small ${tab === 'study' ? 'primary' : ''}" data-act="rtab" data-v="study">${t('r_study')}</button></div>`;
-  const tile = (lab, big, sub, cls) => `<div class="tile ${cls || ''}"><span>${lab}</span><b>${big}</b>${sub ? `<i>${sub}</i>` : ''}</div>`;
+  const tile = (k, big, sub, cls) => `<button class="tile ${cls || ''}" data-act="tilehelp" data-k="${k}"><span>${t(k)} <em class="qi">?</em></span><b>${big}</b>${sub ? `<i>${sub}</i>` : ''}</button>`;
   let body = '';
   if (tab === 'study') {
     const days = []; for (let i = 13; i >= 0; i--) days.push(addDays(d0, -i));
@@ -277,13 +296,13 @@ function reportsView() {
     const onTot = Object.keys(C.minutes).filter(d => d >= addDays(d0, -29)).reduce((s, d) => s + C.minutes[d].on, 0), allTot = Object.keys(C.minutes).filter(d => d >= addDays(d0, -29)).reduce((s, d) => s + C.minutes[d].on + C.minutes[d].off, 0);
     const month = d0.slice(0, 7), engM = Object.keys(G.eng).filter(d => d.startsWith(month)).length;
     const nRead = S.idx.courses.filter(c => C.st.read[c.key]).length;
-    body = `<div class="tiles">${tile(t('k_time'), hm(td.on + td.off), `${t('k_week')} : ${hm(wk)} · ${t('k_total')} : ${hm(tot)}`)}
-      ${tile(t('k_combo'), C.streak + (lang() === 'fr' ? ' j' : ' d'), t('k_combo_d', comboMult(C.streak).toFixed(2), C.best))}
-      ${tile(t('k_missions'), `${C.rate7}%`, `7 ${lang() === 'fr' ? 'jours' : 'days'} · 30 : ${C.rate30}%`)}
-      ${tile(t('k_onplan'), allTot ? Math.round(100 * onTot / allTot) + '%' : '—', lang() === 'fr' ? '30 derniers jours' : 'last 30 days')}
-      ${tile(t('k_eng'), engStreak(d0) + (lang() === 'fr' ? ' j' : ' d'), t('k_eng_d', engM, engM > 1 ? 's' : ''))}
-      ${tile(t('k_courses'), `${nRead}/${S.idx.courses.length}`, '')}
-      ${tile(t('k_exam'), `${Math.round(100 * nRead / S.idx.courses.length)}%`, t('k_exam_d', diffDays(d0, S.idx.conj)))}</div>
+    body = `<div class="tiles">${tile('k_time', hm(td.on + td.off), `${t('k_week')} : ${hm(wk)} · ${t('k_total')} : ${hm(tot)}`)}
+      ${tile('k_combo', C.streak + (lang() === 'fr' ? ' j' : ' d'), t('k_combo_d', comboMult(C.streak).toFixed(2), C.best))}
+      ${tile('k_missions', `${C.rate7}%`, `7 ${lang() === 'fr' ? 'jours' : 'days'} · 30 : ${C.rate30}%`)}
+      ${tile('k_onplan', allTot ? Math.round(100 * onTot / allTot) + '%' : '—', lang() === 'fr' ? '30 derniers jours' : 'last 30 days')}
+      ${tile('k_eng', engStreak(d0) + (lang() === 'fr' ? ' j' : ' d'), t('k_eng_d', engM, engM > 1 ? 's' : ''))}
+      ${tile('k_courses', `${nRead}/${S.idx.courses.length}`, '')}
+      ${tile('k_exam', `${Math.round(100 * nRead / S.idx.courses.length)}%`, t('k_exam_d', diffDays(d0, S.idx.conj)))}</div>
       <section class="card"><h3>${t('c_minutes')}</h3>${bars(vals, days.map(d => parseD(d).getDate()), max)}
       <p class="legend"><i class="b1"></i>${t('c_onplan')} <i class="b2"></i>${t('c_offplan')}</p></section>`;
   } else {
@@ -293,14 +312,14 @@ function reportsView() {
     const w7 = G.hist[addDays(d0, -7)] ? G.hist[addDays(d0, -7)].w : (hist.length ? G.hist[hist[0]].w : workers());
     const br = {egg: 0, larva: 0, pupa: 0}; for (const x of G.brood) br[x.st]++;
     const auto = r.net >= 0 ? '∞' : t('k_days', Math.floor(G.res.F / (-r.net * 24)));
-    const def = Math.round((jobCount('guard') + 2 * Math.min(G.pop.major, jobCount('guard'))) * (1 + 0.2 * G.b.guard) * C.trail * 10) / 10;
-    body = `<div class="tiles">${tile(t('k_workers'), workers(), `${G.pop.minor} minors · ${G.pop.major} majors · ${t('k_growth', workers() - w7)}`)}
-      ${tile(t('k_brood'), G.brood.length, `${br.egg} ${lang() === 'fr' ? 'œufs' : 'eggs'} · ${br.larva} ${lang() === 'fr' ? 'larves' : 'larvae'} · ${br.pupa} cocons`)}
-      ${tile(t('k_food'), `${fmtN(G.res.F)}/${foodCap()}`, `${t('prod')} ${(r.prod * 24).toFixed(0)} · ${t('eat')} ${(r.eat * 24).toFixed(0)} ${lang() === 'fr' ? 'par jour' : 'per day'}`)}
-      ${tile(t('k_net'), `${r.net >= 0 ? '+' : ''}${(r.net * 24).toFixed(1)}`, `${t('k_autonomy')} : ${auto}`, r.net < 0 ? 'neg' : '')}
-      ${tile(t('k_trail'), Math.round(C.trail * 100) + '%', lang() === 'fr' ? 'selon tes 3 derniers jours de révision' : 'from your last 3 days of study')}
-      ${tile(t('k_def'), def, `${jobCount('guard')} ${lang() === 'fr' ? 'gardes' : 'guards'}`)}
-      ${tile(t('k_queen'), `${eggsToday()}`, lang() === 'fr' ? 'œufs par jour d’anglais' : 'eggs per English day')}</div>
+    const def = Math.round((jobCount('guard') + 2 * (majorPost().forage ? 0 : G.pop.major)) * (1 + 0.2 * G.b.guard) * C.trail * 10) / 10;
+    body = `<div class="tiles">${tile('k_workers', workers(), `${G.pop.minor} minors · ${G.pop.major} majors · ${t('k_growth', workers() - w7)}`)}
+      ${tile('k_brood', G.brood.length, `${br.egg} ${lang() === 'fr' ? 'œufs' : 'eggs'} · ${br.larva} ${lang() === 'fr' ? 'larves' : 'larvae'} · ${br.pupa} cocons`)}
+      ${tile('k_food', `${fmtN(G.res.F)}/${foodCap()}`, `${t('prod')} ${(r.prod * 24).toFixed(0)} · ${t('eat')} ${(r.eat * 24).toFixed(0)} ${lang() === 'fr' ? 'par jour' : 'per day'}`)}
+      ${tile('k_net', `${r.net >= 0 ? '+' : ''}${(r.net * 24).toFixed(1)}`, `${t('k_autonomy')} : ${auto}`, r.net < 0 ? 'neg' : '')}
+      ${tile('k_trail', Math.round(C.trail * 100) + '%', lang() === 'fr' ? 'selon tes 3 derniers jours de révision' : 'from your last 3 days of study')}
+      ${tile('k_def', def, `${jobCount('guard')} ${lang() === 'fr' ? 'gardes' : 'guards'}`)}
+      ${tile('k_queen', `${eggsToday()}`, lang() === 'fr' ? 'œufs par jour d’anglais' : 'eggs per English day')}</div>
       <section class="card"><h3>${t('c_pop')}</h3>${line(pop, lab)}</section><section class="card"><h3>${t('c_food')}</h3>${line(food, lab)}</section>
       <section class="card"><h3>${t('buildings')}</h3><ul class="log">${BUILD_ORDER.filter(id => G.b[id]).map(id => `<li>${esc(L(BUILDINGS[id].name))} · ${roman(G.b[id])}</li>`).join('')}</ul></section>`;
   }
