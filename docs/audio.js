@@ -105,7 +105,8 @@ function auAct(a, el) {
 
 /* ---------- dans la liseuse : écouter la leçon, ou la suite du cours ---------- */
 function auReaderRow(c, R) {
-  if (!AU.idx) { auIndex().then(() => { if (S.view === 'read' && S.reader && S.reader.id === c.id && auOf(c)) render(); }); return ''; }
+  /* sommaire pas encore chargé : la ligne est ajoutée sans redessiner la page (le surlignage d'une recherche et la position de lecture restent) */
+  if (!AU.idx) { auIndex().then(() => { if (S.view === 'read' && S.reader && S.reader.id === c.id && auOf(c) && !document.querySelector('.aurow')) { const a = document.querySelector('article'); if (a) a.insertAdjacentHTML('beforebegin', auReaderRow(c, S.reader)); } }); return ''; }
   const e = auOf(c); if (!e || !e.fr || !e.fr.length) return '';
   const n = R.ls >= 0 ? R.ls : 0, rec = e.fr[n]; if (!rec) return '';
   return `<div class="aurow"><button class="btn small" data-act="auplay" data-id="${c.id}" data-n="${n}">🎧 ${t('au_ls', n + 1)} · ${mmss(rec.s)}${auHeard(c, n) ? ' ✓' : ''}</button>

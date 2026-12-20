@@ -151,7 +151,7 @@ function pageMap() {
   const pos = z => [Math.round(20 + z.x * (W - 40)), Math.round(20 + z.y * (H - 40))], N = [Math.round(20 + NEST_XY[0] * (W - 40)), Math.round(20 + NEST_XY[1] * (H - 40))];
   const trails = ZONES.filter(z => zoneSeen(z.id)).map(z => { const [x, y] = pos(z); return `<path d="M${N[0]} ${N[1]} Q ${(N[0] + x) / 2 + 12} ${(N[1] + y) / 2 - 10} ${x} ${y}" class="trail"/>`; }).join('');
   const dots = open.map(z => { const [x, y] = pos(z), seen = zoneSeen(z.id), on = sel && sel.id === z.id;
-    return `<g class="zone ${seen ? 'seen' : 'new'} ${on ? 'on' : ''}" data-act="mapz" data-id="${z.id}"><circle cx="${x}" cy="${y}" r="${on ? 17 : 14}"/><text x="${x}" y="${y + 4}">${seen ? (z.site ? '⌂' : '✓') : '?'}</text>
+    return `<g class="zone ${seen ? 'seen' : 'new'} ${on ? 'on' : ''}" data-act="mapz" data-id="${z.id}"><circle class="hit" cx="${x}" cy="${y}" r="24"/><circle cx="${x}" cy="${y}" r="${on ? 17 : 14}"/><text x="${x}" y="${y + 4}">${seen ? (z.site ? '⌂' : '✓') : '?'}</text>
       <text class="lab" x="${x}" y="${y + (y > H - 40 ? -22 : 28)}">${esc(seen ? L(z.name) : t('map_unk'))}</text></g>`; }).join('');
   const exp = G.exp.cur ? (() => { const z = zoneById(G.exp.cur.z), [x, y] = pos(z), p = Math.min(1, (gNow() - G.exp.cur.start) / (G.exp.cur.end - G.exp.cur.start)), q = p < 0.5 ? p * 2 : 2 - p * 2;
     return `<circle class="team" cx="${Math.round(N[0] + (x - N[0]) * q)}" cy="${Math.round(N[1] + (y - N[1]) * q)}" r="5"/>`; })() : '';
@@ -169,7 +169,7 @@ function pageMap() {
   const log = G.exp.log.slice(0, 5).map(r => `<li>${expLine(r)}</li>`).join('');
   return `<div class="pl">${t('map_t')}</div><h1>${t('map_h')}</h1>
     <svg class="tmap" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(t('map_t'))}"><rect x="1" y="1" width="${W - 2}" height="${H - 2}" rx="8" class="bg"/>${trails}
-      <g class="nest"><circle cx="${N[0]}" cy="${N[1]}" r="16"/><text x="${N[0]}" y="${N[1] + 5}">${ICON.N}</text></g>${dots}${exp}</svg>
+      <g class="nest"><circle cx="${N[0]}" cy="${N[1]}" r="16"/><text x="${N[0]}" y="${N[1] + 5}">♛</text><text class="lab" x="${N[0]}" y="${N[1] + 30}">${esc(G.name)}</text></g>${dots}${exp}</svg>
     <div class="mapdet">${det}</div>${log ? `<h3>${t('exp_log')}</h3><ul class="small">${log}</ul>` : ''}
     <button class="btn wide" data-act="closeover">${t('continue')}</button>`;
 }

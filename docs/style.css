@@ -393,8 +393,11 @@ nav.tabs button{font-size:12px}
 .tmap .bg { fill: rgba(120, 90, 50, .12); stroke: var(--ink2); stroke-width: 1; }
 .tmap .trail { fill: none; stroke: #b8862f; stroke-width: 1.6; stroke-dasharray: 3 3; opacity: .8; }
 .tmap .nest circle { fill: #4a3220; stroke: #b8862f; stroke-width: 1.5; }
-.tmap .nest text { font-size: 14px; text-anchor: middle; }
+.tmap .nest text { font-size: 14px; text-anchor: middle; fill: #ecc678; }
+.tmap .nest text.lab { font-size: 10.5px; fill: var(--ink2); }
 .tmap .zone { cursor: pointer; }
+.tmap .zone circle { pointer-events: all; }
+.tmap .zone circle.hit { fill: transparent; stroke: none; }
 .tmap .zone circle { fill: rgba(184, 134, 47, .18); stroke: #b8862f; stroke-width: 1.2; }
 .tmap .zone.new circle { fill: none; stroke-dasharray: 3 2; opacity: .8; }
 .tmap .zone.on circle { fill: rgba(184, 134, 47, .45); stroke-width: 2; }
