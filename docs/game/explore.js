@@ -76,8 +76,11 @@ function expStart(id, team) {
   const now = gNow(), food = 2 * team;
   if (G.res.F < food) return {ok: false, why: 'F'};
   G.res.F -= food;
-  G.exp.cur = {id: rid(), z: id, team, start: now, end: now + expHours(z) * HOUR};
-  gLog('exp', `${team} scouts set off towards: ${z.name.en.toLowerCase()}.`, `${team} éclaireuses partent vers : ${z.name.fr.toLowerCase()}.`, now);
+  const ants = typeof antsTeam === 'function' ? antsTeam(team) : [];      // les meilleures exploratrices partent (version 2.6)
+  G.exp.cur = {id: rid(), z: id, team, start: now, end: now + expHours(z) * HOUR, ants};
+  if (typeof antsAssign === 'function') antsAssign();
+  const who = ants.length ? ` (${ants.join(', ')})` : '';
+  gLog('exp', `${team} scouts${who} set off towards: ${z.name.en.toLowerCase()}.`, `${team} éclaireuses${who} partent vers : ${z.name.fr.toLowerCase()}.`, now);
   return {ok: true};
 }
 /* retour d'expédition : appelé à chaque mise à jour ; le résultat est tiré d'avance (reproductible) */
@@ -90,14 +93,16 @@ function expResolve() {
   else if (!first && R('g') < 0.25) r.find = z.finds[Math.floor(R('h') * z.finds.length)];
   r.F = Math.round(z.food * (0.6 + 0.2 * C.team) * wxNow(C.end).act);
   G.res.F = Math.min(foodCap(), G.res.F + r.F);
-  if (R('l') < z.risk * (1 - 0.1 * rankIdx('explore'))) r.lost = loseWorkers(1, 'foragers');
+  const tl = C.ants && C.ants.length && typeof antsInit === 'function' ? (G.ants || []).filter(a => C.ants.includes(a.id)).reduce((s, a) => s + antRankIdx(a, 'explore'), 0) / C.ants.length : 0;
+  if (R('l') < z.risk * (1 - 0.1 * rankIdx('explore')) * (1 - 0.08 * tl)) { r.lost = loseWorkers(1, C.ants && C.ants.length ? {team: C.ants} : 'foragers', 'exp'); if (r.lost && ANTS_LAST.length) r.fallen = ANTS_LAST.slice(); }
+  if (typeof antsBack === 'function') antsBack((C.ants || []).filter(x => !(r.fallen || []).includes(x)), first, C.end);
   if (r.find) { if (COLL[r.find]) { if (!G.coll[r.find]) G.coll[r.find] = {first: C.end, z: z.id}; } else bestSeen(r.find, C.end); }
   const zs = G.exp.zones[z.id] || (G.exp.zones[z.id] = {first: C.end, n: 0}); zs.n++;
   G.xp.explore = (G.xp.explore || 0) + 8 * C.team;
   G.exp.log.unshift(r); if (G.exp.log.length > 20) G.exp.log.length = 20; G.exp.cur = null; G.exp.unseen = (G.exp.unseen || 0) + 1;
   const fn = r.find ? (COLL[r.find] ? COLL[r.find] : BEST[r.find]) : null, nm = fn ? (fn.name.en || fn.name) : '';
-  gLog('exp', `The scouts are back from ${z.name.en.toLowerCase()}: +${r.F} food${fn ? ', new find: ' + nm : ''}${r.lost ? ', one scout lost' : ''}.`,
-    `Les éclaireuses reviennent de ${z.name.fr.toLowerCase()} : +${r.F} de nourriture${fn ? ', nouvelle trouvaille : ' + (fn.name.fr || nm) : ''}${r.lost ? ', une éclaireuse perdue' : ''}.`, C.end);
+  gLog('exp', `The scouts are back from ${z.name.en.toLowerCase()}: +${r.F} food${fn ? ', new find: ' + nm : ''}${r.lost ? ', one scout lost' + (r.fallen ? ' (' + r.fallen.join(', ') + ')' : '') : ''}.`,
+    `Les éclaireuses reviennent de ${z.name.fr.toLowerCase()} : +${r.F} de nourriture${fn ? ', nouvelle trouvaille : ' + (fn.name.fr || nm) : ''}${r.lost ? ', une éclaireuse perdue' + (r.fallen ? ' (' + r.fallen.join(', ') + ')' : '') : ''}.`, C.end);
   return r;
 }
 /* planches du monde : gagnées en réussissant la Field Note correspondante */

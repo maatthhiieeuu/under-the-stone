@@ -164,7 +164,7 @@ function hibPlan(from, days) {
 function hibWake(ts) {
   const P = G.hib.plan, res = G.hib.res || 0;
   const deaths = Math.max(0, Math.round(workers() * 0.05 - res / 40));
-  const lost = loseWorkers(deaths, 'any');
+  const lost = loseWorkers(deaths, 'any', 'winter');
   const food = Math.round(res / 2), eggs = Math.min(broodCap(G.b.nursery) - G.brood.length, Math.floor(res / 10));
   G.res.F = Math.min(foodCap(), G.res.F + food);
   for (let i = 0; i < eggs; i++) G.brood.push({st: 'egg', h: 24});
@@ -176,14 +176,15 @@ function hibWake(ts) {
 /* ---------- pertes : jamais la mort de la colonie (décision du 19/12 : pertes réelles, la reine survit toujours) ---------- */
 const FLOOR_MIN = 3;
 function floorW(before) { return Math.max(FLOOR_MIN, Math.ceil(0.35 * before)); }
-function loseWorkers(n, who) {     // les naines tombent d'abord chez les minors ; who = 'any' | 'foragers' | 'guards'
+function loseWorkers(n, who, cause) {     // les naines tombent d'abord chez les minors ; who = 'any' | 'foragers' | 'guards' | {team: [matricules]}
   const w0 = workers(), can = Math.max(0, w0 - floorW(w0)); n = Math.max(0, Math.min(Math.round(n * (G.xp && smart() >= 4 ? 0.8 : 1)), can));
-  let left = n, lost = 0;
-  const takeMinor = k => { const x = Math.min(k, G.pop.minor); G.pop.minor -= x; G.pop.nano = Math.min(G.pop.nano || 0, G.pop.minor); const nn = Math.min(x, G.pop.nano || 0); G.pop.nano = Math.max(0, (G.pop.nano || 0) - nn); return x; };
-  if (who === 'guards' && G.pop.major) { const x = Math.min(Math.ceil(left / 3), G.pop.major); G.pop.major -= x; left -= x; lost += x; }
+  let left = n, lost = 0, kMaj = 0, kMin = 0, kNano = 0;
+  const takeMinor = k => { const x = Math.min(k, G.pop.minor); const nn = Math.min(x, G.pop.nano || 0); G.pop.minor -= x; G.pop.nano = Math.max(0, (G.pop.nano || 0) - nn); kMin += x; kNano += nn; return x; };
+  if (who === 'guards' && G.pop.major) { const x = Math.min(Math.ceil(left / 3), G.pop.major); G.pop.major -= x; left -= x; lost += x; kMaj += x; }
   const m = takeMinor(left); left -= m; lost += m;
-  if (left > 0 && G.pop.major) { const x = Math.min(left, G.pop.major); G.pop.major -= x; lost += x; }
+  if (left > 0 && G.pop.major) { const x = Math.min(left, G.pop.major); G.pop.major -= x; lost += x; kMaj += x; }
   G.stats.lost += lost;
+  if (typeof antsKill === 'function') antsKill(kMin, kMaj, kNano, who, cause || (who === 'guards' ? 'raid' : 'other'), gNow());   // on sait qui tombe (version 2.6)
   return lost;
 }
 function loseBrood(n) {
@@ -264,17 +265,17 @@ function resolveThreat(e, ts) {
     D *= wx.act / 0.8 > 1 ? 1 : 0.9 + 0.1 * wx.act / 0.8;
     r.D = Math.round(D * 10) / 10; r.E = Math.round(E * 10) / 10;
     const ratio = D / Math.max(0.1, E);
-    if (ratio >= 1.2) { r.out = 'won'; r.loss.w = loseWorkers(Math.round(sz * 0.05 / ratio * (e.big ? 2 : 1)), 'guards'); r.gain.F = Math.round(sz * 1.5); G.res.F = Math.min(foodCap(), G.res.F + r.gain.F); G.xp.fight += sz * 0.3; }
-    else if (ratio >= 0.8) { r.out = 'held'; r.loss.w = loseWorkers(Math.round(sz * (e.big ? 0.12 : 0.15)), 'guards'); r.loss.F = Math.round(Math.min(G.res.F, sz)); G.res.F -= r.loss.F; G.xp.fight += sz * 0.2; }
+    if (ratio >= 1.2) { r.out = 'won'; r.loss.w = loseWorkers(Math.round(sz * 0.05 / ratio * (e.big ? 2 : 1)), 'guards', 'raid'); r.gain.F = Math.round(sz * 1.5); G.res.F = Math.min(foodCap(), G.res.F + r.gain.F); G.xp.fight += sz * 0.3; }
+    else if (ratio >= 0.8) { r.out = 'held'; r.loss.w = loseWorkers(Math.round(sz * (e.big ? 0.12 : 0.15)), 'guards', 'raid'); r.loss.F = Math.round(Math.min(G.res.F, sz)); G.res.F -= r.loss.F; G.xp.fight += sz * 0.2; }
     else {
-      r.out = 'lost'; r.loss.w = loseWorkers(Math.round(sz * (e.big ? 0.25 : 0.2)), 'guards'); r.loss.br = loseBrood(Math.round(sz * 0.15)); r.loss.F = Math.round(Math.min(G.res.F, sz * 2)); G.res.F -= r.loss.F; G.xp.fight += sz * 0.1;
+      r.out = 'lost'; r.loss.w = loseWorkers(Math.round(sz * (e.big ? 0.25 : 0.2)), 'guards', 'raid'); r.loss.br = loseBrood(Math.round(sz * 0.15)); r.loss.F = Math.round(Math.min(G.res.F, sz * 2)); G.res.F -= r.loss.F; G.xp.fight += sz * 0.1;
       if (e.big) { const b = G.b.gate ? 'gate' : 'guard'; if (G.b[b]) { G.th.dmg[b] = true; r.dmg = b; } G.th.slow = ts + 48 * HOUR; G.th.lay = ts + 48 * HOUR; }
     }
     if (e.big) G.th.warn = null;
   } else if (e.k === 'spider' || e.k === 'antlion') {
     const forag = jobCount('forage'), guards = jobCount('guard') + (G.majorPost === 'forage' ? 0 : G.pop.major);
     const n = Math.round((1 + sz / 12) * (1 - Math.min(0.8, guards / (forag + 2))) * (e.k === 'antlion' ? 0.6 : 1));
-    r.loss.w = loseWorkers(Math.max(e.k === 'antlion' ? 1 : 0, n), 'foragers'); r.out = r.loss.w ? 'hit' : 'won';
+    r.loss.w = loseWorkers(Math.max(e.k === 'antlion' ? 1 : 0, n), 'foragers', e.k); r.out = r.loss.w ? 'hit' : 'won';
   } else if (e.k === 'flood') {
     const save = Math.min(0.8, jobCount('nurse') / Math.max(1, G.brood.length)) + 0.08 * rankIdx('dig') + (smart() >= 2 ? 0.3 : 0);   // intelligence B : couvain monté à l'abri avant l'orage
     r.loss.br = loseBrood(Math.round(G.brood.length * 0.4 * S.risk.flood / 2 * (1 - save))); r.loss.F = Math.round(G.res.F * 0.15); G.res.F -= r.loss.F;
@@ -282,7 +283,7 @@ function resolveThreat(e, ts) {
   } else if (e.k === 'heat') {
     const dry = G.res.W < 10;
     r.loss.W = Math.round(Math.min(G.res.W, 10 + workers() * 0.5)); G.res.W -= r.loss.W;
-    if (dry) { r.loss.w = loseWorkers(1 + Math.round(sz / 8), 'foragers'); r.loss.br = loseBrood(1 + Math.round(sz / 10)); }
+    if (dry) { r.loss.w = loseWorkers(1 + Math.round(sz / 8), 'foragers', e.k); r.loss.br = loseBrood(1 + Math.round(sz / 10)); }
     r.out = dry ? 'hit' : 'held';
   } else if (e.k === 'mold') {
     let n = 1 + Math.round(sz / 6);
@@ -297,6 +298,8 @@ function resolveThreat(e, ts) {
     if (G.build) { G.build.end += 2 * HOUR; r.delay = 2; }
     r.out = 'hit';
   }
+  if (r.loss.w && ANTS_LAST.length) r.fallen = ANTS_LAST.slice();
+  if (e.k === 'raid' && typeof antsBattle === 'function') antsBattle(r.out, e.big, ts);
   report(r, ts);
 }
 /* une heure de monde : appelée par gTick */
@@ -315,7 +318,7 @@ function wTick(ts, ctx) {
   const hn = helpers() > 0 ? helpNeed() : null, hw = hn === 'water' ? helpers() * 0.04 : 0;
   const wIn = S.wet + wx.rain + (jobCount('forage') * 0.02 * (smart() >= 3 && G.res.W < wCap() * 0.3 ? 1.5 : 1)) * wx.act + hw, wOut = (workers() * 0.012 + larvae() * 0.03) * heatF(wx.nest) * (hib ? 0.1 : 1);
   G.res.W = Math.max(0, Math.min(wCap(), G.res.W + wIn - wOut));
-  if (G.res.W <= 0 && wx.nest > 26 && h01(ts + 'dry') < 0.02) { const l = loseWorkers(1, 'foragers'); if (l) gLog('dry', 'A worker died of thirst.', 'Une ouvrière est morte de soif.', ts); }
+  if (G.res.W <= 0 && wx.nest > 26 && h01(ts + 'dry') < 0.02) { const l = loseWorkers(1, 'foragers', 'thirst'); if (l) gLog('dry', 'A worker died of thirst.', 'Une ouvrière est morte de soif.', ts); }
   /* acide formique : produit sans arrêt par les ouvrières bien nourries */
   if (G.res.F > 5 && !hib) G.res.A = Math.min(aCap(), G.res.A + workers() * 0.006 * wx.act);
   /* expérience des rangs */
@@ -323,6 +326,7 @@ function wTick(ts, ctx) {
     if (hn === 'nurse') G.xp.care += helpers() * 0.005; else if (hn === 'build') G.xp.dig += helpers() * 0.007; else if (hn === 'forage') G.xp.forage += helpers() * 0.005 * wx.act;
     G.xp.forage += jobCount('forage') * 0.01 * wx.act; G.xp.care += jobCount('nurse') * 0.01;
     G.xp.dig += jobCount('build') * (G.build ? 0.015 : 0.004); G.xp.fight += jobCount('guard') * 0.004;
+    if (typeof antsWork === 'function') antsWork(ts, wx.act);
   }
   /* ponte */
   layTick(ts);
@@ -333,7 +337,7 @@ function wTick(ts, ctx) {
   for (const e of (G.th.ev || []).filter(x => !x.done && hour >= x.h)) { e.done = true; resolveThreat(e, ts); }
 }
 /* phéromones gagnées pendant l'hibernation : elles remplissent aussi la réserve du réveil */
-function wCredit(p) { if (!G) return; if (G.hib && G.hib.on) G.hib.res = (G.hib.res || 0) + p; if (G.xp) G.xp.smart = (G.xp.smart || 0) + p * 0.1; }
+function wCredit(p) { if (!G) return; if (G.hib && G.hib.on) G.hib.res = (G.hib.res || 0) + p; if (G.xp) G.xp.smart = (G.xp.smart || 0) + p * 0.1; if (typeof antsLearn === 'function') antsLearn(p); }
 
 /* ---------- réparation d'un bâtiment abîmé ---------- */
 const repairCost = id => ({P: 10 + 8 * (G.b[id] || 1), F: 10});
@@ -348,8 +352,10 @@ function repair(id) {
 /* ---------- rapports ---------- */
 function reportLine(r, lg) {
   const fr = lg === 'fr', B = BEST[r.sp], nm = B ? L2(B.name, lg) : '';
-  const what = {raid: fr ? (r.big ? 'Grosse attaque' : 'Attaque') + ` de ${nm}` : (r.big ? 'Large attack' : 'Attack') + ` by ${nm}`,
-    spider: fr ? `${nm} en embuscade` : `${nm} in ambush`, antlion: fr ? `Piège de ${nm}` : `${nm} trap`, flood: fr ? 'Inondation après l’orage' : 'Flood after the storm',
+  /* « de » + article : « de la fourmi… », « du fourmilion » */
+  const de = x => /^Le /.test(x) ? 'du ' + x.slice(3) : /^La /.test(x) ? 'de la ' + x.slice(3) : /^Les /.test(x) ? 'des ' + x.slice(4) : /^L[’']/.test(x) ? 'de l’' + x.slice(2) : 'de ' + x;
+  const what = {raid: fr ? (r.big ? 'Grosse attaque' : 'Attaque') + ` ${de(nm)}` : (r.big ? 'Large attack' : 'Attack') + ` by ${nm}`,
+    spider: fr ? `${nm} en embuscade` : `${nm} in ambush`, antlion: fr ? `Piège ${de(nm)}` : `${nm} trap`, flood: fr ? 'Inondation après l’orage' : 'Flood after the storm',
     heat: fr ? 'Canicule' : 'Heatwave', mold: fr ? 'Moisissure dans le couvain' : 'Mould in the brood', mites: fr ? 'Acariens sur les ouvrières' : 'Mites on the workers',
     collapse: fr ? 'Petit éboulement creusé par des désœuvrées' : 'Small cave-in dug by idle workers'}[r.k];
   const out = {won: fr ? 'repoussée' : 'driven off', held: fr ? 'contenue' : 'held', lost: fr ? 'perdue' : 'lost', hit: fr ? 'subie' : 'suffered'}[r.out] || '';
@@ -358,7 +364,8 @@ function reportLine(r, lg) {
   if (r.loss.br) ls.push(fr ? `${r.loss.br} couvain(s)` : `${r.loss.br} brood`);
   if (r.loss.F) ls.push(fr ? `${r.loss.F} de nourriture` : `${r.loss.F} food`);
   if (r.loss.W) ls.push(fr ? `${r.loss.W} d’eau` : `${r.loss.W} water`);
-  return `${what} : ${out}` + (ls.length ? (fr ? ` · pertes : ${ls.join(', ')}` : ` · losses: ${ls.join(', ')}`) : (fr ? ' · aucune perte' : ' · no losses')) + (r.gain && r.gain.F ? (fr ? ` · +${r.gain.F} de nourriture` : ` · +${r.gain.F} food`) : '');
+  const fall = r.fallen && r.fallen.length && typeof namesOf === 'function' ? (fr ? ` · tombées : ${namesOf(r.fallen)}` : ` · fallen: ${namesOf(r.fallen)}`) : '';
+  return `${what} : ${out}` + (ls.length ? (fr ? ` · pertes : ${ls.join(', ')}` : ` · losses: ${ls.join(', ')}`) : (fr ? ' · aucune perte' : ' · no losses')) + fall + (r.gain && r.gain.F ? (fr ? ` · +${r.gain.F} de nourriture` : ` · +${r.gain.F} food`) : '');
 }
 const L2 = (o, lg) => o == null ? '' : typeof o === 'string' ? o : (o[lg] != null ? o[lg] : o.en);
 

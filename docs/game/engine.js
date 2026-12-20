@@ -30,7 +30,7 @@ function newGame(name, site, opt) {
   }
   return g;
 }
-function gLoad() { try { const o = JSON.parse(localStorage.getItem(GK) || 'null'); if (o && o.v === 1) { G = o; wMigrate(); } } catch (e) {} return G; }
+function gLoad() { try { const o = JSON.parse(localStorage.getItem(GK) || 'null'); if (o && o.v === 1) { G = o; wMigrate(); if (typeof antsSync === 'function') antsSync(G.t, true); } } catch (e) {} return G; }
 function gSave() { try { localStorage.setItem(GK, JSON.stringify(G)); } catch (e) {} }
 function gLog(kind, en, fr, ts) { G.log.unshift({ts: ts || gNow(), kind, en, fr}); if (G.log.length > 80) G.log.length = 80; }
 
@@ -52,6 +52,7 @@ function rates(ctx, ts) {
 }
 
 function gTick(ts, ctx) {
+  if (!G.ants && typeof antsSync === 'function') antsSync(ts);     // chaque fourmi a son matricule (version 2.6)
   const r = rates(ctx, ts), fd = founding();
   G.res.F = Math.max(0, Math.min(foodCap(), G.res.F + r.net));
   const hungry = !fd && G.res.F <= 0.01 && r.net < 0;
@@ -78,7 +79,9 @@ function gTick(ts, ctx) {
     if ((b.h -= dev) <= 0) {
       G.pop[b.c === 'major' ? 'major' : 'minor']++; G.stats.born++; if (b.n) G.pop.nano = (G.pop.nano || 0) + 1;
       if (b.c === 'major') { G.stats.majors = (G.stats.majors || 0) + 1; if (G.stats.majors === 1) { G.firstMajor = ts; G.celebrate = (G.celebrate || []).concat(['major']); } }
-      gLog('born', b.c === 'major' ? 'A major emerged from her cocoon.' : 'A new worker emerged from her cocoon.', b.c === 'major' ? 'Une major est sortie de son cocon.' : 'Une nouvelle ouvrière est sortie de son cocon.', ts);
+      const nb = typeof antBorn === 'function' ? antBorn(b, ts) : null;
+      if (nb) gLog('born', `${nb.id} emerged from her cocoon${b.c === 'major' ? ': a major' : b.n ? ' (nanitic)' : ''}.`, `${nb.id} est sortie de son cocon${b.c === 'major' ? ' : une major' : b.n ? ' (naine)' : ''}.`, ts);
+      else gLog('born', b.c === 'major' ? 'A major emerged from her cocoon.' : 'A new worker emerged from her cocoon.', b.c === 'major' ? 'Une major est sortie de son cocon.' : 'Une nouvelle ouvrière est sortie de son cocon.', ts);
       continue;
     }
     next.push(b);
@@ -87,6 +90,7 @@ function gTick(ts, ctx) {
   if (fd) fTick(ts);
   wTick(ts, ctx);
   if (G.build && ts >= G.build.end) gFinishBuild(ts);
+  if (typeof antsSync === 'function') antsSync(ts);
   const d = gDay(ts);
   if (d !== G.day) { gSnap(G.day); G.day = d; }
 }
@@ -125,6 +129,7 @@ function gFinishBuild(ts) {
   const {id, to} = G.build; G.b[id] = to; G.build = null;
   gLog('build', `${BUILDINGS[id].name.en} reached level ${to}.`, `${BUILDINGS[id].name.fr} : niveau ${to} atteint.`, ts);
   G.seen['b_' + id + to] = 0;
+  if (typeof antsBuilt === 'function') antsBuilt(ts);
 }
 
 /* ---------- reine et anglais ---------- */
@@ -216,9 +221,17 @@ function gFight(id, tactic, n, opts) {
   const B = BOSSES[id], T = TACTICS[tactic], R = rng(gNow());
   const maj = Math.min(G.pop.major, n), mins = Math.min(G.pop.minor, n - maj);
   const ants = [];
-  for (let i = 0; i < maj; i++) ants.push({id: i, c: 'major', hp: 5, atk: 3});
-  const nn = Math.min(G.pop.nano || 0, mins);
-  for (let i = 0; i < mins; i++) ants.push(i >= mins - nn ? {id: maj + i, c: 'minor', hp: 1.5, atk: 0.7, n: 1} : {id: maj + i, c: 'minor', hp: 2, atk: 1});
+  /* version 2.6 : les combattantes sont de vraies fourmis, les plus aguerries devant ; leur rang de combat compte */
+  const named = typeof antsFighters === 'function' ? antsFighters(maj, mins) : null;
+  if (named && named.length === maj + mins) named.forEach((a, i) => {
+    const k = antRankIdx(a, 'fight'), base = a.c === 'major' ? {hp: 5, atk: 3} : a.n ? {hp: 1.5, atk: 0.7} : {hp: 2, atk: 1};
+    ants.push({id: i, c: a.c === 'major' ? 'major' : 'minor', hp: base.hp * (1 + 0.05 * k), atk: base.atk * (1 + 0.08 * k), n: a.n ? 1 : 0, aid: a.id});
+  });
+  else {
+    for (let i = 0; i < maj; i++) ants.push({id: i, c: 'major', hp: 5, atk: 3});
+    const nn = Math.min(G.pop.nano || 0, mins);
+    for (let i = 0; i < mins; i++) ants.push(i >= mins - nn ? {id: maj + i, c: 'minor', hp: 1.5, atk: 0.7, n: 1} : {id: maj + i, c: 'minor', hp: 2, atk: 1});
+  }
   const mult = (1 + 0.2 * G.b.guard) * (opts.trail || 1) * (opts.scout ? 1.1 : 1) * (opts.en ? 1.1 : 1) * T.dmg * rankB('fight');
   const width = tactic === 'swarm' ? 10 : 6;
   let hp = B.hp, away = false;
@@ -241,7 +254,7 @@ function gFight(id, tactic, n, opts) {
       const tgt = front[Math.floor(R() * front.length)];
       const bite = B.atk * 3 * T.loss * (0.8 + 0.4 * R());
       tgt.hp -= bite;
-      ev.push({r, k: 'bite', t: tgt.id, dead: tgt.hp <= 0, c: tgt.c});
+      ev.push({r, k: 'bite', t: tgt.id, dead: tgt.hp <= 0, c: tgt.c, nm: tgt.aid || ''});
       if (B.retreat) { away = true; ev.push({r, k: 'retreat'}); }
     } else { away = false; ev.push({r, k: 'return'}); }
   }
@@ -250,6 +263,7 @@ function gFight(id, tactic, n, opts) {
   const lnano = lost.filter(a => a.n).length;
   G.pop.minor -= lmin; G.pop.major -= lmaj; G.pop.nano = Math.max(0, (G.pop.nano || 0) - lnano); G.stats.lost += lost.length;
   G.xp.fight += 3 + (win ? 4 : 1); bestSeen(id);
+  if (named && named.length === maj + mins) antsAfterBoss(named, lost.map(a => a.aid).filter(Boolean), win, 'boss', gNow());
   const st = G.boss[id] || (G.boss[id] = {tries: 0});
   st.tries++; st.last = gNow();
   let rew = null;

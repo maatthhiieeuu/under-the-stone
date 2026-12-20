@@ -2,7 +2,7 @@
 /* Sous la pierre (Under the Stone) — l'appli de poche de Matt : ses cours du Master lisibles sans réseau,
    et la colonie de Camponotus cruentatus que ses révisions font vivre. Les cours sont chiffrés (AES-GCM) ;
    la clé reste dans le téléphone. Depuis la 2.2.7 (19/12/2026), Under the Stone est la seule appli : Sentinelles et l'univers d'Orsel sont supprimés. */
-const APP_V = '2.5.3';
+const APP_V = '2.6.0';
 
 /* ---------- outils ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -402,6 +402,7 @@ function gameUpdate() {
     if (c === 'major') S.showMajor = true;
     else if (c.startsWith('f:')) (S.story = S.story || []).push(c);          // fondation : premiers œufs, première ouvrière, porte
     else if (c.startsWith('rank:')) { const [, dm, r] = c.split(':'); pendingToasts.push(t('rank_up', r, L(DOM_NAME[dm]))); }
+    else if (c.startsWith('ant:')) { const [, id, dm, r] = c.split(':'); pendingToasts.push(t('ant_rank_up', id, r, L(DOM_NAME[dm]))); }
   }
   gSave();
   if (pendingToasts.length) { const m = pendingToasts.join('\n'); pendingToasts = []; setTimeout(() => toast(m), 150); }
@@ -1220,6 +1221,11 @@ document.addEventListener('click', async e => {
   else if (a === 'expgo') { const r = expStart(el.dataset.id, S.over.team); if (r.ok) { gSave(); toast(t('exp_sent')); S.over = null; renderOver(); S.forceFull = true; gameUpdate(); render(); } else toast(t('exp_why_' + r.why)); }
   else if (a === 'reloc') { if (S.conf !== 'reloc') { S.conf = 'reloc'; return renderOver(); } S.conf = ''; const r = relocate(el.dataset.id); if (r.ok) { gSave(); toast(t('reloc_done')); S.over = null; renderOver(); S.forceFull = true; gameUpdate(); render(); } else toast(t('reloc_why_' + r.why, RELOC.w, RELOC.days)); }
   else if (a === 'coll') openOver('coll', {id: null});
+  else if (a === 'ants') { closeSheet(); if (S.over) { S.over = {kind: 'ants', sort: (S.over.kind === 'ants' && S.over.sort) || 'rank'}; renderOver(); window.scrollTo(0, 0); } else openOver('ants', {sort: 'rank'}); }
+  else if (a === 'ant') { closeSheet(); if (S.over) { S.over = {kind: 'ant', id: el.dataset.id}; renderOver(); window.scrollTo(0, 0); } else openOver('ant', {id: el.dataset.id}); }
+  else if (a === 'antfav') { G.fav = G.fav || {}; if (G.fav[el.dataset.id]) delete G.fav[el.dataset.id]; else G.fav[el.dataset.id] = 1; gSave(); renderOver(); }
+  else if (a === 'antsort') { S.over.sort = el.dataset.v; renderOver(); }
+  else if (a === 'memorial') { closeSheet(); if (S.over) { S.over = {kind: 'memorial'}; renderOver(); window.scrollTo(0, 0); } else openOver('memorial', {}); }
   else if (a === 'collid') { S.over.id = el.dataset.id || null; renderOver(); window.scrollTo(0, 0); }
   else if (a === 'vocans') { if (S.over && !S.over.res) { S.over.ans[el.dataset.q] = Number(el.dataset.i); renderOver(); } }
   else if (a === 'voccheck') vocCheck();

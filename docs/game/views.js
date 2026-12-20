@@ -68,6 +68,7 @@ function colonyKpis() {
 }
 function colonyCards() {
   if (founding()) return `${foundCard()}${msCard()}<section class="card">${wxHtml()}</section>
+    ${workers() ? `<div class="row3"><button class="btn" data-act="jobs">${t('ants_t')} (${workers()})</button></div>` : ''}
     <div class="row3"><button class="btn" data-act="guide">${t('guide')}</button><button class="btn" data-act="journal">${t('journal')}</button><button class="btn" data-act="best">${t('best_t')}</button></div>`;
   return `${oldCard()}${siteCard()}${threatCard()}${questCard()}${buildCard()}${queenCard()}${majCard()}${hibCard()}${typeof expCard === 'function' ? expCard() : ''}${typeof msCard === 'function' ? msCard() : ''}${bossCard()}${colonyKpis()}
     <div class="row3"><button class="btn" data-act="jobs">${t('jobs')}</button><button class="btn" data-act="guide">${t('guide')}</button><button class="btn" data-act="journal">${t('journal')}</button></div>
@@ -122,6 +123,7 @@ const idleCount = () => Math.max(0, workers() - JOBS.reduce((s, j) => s + jobCou
 const MPOSTS = ['gate', 'guard', 'royal', 'store'];
 function majorPost() { const m = G.majorPost || 'guard:gate'; return m === 'forage' ? {forage: true} : {room: m.split(':')[1] || 'gate'}; }
 function sheetJobs() {
+  if (founding()) return `<h2>${t('ants_t')}</h2>${typeof antsSheetHtml === 'function' ? antsSheetHtml() : ''}`;
   const r = rates(S.ctx), w = workers(), mp = majorPost();
   const row = j => `<div class="job"><span><b>${t('j_' + j)}</b> <i>${t('j_' + j + '_d')}</i></span><div class="num"><button class="btn small" data-act="jobd" data-job="${j}" data-d="-1" aria-label="−">−</button><input type="number" inputmode="numeric" pattern="[0-9]*" min="0" max="${w}" value="${jobCount(j)}" data-jobn="${j}" aria-label="${esc(t('j_' + j))}"><button class="btn small" data-act="jobd" data-job="${j}" data-d="1" aria-label="+">+</button></div></div>`;
   const rooms = MPOSTS.filter(id => id === 'royal' || G.b[id] > 0);
@@ -132,7 +134,7 @@ function sheetJobs() {
     <p class="small"><b>${t('diet')}</b></p><div class="seg"><button class="btn small ${G.diet === 'normal' ? 'primary' : ''}" data-act="diet" data-v="normal">${t('diet_n')}</button><button class="btn small ${G.diet === 'rich' ? 'primary' : ''}" data-act="diet" data-v="rich">${t('diet_r')}</button></div>
     <p class="muted small">${t('diet_d')}</p>
     <div class="kpis"><div><span>${t('prod')}</span><b data-live="prod">${(r.prod * 24).toFixed(1)}</b></div><div><span>${t('eat')}</span><b data-live="eat">${(r.eat * 24).toFixed(1)}</b></div><div><span>${t('net')}</span><b data-live="net" class="${r.net < 0 ? 'neg' : ''}">${(r.net * 24).toFixed(1)}</b></div></div>
-    <p class="muted small center">${t('per_day')}</p><h3>${t('ranks_t')}</h3>${ranksHtml()}<p class="muted small">${t('ranks_d')}</p>`;
+    <p class="muted small center">${t('per_day')}</p>${typeof antsSheetHtml === 'function' ? antsSheetHtml() : ''}<h3>${t('ranks_t')}</h3>${ranksHtml()}<p class="muted small">${t('ranks_d')}</p>`;
 }
 /* mise à jour sur place des chiffres de la fiche des postes, sans la refermer ni la rouvrir */
 function refreshJobs() {
@@ -180,7 +182,7 @@ function sheetBody() {
 function sheetInner() { return `<button class="x" data-act="closesheet" aria-label="Close">×</button>${peekBtn('shl')}${sheetBody()}`; }
 function overInner() {
   const k = S.over.kind;
-  const body = k === 'lesson' ? pageLesson() : k === 'guide' ? pageGuide() : k === 'journal' ? pageJournal() : k === 'prologue' ? pagePrologue() : k === 'battle' ? pageBattle() : k === 'sudden' ? pageSudden() : k === 'story' ? pageStory() : k === 'voc' ? pageVoc() : k === 'listen' ? pageListen() : k === 'flash' ? pageFlash() : k === 'best' ? pageBest() : k === 'major' ? pageMajor() : k === 'map' && typeof pageMap === 'function' ? pageMap() : k === 'coll' && typeof pageColl === 'function' ? pageColl() : '';
+  const body = k === 'lesson' ? pageLesson() : k === 'guide' ? pageGuide() : k === 'journal' ? pageJournal() : k === 'prologue' ? pagePrologue() : k === 'battle' ? pageBattle() : k === 'sudden' ? pageSudden() : k === 'story' ? pageStory() : k === 'voc' ? pageVoc() : k === 'listen' ? pageListen() : k === 'flash' ? pageFlash() : k === 'best' ? pageBest() : k === 'major' ? pageMajor() : k === 'map' && typeof pageMap === 'function' ? pageMap() : k === 'coll' && typeof pageColl === 'function' ? pageColl() : k === 'ants' ? pageAnts() : k === 'ant' ? pageAnt() : k === 'memorial' ? pageMemorial() : '';
   return (k === 'prologue' || k === 'battle' ? '' : `<button class="back" data-act="closeover" aria-label="Back">←</button>`) + (k === 'prologue' || k === 'battle' ? '' : peekBtn('ovl')) + `<div class="page">${body}</div>`;
 }
 function openSheet(kind, o) { S.sheet = {kind, ...o}; renderSheet(); }

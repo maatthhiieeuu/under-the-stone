@@ -36,7 +36,7 @@ const Battle = (() => {
     else if (e.k === 'bite') {
       const a = st.ants.find(x => x.id === e.t) || st.ants[0];
       sp.lunge = 1; sp.tx = a.x0 + a.L * 0.75 + 30;
-      setTimeout(() => { a.flash = 1; spark(a.x0 + 10, a.y - 20, 10, '#7a2617'); st.shake = 5; if (e.dead) { a.dead = true; } }, 300);
+      setTimeout(() => { a.flash = 1; spark(a.x0 + 10, a.y - 20, 10, '#7a2617'); st.shake = 5; if (e.dead) { a.dead = true; if (e.nm) num(a.x0 - 6, a.y - 46, e.nm + ' †', '#e8c98a'); } }, 300);
     }
     else if (e.k === 'retreat') { setTimeout(() => { sp.tx = 286; sp.away = true; }, 700); }
     else if (e.k === 'return') { sp.tx = sp.x0; sp.away = false; }
