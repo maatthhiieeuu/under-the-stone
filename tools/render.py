@@ -25,6 +25,67 @@ def cc_html(md):
     return title, markdown.markdown(body, extensions=['tables', 'sane_lists'])
 
 
+LESSON_W = 1400   # mots visés par leçon : environ 10 minutes de lecture attentive (demande de Matt du 19/12 : cours trop longs)
+TAIL = ('liens avec les autres cours', 'ce qu’il faut retenir', "ce qu'il faut retenir", 'glossaire', 'à retenir')
+
+
+def _words(t):
+    return len(re.findall(r'\w+', re.sub(r'[|*#>`_-]+', ' ', t)))
+
+
+def cc_lessons(md):
+    """Cours complet coupé en leçons d'environ 10 minutes (version 2.3).
+    Les parties « ## » sont regroupées sans jamais être coupées ; l'introduction va avec la première leçon,
+    « Liens », « Ce qu'il faut retenir » et le glossaire avec la dernière, les sources à la fin sans compter dans le temps de lecture.
+    Rend (titre, html complet avec un repère <!--lesson--> entre les leçons, mots par leçon, titres des leçons)."""
+    lines = md.split('\n')
+    title = lines[0].lstrip('# ').strip()
+    body = '\n'.join(lines[1:])
+    parts = re.split(r'(?m)^(?=## )', body)
+    intro, secs = parts[0], parts[1:]
+    head = lambda x: x.split('\n', 1)[0][3:].strip()
+    low = lambda x: head(x).lower().replace("'", '’')
+    srcs = [x for x in secs if low(x).startswith('sources') or low(x).startswith('références')]
+    tail = [x for x in secs if x not in srcs and any(low(x).startswith(k.replace("'", '’')) for k in TAIL)]
+    core = [x for x in secs if x not in srcs and x not in tail]
+    if not core:
+        core, tail = tail, []
+    units = [(intro + core[0]) if core else intro] + core[1:] + tail
+    ws = [_words(u) for u in units]
+    total = sum(ws)
+    def split(n):
+        """n groupes contigus, au plus près de la même longueur (programmation dynamique)"""
+        T, INF = total / n, float('inf')
+        best = [[INF] * (n + 1) for _ in range(len(units) + 1)]
+        cut = [[0] * (n + 1) for _ in range(len(units) + 1)]
+        best[0][0] = 0
+        for i in range(1, len(units) + 1):
+            for k in range(1, min(n, i) + 1):
+                for j in range(k - 1, i):
+                    if best[j][k - 1] < INF:
+                        v = best[j][k - 1] + (sum(ws[j:i]) - T) ** 2
+                        if v < best[i][k]:
+                            best[i][k], cut[i][k] = v, j
+        gs, i = [], len(units)
+        for k in range(n, 0, -1):
+            j = cut[i][k]; gs.insert(0, units[j:i]); i = j
+        return gs
+    # le moins de leçons possible, chacune d'au plus environ 11 minutes (1 650 mots) quand les parties le permettent
+    n = max(1, min(len(units), int(total / LESSON_W + 0.5)))
+    groups = split(n)
+    while n < len(units) and max(sum(_words(x) for x in g) for g in groups) > 1650 and total / (n + 1) >= 700:
+        n += 1; groups = split(n)
+    words = [sum(_words(x) for x in g) for g in groups]
+    titles = []
+    for g in groups:
+        m = re.search(r'(?m)^## (.+)$', ''.join(g))
+        titles.append(m.group(1).strip() if m else title)
+    groups[-1] = groups[-1] + srcs
+    conv = lambda t: markdown.markdown(re.sub(r'^## ', '### ', t, flags=re.M), extensions=['tables', 'sane_lists'])
+    html = '<!--lesson-->'.join(conv(''.join(g)) for g in groups)
+    return title, html, words, titles
+
+
 def table_html(t):
     title, heads, rows = t[0], t[1], t[2]
     th = ''.join(f'<th>{e(h)}</th>' for h in heads)

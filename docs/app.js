@@ -2,7 +2,7 @@
 /* Sous la pierre (Under the Stone) — l'appli de poche de Matt : ses cours du Master lisibles sans réseau,
    et la colonie de Camponotus cruentatus que ses révisions font vivre. Les cours sont chiffrés (AES-GCM) ;
    la clé reste dans le téléphone. Depuis la 2.2.7 (19/12/2026), Under the Stone est la seule appli : Sentinelles et l'univers d'Orsel sont supprimés. */
-const APP_V = '2.2.10';
+const APP_V = '2.3.0';
 
 /* ---------- outils ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -68,6 +68,20 @@ const byKey = k => S.idx.courses.find(c => c.key === k);
 
 /* ---------- planning ---------- */
 const REV_ST = [3, 7, 14, 30], CAPS = {wk: 45, sat: 90, wk2: 90, sat2: 120}, MIN_READ = 30, MIN_REV = 10;
+/* ---------- leçons courtes (version 2.3, demande de Matt du 19/12 : « cours trop longs, temps affiché faux ») ----------
+   Chaque cours complet est coupé en leçons d'environ 10 minutes à la construction (c.lw : mots par leçon, c.lt : titres).
+   Le temps d'une leçon suit le rythme de lecture mesuré sur Matt : médiane des 12 dernières leçons, 150 mots par minute au départ.
+   Une leçon rapporte 10 phéromones ; le cours compte comme lu quand toutes ses leçons le sont (rappels J+3, J+7… à partir de là). */
+const MIN_LS = 10, PACE0 = 150, LS_P = 10, FQ_FROM = '2026-12-20';
+const nLs = c => (c && c.lw && c.lw.length) || 1;
+function pace() {
+  const v = ((S.st && S.st.pace) || []).map(x => x[0] / Math.max(1, x[1] / 60)).filter(x => x >= 50 && x <= 600).sort((a, b) => a - b);
+  return v.length >= 2 ? Math.round(v[Math.floor(v.length / 2)]) : PACE0;
+}
+const lsMin = (c, i) => c && c.lw && c.lw[i] != null ? Math.max(3, Math.min(40, Math.round(c.lw[i] / pace()))) : MIN_READ;
+const crsMin = c => c && c.lw ? c.lw.reduce((n, _, i) => n + lsMin(c, i), 0) : MIN_READ;
+const lsDoneOf = (st, k) => (st.ls && st.ls[k]) || {};
+function nextLsIdx(c, done) { for (let i = 0; i < nLs(c); i++) if (!done[i]) return i; return -1; }
 const sunShift = d => parseD(d).getDay() === 0 ? addDays(d, 1) : d;
 function nextRev(r, R, D, idx) {
   const CONJ = S.idx.conj;
@@ -176,12 +190,17 @@ function deadlineFor(m, D) {
 }
 // état = point de départ + actions faites ici (sauf celles que l'ancien point de départ contient déjà)
 function effective() {
-  const B = base(), b = B.state || {}, st = {read: {...(b.read || {})}, rem: JSON.parse(JSON.stringify(b.rem || {})), fiche: JSON.parse(JSON.stringify(b.fiche || {}))};
+  const B = base(), b = B.state || {}, st = {read: {...(b.read || {})}, rem: JSON.parse(JSON.stringify(b.rem || {})), fiche: JSON.parse(JSON.stringify(b.fiche || {})), ls: {}, viaLs: {}};
   S.idx.courses.forEach((c, i) => { c.i = i; });
   for (const a of S.st.log.slice().sort((x, y) => x.ts - y.ts)) {
-    if (a.t !== 'cc' && a.t !== 'rev') continue;
+    if (a.t !== 'cc' && a.t !== 'rev' && a.t !== 'ls') continue;
     if (B.ids.has(a.id) || (a.sent && a.sent <= B.ts)) continue;
     const c = byKey(a.k); if (!c) continue;
+    if (a.t === 'ls') {
+      const Ls = st.ls[a.k] || (st.ls[a.k] = {}); if (!Ls[a.n]) Ls[a.n] = a.d;
+      if (!st.read[a.k] && Object.keys(Ls).length >= nLs(c)) { st.read[a.k] = Object.values(Ls).sort().pop(); st.viaLs[a.k] = 1; }
+      continue;
+    }
     if (a.t === 'cc') { if (!st.read[a.k]) st.read[a.k] = a.d; continue; }
     const f = st.fiche[a.k];
     st.fiche[a.k] = f ? {d: f.d, last: a.d > f.last ? a.d : f.last, n: (f.n || 1) + 1} : {d: a.d, last: a.d, n: 1};
@@ -195,8 +214,9 @@ function effective() {
 }
 function buildPlan(days, st, from) {
   const cs = S.idx.courses, t0 = from || today();
-  const read = {...st.read}, rem = {};
+  const read = {...st.read}, rem = {}, lsd = {};
   for (const c of cs) rem[c.key] = JSON.parse(JSON.stringify(st.rem[c.key] || {}));
+  for (const k in st.ls || {}) lsd[k] = {...st.ls[k]};
   const order = c => c.t || '';
   const out = [], alloc = t0 >= WS_FROM ? {} : hwAlloc(t0 < V2_FROM ? V2_FROM : t0);
   for (let i = 0; i < days; i++) {
@@ -210,9 +230,29 @@ function buildPlan(days, st, from) {
     if (school && fresh.length) cap = Math.max(cap, MIN_READ + MIN_REV);
     const items = []; let min = 0;
     for (const a of (D < WS_FROM ? (alloc[D] || []) : [])) { items.push({type: 'hw', key: a.id, min: a.min}); min += a.min; }
-    if (cap - min >= MIN_READ && (fresh.length && (school || readOK(D)) || unread.length && readOK(D))) {
-      const c = fresh.length ? fresh[0] : unread.slice().sort((a, b) => near(a) - near(b) || order(a).localeCompare(order(b)) || a.key.localeCompare(b.key, 'fr'))[0];
-      items.push(fresh.length ? {type: 'read', key: c.key, min: MIN_READ, veille: true} : {type: 'read', key: c.key, min: MIN_READ}); min += MIN_READ; read[c.key] = D;
+    /* dimanche (version 2.3) : questions éclair, 10 minutes le matin et 10 le soir, dès qu'un cours est lu */
+    if (D >= FQ_FROM && dayKind(D) === 'sunday' && cs.some(c => read[c.key] && read[c.key] < D)) {
+      items.push({type: 'flash', key: 'am', min: 10}, {type: 'flash', key: 'pm', min: 10});
+      out.push({date: D, items, min: 20, cap}); continue;
+    }
+    const started = unread.filter(c => Object.keys(lsd[c.key] || {}).length).sort((a, b) => order(a).localeCompare(order(b)) || a.key.localeCompare(b.key, 'fr'));
+    if (cap - min >= MIN_LS + MIN_REV && (fresh.length && (school || readOK(D)) || unread.length && readOK(D))) {
+      const budget = school ? cap - min - MIN_REV : Math.max(MIN_LS, Math.min(cap - min - MIN_REV, Math.round(cap * 2 / 3)));
+      const pickNext = () => { const u = unread.filter(c => !read[c.key]); const st2 = u.filter(c => Object.keys(lsd[c.key] || {}).length);
+        return st2.length ? st2.sort((a, b) => order(a).localeCompare(order(b)) || a.key.localeCompare(b.key, 'fr'))[0] : u.sort((a, b) => near(a) - near(b) || order(a).localeCompare(order(b)) || a.key.localeCompare(b.key, 'fr'))[0]; };
+      let lm = 0, c = fresh.length ? fresh[0] : pickNext();
+      /* un cours fini avant la fin du temps prévu : on entame le suivant si sa leçon tient dans le temps restant (pas les jours d'école) */
+      for (let k = 0; c && k < 3; k++) {
+        const dn = lsd[c.key] || (lsd[c.key] = {}), ls = [];
+        for (let i = nextLsIdx(c, dn); i >= 0 && i < nLs(c); i++) { if (dn[i]) continue; const m = lsMin(c, i); if ((ls.length || k) && lm + m > budget) break; ls.push(i); lm += m; dn[i] = D; }
+        if (!ls.length) break;
+        items.push({type: 'read', key: c.key, ls, min: ls.reduce((n, i) => n + lsMin(c, i), 0), ...(fresh.length && !k ? {veille: true} : {})});
+        if (nextLsIdx(c, dn) >= 0) break;
+        read[c.key] = D;
+        if (school) break;
+        c = pickNext();
+      }
+      min += lm;
     } else if (veilleDay(D) && D > today() && cap - min >= MIN_READ) {
       items.push({type: 'veille', min: MIN_READ}); min += MIN_READ;   // jour à venir : le cours n'existe pas encore
     }
@@ -233,8 +273,9 @@ function buildPlan(days, st, from) {
 const actOn = (t, k, d) => S.st.log.find(a => a.t === t && a.k === k && a.d === d);
 // état au matin du jour D : la mission du jour ne bouge pas quand on la remplit
 function strip(st, D) {
-  const o = {read: {}, rem: {}, fiche: st.fiche};
+  const o = {read: {}, rem: {}, fiche: st.fiche, ls: {}, viaLs: st.viaLs || {}};
   for (const k in st.read) if (st.read[k] < D) o.read[k] = st.read[k];
+  for (const k in st.ls || {}) { const L = {}; for (const i in st.ls[k]) if (st.ls[k][i] < D) L[i] = st.ls[k][i]; o.ls[k] = L; }
   for (const k in st.rem) {
     const R = st.rem[k], r = {};
     for (const s in R) { if (s === 'x') { const xs = (R.x || []).filter(x => x < D); if (xs.length) r.x = xs; } else if (R[s] && R[s] < D) r[s] = R[s]; }
@@ -250,23 +291,30 @@ function mission() {
   let f = S.st.mis[t];
   if (!f) {
     const p = buildPlan(1, strip(full, t), t)[0];
-    f = S.st.mis[t] = {rest: !!p.rest, items: p.items.map(it => ({type: it.type, key: it.key, stage: it.stage, min: it.min, late: it.late, ...(it.veille ? {veille: true} : {})}))};
+    f = S.st.mis[t] = {rest: !!p.rest, items: p.items.map(it => ({type: it.type, key: it.key, stage: it.stage, min: it.min, late: it.late, ...(it.veille ? {veille: true} : {}), ...(it.ls ? {ls: it.ls} : {})}))};
     save();
   }
-  const items = f.items.filter(it => it.type === 'hw' ? (t < WS_FROM && !!hwById(it.key)) : !!byKey(it.key)).map(it => ({...it}));
-  for (const it of items) it.done = it.type === 'read' ? !!full.read[it.key] : it.type === 'rev' ? (doneOn(full.rem[it.key], t) || !!actOn('rev', it.key, t)) : it.type === 'hw' ? (!!actOn('hw', it.key, t) || hwEnded(it.key, addDays(t, 1))) : false;
+  const items = f.items.filter(it => it.type === 'hw' ? (t < WS_FROM && !!hwById(it.key)) : it.type === 'flash' ? true : !!byKey(it.key)).map(it => ({...it}));
+  for (const it of items) it.done = it.type === 'read' ? readItemDone(full, it, t) : it.type === 'flash' ? !!actOn('fq', it.key, t) : it.type === 'rev' ? (doneOn(full.rem[it.key], t) || !!actOn('rev', it.key, t)) : it.type === 'hw' ? (!!actOn('hw', it.key, t) || hwEnded(it.key, addDays(t, 1))) : false;
   return {date: t, rest: f.rest, items, min: items.reduce((n, it) => n + (+it.min || 0), 0)};
 }
 
+/* une ligne « lire » est faite quand ses leçons le sont (au plus tard ce jour-là) ; ancienne mission sans leçons : cours lu ce jour-là */
+function readItemDone(st, it, d) {
+  if (!it.ls) return st.read[it.key] === d || (d === today() && !!st.read[it.key]);
+  const L = lsDoneOf(st, it.key);
+  return it.ls.every(i => L[i] && L[i] <= d) || (!!st.read[it.key] && st.read[it.key] <= d);
+}
+
 /* ---------- révisions : historique, séries, crédits du jeu ---------- */
-const MINS = {cc: 30, ccr: 25, rev: 10, fiche: 5};
+const MINS = {cc: 30, ccr: 25, rev: 10, fiche: 5, ls: LS_P, fq: 10};
 function studyCtx() {
   const st = effective(), d0 = today(), cache = {};
   const missionOn = d => cache[d] || (cache[d] = d === d0 ? mission() : S.st.mis && S.st.mis[d] ? {rest: S.st.mis[d].rest, items: S.st.mis[d].items} : buildPlan(1, strip(st, d), d)[0]);
   const ratio = d => {
-    const m = missionOn(d), items = m.items.filter(it => it.type === 'read' || it.type === 'rev' || it.type === 'hw');
+    const m = missionOn(d), items = m.items.filter(it => it.type === 'read' || it.type === 'rev' || it.type === 'hw' || it.type === 'flash');
     if (m.rest || !items.length) return null;
-    const ok = items.filter(it => it.type === 'read' ? st.read[it.key] === d : it.type === 'hw' ? (!!actOn('hw', it.key, d) || hwEnded(it.key, addDays(d, 1))) : (doneOn(st.rem[it.key], d) || (st.fiche[it.key] && (st.fiche[it.key].last === d || st.fiche[it.key].d === d)))).length;
+    const ok = items.filter(it => it.type === 'read' ? readItemDone(st, it, d) : it.type === 'flash' ? !!actOn('fq', it.key, d) : it.type === 'hw' ? (!!actOn('hw', it.key, d) || hwEnded(it.key, addDays(d, 1))) : (doneOn(st.rem[it.key], d) || (st.fiche[it.key] && (st.fiche[it.key].last === d || st.fiche[it.key].d === d)))).length;
     return ok / items.length;
   };
   /* série : jours de mission complète d'affilée (repos neutres) */
@@ -284,8 +332,13 @@ function studyCtx() {
   let missionDays = 0; for (let x = GAME_START; x <= d0; x = addDays(x, 1)) if (ratio(x) === 1) missionDays++;
   /* événements d'étude datés, au plan ou hors plan */
   const ev = [];
-  const add = (id, ty, key, dd, s) => { if (dd >= GAME_START && dd <= d0 && byKey(key)) ev.push({id, t: ty, k: key, d: dd, base: MINS[ty], s}); };
-  for (const key in st.read) add('cc|' + key, 'cc', key, st.read[key]);
+  const add = (id, ty, key, dd, s, x) => { if (dd >= GAME_START && dd <= d0 && byKey(key)) ev.push({id, t: ty, k: key, d: dd, base: MINS[ty], s, ...(x || {})}); };
+  /* cours lu d'un coup : 10 par leçon (version 2.3) ; cours lu par leçons : les leçons ont déjà rapporté */
+  for (const key in st.read) if (!st.viaLs[key]) { const c = byKey(key); add('cc|' + key, 'cc', key, st.read[key], undefined, {base: LS_P * nLs(c), min: crsMin(c)}); }
+  for (const key in st.ls) { const c = byKey(key); for (const n in st.ls[key]) add(`ls|${key}|${n}`, 'ls', key, st.ls[key][n], undefined, {n: +n, min: lsMin(c, +n)}); }
+  /* questions éclair : 1 phéromone par bonne réponse, trois séries comptées par jour au plus */
+  const fqDay = {};
+  for (const a of S.st.log) if (a.t === 'fq' && a.d >= GAME_START && a.d <= d0) { fqDay[a.d] = (fqDay[a.d] || 0) + 1; if (fqDay[a.d] <= 3) ev.push({id: 'fq|' + a.id, t: 'fq', k: a.k, d: a.d, base: Math.max(1, +a.score || 0), min: 10, en: !!a.en}); }
   /* relecture d'un cours complet un autre jour : l'effort d'un cours entier, pas celui d'une fiche (une fois par cours et par jour) */
   for (const a of S.st.log) if (a.t === 'cc' && st.read[a.k] && a.d > st.read[a.k] && !ev.some(e => e.t === 'ccr' && e.k === a.k && e.d === a.d)) add(`cr|${a.k}|${a.d}`, 'ccr', a.k, a.d);
   for (const key in st.rem) { const R = st.rem[key] || {}; for (const s of ['3', '7', '14', '30', 'F']) if (R[s]) add(`rv|${key}|${s}`, 'rev', key, R[s], s); for (const x of R.x || []) add(`rv|${key}|x|${x}`, 'rev', key, x, 'x'); }
@@ -294,21 +347,41 @@ function studyCtx() {
   const minutes = {};
   for (const e of ev) {
     const m = missionOn(e.d);
-    e.planned = (e.t === 'hw' && (e.ws || e.d >= WS_FROM)) || m.items.some(it => it.key === e.k && (e.t === 'cc' ? it.type === 'read' : e.t === 'hw' ? it.type === 'hw' : it.type === 'rev')) || (e.t === 'cc' && freshOn(byKey(e.k), e.d));
-    if (e.t !== 'hw') e.en = !!S.st.log.find(a => a.k === e.k && a.d === e.d && a.en && (e.t === 'cc' || e.t === 'ccr' ? a.t === 'cc' : a.t === 'rev'));
-    const mm = minutes[e.d] || (minutes[e.d] = {on: 0, off: 0}); mm[e.planned ? 'on' : 'off'] += e.t === 'hw' ? e.min : e.base;
+    e.planned = (e.t === 'hw' && (e.ws || e.d >= WS_FROM)) || (e.t === 'fq' ? m.items.some(it => it.type === 'flash' && it.key === e.k)
+      : m.items.some(it => it.key === e.k && (e.t === 'cc' ? it.type === 'read' : e.t === 'ls' ? it.type === 'read' && (!it.ls || it.ls.includes(e.n)) : e.t === 'hw' ? it.type === 'hw' : it.type === 'rev'))) || ((e.t === 'cc' || e.t === 'ls') && freshOn(byKey(e.k), e.d));
+    if (e.t !== 'hw' && e.t !== 'fq') e.en = !!S.st.log.find(a => a.k === e.k && a.d === e.d && a.en && (e.t === 'cc' || e.t === 'ccr' ? a.t === 'cc' : e.t === 'ls' ? a.t === 'ls' && a.n === e.n : a.t === 'rev'));
+    const mm = minutes[e.d] || (minutes[e.d] = {on: 0, off: 0}); mm[e.planned ? 'on' : 'off'] += e.min != null ? e.min : e.base;
   }
   return {st, events: ev, streak, best, trail: Math.max(0.5, Math.min(1.1, trail)), rate7: rate(7), rate30: rate(30), missionDays, minutes, missionOn};
 }
 let pendingToasts = [];
+/* règle des 45 jours (EF-22, décision validée par Matt) : plus de 45 jours sans ouvrir l'appli, la colonie meurt et le jeu reprend
+   du prologue. Ce qui a été appris reste : planches du guide, bestiaire et collection (S.st.kept). */
+const ABSENT_MAX = 45 * 24 * HOUR;
+function keepKnowledge() {
+  if (!G) return;
+  const K = S.st.kept || (S.st.kept = {guide: [], best: [], coll: []}), add = (a, xs) => { for (const x of xs) if (!K[a].includes(x)) K[a].push(x); };
+  add('guide', Object.keys(GUIDE).filter(k => k !== 'zodarion' || (G.boss.zodarion && G.boss.zodarion.won)));
+  add('best', Object.keys(G.best || {})); add('coll', Object.keys(G.coll || {}));
+}
+function colonyDeath() {
+  keepKnowledge();
+  const days = Math.floor((gNow() - G.t) / (24 * HOUR));
+  S.st.dead = (S.st.dead || []).concat([{at: new Date().toISOString(), name: G.name, days, w: workers()}]).slice(-3);
+  S.st.deathNote = {name: G.name, days}; save();
+  try { localStorage.removeItem(GK); } catch (e) {}
+  G = null; S.forceFull = true;
+  if (typeof Scene !== 'undefined' && Scene.stop) Scene.stop();
+}
 function gameUpdate() {
   if (!S.idx) return;
   S.ctx = studyCtx();
+  if (G && gNow() - G.t > ABSENT_MAX) colonyDeath();
   if (!G) return;
   gSim(S.ctx);
   const lay = gTryLay(false); if (lay) pendingToasts.push(t('laid_toast', G.name, lay));
   const cr = gCredit(S.ctx.events, S.ctx.streak);
-  for (const e of cr.slice(-3)) pendingToasts.push(t('credit', e.p, e.t === 'hw' ? t('hw_label') : e.k + (e.t === 'cc' || e.t === 'ccr' ? '-CC' : '-Rev')) + (e.planned ? '' : ' ' + t('off_plan_note')));
+  for (const e of cr.slice(-3)) pendingToasts.push(t('credit', e.p, e.t === 'hw' ? t('hw_label') : e.t === 'fq' ? t('fq_label') : e.t === 'ls' ? `${e.k}-CC · ${t('ls_n', e.n + 1)}` : e.k + (e.t === 'cc' || e.t === 'ccr' ? '-CC' : '-Rev')) + (e.planned ? '' : ' ' + t('off_plan_note')));
   const qd = gQuests({...S.ctx, lang: lang()});
   for (const q of qd) pendingToasts.push(`${t('plate', q.plate)} · ${L(q.title)} ✓`);
   gSave();
@@ -409,20 +482,50 @@ const allHere = () => S.idx && S.idx.courses.every(c => S.st.have[c.id] === c.v)
 async function text(c) { return S.texts[c.id] || (S.texts[c.id] = await getEnc(courseUrl(c))); }
 
 /* ---------- lecteur ---------- */
-async function openDoc(id, kind, hl) {
+/* chronomètre de lecture d'une leçon : temps actif seulement (écran visible, une action au moins toutes les 3 minutes) */
+const RT = {on: false, acc: 0, last: 0};
+function rtStart() { RT.on = true; RT.acc = 0; RT.last = Date.now(); }
+function rtPoke() { if (!RT.on) return; const n = Date.now(); if (document.visibilityState === 'visible') RT.acc += Math.min(n - RT.last, 180000); RT.last = n; }
+['scroll', 'touchstart', 'keydown', 'pointerdown'].forEach(ev => addEventListener(ev, rtPoke, {passive: true}));
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') RT.last = Date.now(); else rtPoke(); });
+async function openDoc(id, kind, hl, ls) {
   const c = course(id); if (!c) return;
   if (S.view !== 'read') { S.prev = S.view; history.pushState({r: 1}, ''); }
-  S.view = 'read'; S.reader = {id, kind, hl: hl || '', busy: true}; render(); window.scrollTo(0, 0);
-  try { const d = await text(c); S.reader.html = kind === 'cc' ? d.cc : d.rev; }
+  const st = S.ctx ? S.ctx.st : effective(), dn = lsDoneOf(st, c.key);
+  const li = kind !== 'cc' || hl ? -1 : ls != null && ls !== '' ? Math.max(-1, Math.min(nLs(c) - 1, +ls)) : st.read[c.key] ? 0 : Math.max(0, nextLsIdx(c, dn));
+  S.view = 'read'; S.reader = {id, kind, hl: hl || '', busy: true, ls: li}; render(); window.scrollTo(0, 0);
+  try { const d = await text(c); S.reader.parts = kind === 'cc' ? d.cc.split('<!--lesson-->') : null; S.reader.html = kind === 'cc' ? d.cc : d.rev; }
   catch (e) { S.reader.err = navigator.onLine ? t('doc_err') : t('doc_off'); }
   S.reader.busy = false; render();
+  if (S.reader && S.reader.ls >= 0 && !lsDoneOf(st, c.key)[S.reader.ls]) rtStart(); else RT.on = false;
   const art = $('article');
   if (art) {
     art.querySelectorAll('table').forEach(t => { const w = document.createElement('div'); w.className = 'tw'; t.parentNode.insertBefore(w, t); w.appendChild(t); });
     art.querySelectorAll('a[href^="http"]').forEach(a => { a.target = '_blank'; a.rel = 'noopener'; });
     if (S.reader.hl) { const first = highlight(art, S.reader.hl); if (first) { first.scrollIntoView({block: 'center'}); return; } }
   }
-  const pos = S.st.pos[id + ':' + kind]; if (pos) window.scrollTo(0, pos);
+  const pos = S.st.pos[id + ':' + kind + (S.reader && S.reader.ls >= 0 ? ':' + S.reader.ls : '')]; if (pos) window.scrollTo(0, pos);
+}
+function lsGo(i) {
+  const R = S.reader; if (!R) return;
+  R.ls = i; render(); window.scrollTo(0, 0);
+  const c = course(R.id), st = effective();
+  const art = $('article'); if (art) art.querySelectorAll('table').forEach(tb => { if (tb.parentNode.className !== 'tw') { const w = document.createElement('div'); w.className = 'tw'; tb.parentNode.insertBefore(w, tb); w.appendChild(tb); } });
+  if (i >= 0 && !lsDoneOf(st, c.key)[i]) rtStart(); else RT.on = false;
+}
+function lsDone() {
+  const R = S.reader; if (!R || R.ls < 0) return;
+  const c = course(R.id), d = today(), i = R.ls;
+  if (S.st.log.some(a => a.t === 'ls' && a.k === c.key && a.n === i)) return;
+  rtPoke();
+  const secs = Math.round(RT.acc / 1000), words = c.lw ? c.lw[i] : 0;
+  if (RT.on && words && secs >= 30) { const wpm = words / (secs / 60); if (wpm >= 50 && wpm <= 600) { S.st.pace = (S.st.pace || []).concat([[words, secs]]).slice(-12); } }
+  RT.on = false;
+  S.st.log.push({id: rid(), t: 'ls', k: c.key, n: i, d, ts: Date.now(), en: lang() === 'en'});
+  save();
+  const st = effective();
+  toast(st.read[c.key] ? t('ls_course_done', c.key) : t('ls_noted', i + 1, nLs(c)));
+  gameUpdate(); render(); window.scrollTo(0, document.body.scrollHeight);
 }
 function closeDoc() { S.view = S.prev || 'home'; S.reader = null; render(); window.scrollTo(0, 0); }
 const ACC = {a: '[aàâä]', e: '[eéèêë]', i: '[iîï]', o: '[oôö]', u: '[uùûü]', c: '[cç]'};
@@ -481,11 +584,13 @@ function hdr(title, sub) {
   return `<header class="top"><div class="row"><h1>${title}</h1><span class="chip ${on ? '' : 'off'}">${on ? t('online') : t('offline')}</span><button class="langb${S.peek ? ' on' : ''}" data-act="peek" aria-label="${esc(t('peek_t'))}">${lang() === 'en' ? 'FR' : 'EN'}</button></div>${sub || ''}</header>`;
 }
 function statusLine(c, st) {
-  const r = st.read[c.key], f = st.fiche[c.key];
-  return (r ? t('read_on', fmtD(r)) : t('not_read')) + (f ? t('sheet_on', fmtD(f.last)) : '');
+  const r = st.read[c.key], f = st.fiche[c.key], dn = Object.keys(lsDoneOf(st, c.key)).length;
+  return (r ? t('read_on', fmtD(r)) : dn ? t('ls_prog', dn, nLs(c)) : t('not_read')) + ` · ${t('ls_count', nLs(c), crsMin(c))}` + (f ? t('sheet_on', fmtD(f.last)) : '');
 }
+const lsShort = ls => 'L' + (ls[0] + 1) + (ls.length > 1 ? '–' + (ls[ls.length - 1] + 1) : '');
+const lsLabel = (c, ls) => ls.length > 1 ? t('ls_range', ls[0] + 1, ls[ls.length - 1] + 1, nLs(c)) : t('ls_one', ls[0] + 1, nLs(c));
 function gain(it) {
-  const base = it.type === 'read' ? 30 : it.type === 'hw' ? HW_BASE : 10, v = Math.round(base * comboMult(S.ctx ? S.ctx.streak : 0) * (lang() === 'en' ? EN_BONUS : 1));
+  const base = it.type === 'read' ? LS_P * (it.ls ? it.ls.length : nLs(byKey(it.key))) : it.type === 'hw' ? HW_BASE : 10, v = Math.round(base * comboMult(S.ctx ? S.ctx.streak : 0) * (lang() === 'en' ? EN_BONUS : 1));
   return `<em class="gain">${ICON.P}+${v}</em>`;
 }
 function homeView() {
@@ -497,17 +602,19 @@ function homeView() {
       return `<div class="item ${it.done ? 'done' : ''}"><div class="ico">✎</div><div class="t"><b>${esc(h.title)}</b><span>${esc(h.mat)}${h.due ? ' · ' + t('hw_due', fmtD(h.due)) : ''} · ${it.min} min ${it.done ? '' : gain(it)}</span></div>
         ${it.done ? '<span class="okmark">✓</span>' : `<button class="btn small primary" data-act="hwdone" data-id="${esc(h.id)}" data-min="${it.min}">${t('hw_btn')}</button>`}</div>`;
     }
+    if (it.type === 'flash') return `<div class="item ${it.done ? 'done' : ''}"><div class="ico">⚡</div><div class="t"><b>${t(it.key === 'am' ? 'fq_am' : 'fq_pm')}</b><span>${t('fq_sub')} · ${it.min} min ${it.done ? '' : gain(it)}</span></div>
+      ${it.done ? '<span class="okmark">✓</span>' : `<button class="btn small primary" data-act="flash" data-k="${it.key}">${t('fq_go')}</button>`}</div>`;
     const c = byKey(it.key); if (!c) return '';
-    const doc = it.type === 'read' ? c.key + '-CC' : c.key + '-Rev', what = it.type === 'read' ? t(it.veille ? 'veille_read' : 'first_read') : stageTxt(it.stage);
+    const doc = it.type === 'read' ? c.key + '-CC' : c.key + '-Rev', what = it.type === 'read' ? (it.ls ? lsLabel(c, it.ls) : t(it.veille ? 'veille_read' : 'first_read')) + (it.veille ? ' · ' + t('veille_read') : '') : stageTxt(it.stage);
     return `<div class="item ${it.done ? 'done' : ''}"><div class="ico">${it.type === 'read' ? '❧' : '↻'}</div><div class="t"><b>${esc(doc)}</b><span>${esc(what)} · ${it.min} min${it.late ? `<span class="tag">${t('late')}</span>` : ''} ${it.done ? '' : gain(it)}</span></div>
-      ${it.done ? '<span class="okmark">✓</span>' : `<button class="btn small primary" data-act="open" data-id="${c.id}" data-k="${it.type === 'read' ? 'cc' : 'rev'}">${t('read_btn')}</button>`}</div>`;
+      ${it.done ? '<span class="okmark">✓</span>' : `<button class="btn small primary" data-act="open" data-id="${c.id}" data-k="${it.type === 'read' ? 'cc' : 'rev'}"${it.type === 'read' && it.ls ? ` data-ls="${(it.ls.find(i => !lsDoneOf(st, c.key)[i]) != null ? it.ls.find(i => !lsDoneOf(st, c.key)[i]) : it.ls[0])}"` : ''}>${t('read_btn')}</button>`}</div>`;
   }).join('') : `<p class="muted">${t('nothing_today')}</p>`;
   // cours de la veille arrivé après le calcul de la mission : en plus, compté au planning
   const fr = !m.rest && dayKind(today()) !== 'sunday' && !m.items.some(it => it.type === 'read' && !it.done) ? S.idx.courses.filter(c => !st.read[c.key] && freshOn(c, today())).sort((a, b) => (a.t || '').localeCompare(b.t || ''))[0] : null;
-  const extra = fr ? `<div class="item"><div class="ico">❧</div><div class="t"><b>${esc(fr.key)}-CC</b><span>${t('veille_new')} · ${MIN_READ} min ${gain({type: 'read'})}</span></div><button class="btn small primary" data-act="open" data-id="${fr.id}" data-k="cc">${t('read_btn')}</button></div>` : '';
+  const extra = fr ? `<div class="item"><div class="ico">❧</div><div class="t"><b>${esc(fr.key)}-CC</b><span>${t('veille_new')} · ${crsMin(fr)} min ${gain({type: 'read', key: fr.key})}</span></div><button class="btn small primary" data-act="open" data-id="${fr.id}" data-k="cc">${t('read_btn')}</button></div>` : '';
   const engDone = G && G.eng[today()];
   const eng = G ? `<div class="item ${engDone ? 'done' : ''}"><div class="ico">${ICON.N}</div><div class="t"><b>${t('eng_item')}</b><span>${t('eng_sub')}</span></div>${engDone ? '<span class="okmark">✓</span>' : `<button class="btn small primary" data-act="fn">${t('read_btn')}</button>`}</div>` : '';
-  const days = next.map(d => `<li><b>${esc(dayShort(d.date))}</b><span>${d.rest ? t('rest') : d.items.length ? d.items.map(it => esc(it.type === 'hw' ? t('hw_short', it.min) : it.type === 'veille' ? t('veille_short') : it.type === 'read' ? it.key + '-CC' : it.key + '-Rev')).join(', ') : t('nothing')}</span></li>`).join('');
+  const days = next.map(d => `<li><b>${esc(dayShort(d.date))}</b><span>${d.rest ? t('rest') : d.items.length ? d.items.map(it => esc(it.type === 'hw' ? t('hw_short', it.min) : it.type === 'veille' ? t('veille_short') : it.type === 'flash' ? t('fq_short') : it.type === 'read' ? it.key + '-CC' + (it.ls ? ' ' + lsShort(it.ls) : '') : it.key + '-Rev')).join(', ') : t('nothing')}</span></li>`).join('');
   const inst = S.inst && !matchMedia('(display-mode: standalone)').matches ? `<div class="banner"><b>${t('install')}</b><button class="btn small primary" data-act="install">${t('install_btn')}</button></div>` : '';
   const dl = S.dl ? `<div class="banner"><b>${t('dl_prog')}<span id="dl">${S.dl.n} / ${S.dl.of}</span></b></div>`
     : !allHere() ? `<div class="banner"><b>${navigator.onLine ? t('dl_miss') : t('dl_miss_off')}</b>${navigator.onLine ? `<button class="btn small" data-act="fetch">${t('dl_btn')}</button>` : ''}</div>` : '';
@@ -516,6 +623,7 @@ function homeView() {
       ${m.items.length ? `<div class="prog"><i style="width:${Math.round(100 * done / m.items.length)}%"></i></div>` : ''}${items}${extra}${eng}
       ${m.items.length && done === m.items.length ? `<p class="small" style="margin:10px 0 0">${t('mission_done')}</p>` : ''}</section>
     ${wsCard(false)}
+    ${dayKind(today()) === 'sunday' ? '' : fqCard()}
     <section class="card"><h2>${t('next_days')}</h2><ul class="days">${days}</ul></section>
     <p class="muted small center">${t('courses_of', esc(fmtD(S.idx.built.slice(0, 10))), allOffline() ? t('all_offline') : allHere() ? t('sw_wait') : t('dl_incomplete'))}</p></main>`;
 }
@@ -538,8 +646,20 @@ function coursesView() {
 }
 function readerView() {
   const R = S.reader, c = course(R.id), st = effective(), td = today();
-  let foot = '';
-  if (!R.busy && !R.err) {
+  let foot = '', nav = '';
+  const lessonMode = R.kind === 'cc' && R.ls >= 0 && R.parts && R.parts.length > 1;
+  if (R.kind === 'cc' && R.parts && R.parts.length > 1) {
+    const dn = lsDoneOf(st, c.key), read = !!st.read[c.key];
+    nav = `<div class="lsnav">${R.parts.map((_, i) => `<button class="lsp${i === R.ls ? ' on' : ''}${dn[i] || read ? ' ok' : ''}" data-act="lsgo" data-i="${i}" aria-label="${esc(t('ls_n', i + 1))}">${dn[i] || read ? '✓' : i + 1}</button>`).join('')}<button class="lsp all${R.ls < 0 ? ' on' : ''}" data-act="lsgo" data-i="-1">${t('ls_all')}</button></div>`
+      + (lessonMode ? `<p class="lshead">${t('ls_of', R.ls + 1, R.parts.length)} · ≈ ${lsMin(c, R.ls)} min${c.lt && c.lt[R.ls] ? ' · ' + esc(c.lt[R.ls]) : ''}</p>` : '');
+  }
+  if (!R.busy && !R.err && lessonMode) {
+    const i = R.ls, dn = lsDoneOf(st, c.key), mine = S.st.log.find(a => a.t === 'ls' && a.k === c.key && a.n === i);
+    const nx = i + 1 < R.parts.length ? `<button class="btn ${dn[i] ? 'primary' : ''} wide" data-act="lsgo" data-i="${i + 1}">${t('ls_next', i + 2)}</button>` : '';
+    foot = dn[i] || st.read[c.key] ? `<p class="done">${dn[i] ? t('ls_done_on', esc(fmtD(dn[i]))) : t('cc_done', esc(fmtD(st.read[c.key])))}</p>${mine && mine.d === td ? `<p class="center"><button class="link" data-act="lsundo" data-i="${i}">${t('undo')}</button></p>` : ''}${nx}`
+      : `<button class="btn primary wide" data-act="lsdone">${t('ls_did', i + 1)}</button>${nx && !mission().items.some(x => x.type === 'read' && x.key === c.key && x.ls && x.ls.includes(i + 1)) ? `<p class="center muted small">${t('ls_then')}</p>` : ''}`;
+    if (st.read[c.key] || i + 1 >= R.parts.length) foot += `<p class="center"><button class="btn" data-act="open" data-id="${c.id}" data-k="rev">${t('to_sheet')}</button></p>`;
+  } else if (!R.busy && !R.err) {
     if (R.kind === 'cc') {
       const r = st.read[c.key], mine = actOn('cc', c.key, td);
       const undoB = mine && !mine.sent ? `<p class="center"><button class="link" data-act="undo" data-t="cc" data-key="${esc(c.key)}">${t('undo')}</button></p>` : '';
@@ -557,7 +677,7 @@ function readerView() {
   return `<div class="rbar"><button data-act="back" aria-label="Back">←</button><div class="ttl">${esc(c.key)} · ${R.kind === 'cc' ? t('full_course') : t('sheet')}</div>
     <button data-act="fs" data-d="-1" aria-label="A-">A−</button><button data-act="fs" data-d="1" aria-label="A+">A+</button><button data-act="theme" aria-label="Theme"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg></button><i class="pbar"></i></div>
     <div class="rhead"><div class="k" style="--mc:${c.color}">${esc(c.mat)} · ${R.kind === 'cc' ? t('full_course') : t('rev_sheet')}</div><h2>${esc(R.kind === 'cc' ? c.title : c.key + '-Rev')}</h2></div>
-    <article lang="fr">${R.busy ? `<p class="muted">${t('opening')}</p>` : R.err ? `<p>${esc(R.err)}</p>` : R.html}</article><div class="rfoot">${foot}</div>`;
+    ${nav}<article lang="fr">${R.busy ? `<p class="muted">${t('opening')}</p>` : R.err ? `<p>${esc(R.err)}</p>` : lessonMode ? R.parts[R.ls] : R.html}</article><div class="rfoot">${foot}</div>`;
 }
 function hwCard() {
   const list = hwList().slice().sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999') || (+a.ord || 0) - (+b.ord || 0));
@@ -890,6 +1010,7 @@ function moreView() {
       <button class="entry" data-act="guide"><span class="pl">${t('guide')}</span><b>${Object.keys(GUIDE).length}</b><i>${lang() === 'fr' ? 'planches naturalistes' : 'naturalist plates'}</i></button>
       <button class="entry" data-act="journal"><span class="pl">${t('journal')}</span><b>${QUESTS.filter(q => G.q.done[q.id]).length}/${QUESTS.length}</b><i>${t('chapter1')}</i></button>` : ''}
       ${G ? `<button class="entry" data-act="sudden"><span class="pl">${t('sd_t')}</span><b>${sdAvail().length}</b><i>${t('sd_sub')}</i></button>` : ''}
+      <button class="entry" data-act="flash" data-k="x"><span class="pl">⚡ ${t('fq_t')}</span><b>${S.st.log.filter(a => a.t === 'fq' && a.d === today()).length}</b><i>${t('fq_menu')}</i></button>
       <button class="entry" data-act="hwlist"><span class="pl">${t('hw_t')}</span><b>${hwList().filter(h => !hwEnded(h.id)).length}</b><i>${t('hw_sub2')}</i></button></div>
     ${S.showHw ? hwCard() : ''}
     ${ideasCard()}
@@ -992,7 +1113,13 @@ document.addEventListener('click', async e => {
   const a = el.dataset.act;
   if (!['sent', 'lock', 'letsgo', 'hwend', 'idea_del', 'mine_del'].includes(a)) S.conf = '';
   if (a === 'nav') { if (S.over) { S.over = null; renderOver(); } closeSheet(); S.view = el.dataset.v; S.reader = null; S.res = S.view === 'courses' ? S.res : null; gameUpdate(); render(); window.scrollTo(0, 0); }
-  else if (a === 'open') { if (S.over) { S.over = null; renderOver(); } openDoc(el.dataset.id, el.dataset.k, el.dataset.hl ? S.q.trim() : ''); }
+  else if (a === 'open') { if (S.over) { S.over = null; renderOver(); } openDoc(el.dataset.id, el.dataset.k, el.dataset.hl ? S.q.trim() : '', el.dataset.ls); }
+  else if (a === 'lsgo') lsGo(Number(el.dataset.i));
+  else if (a === 'lsdone') lsDone();
+  else if (a === 'lsundo') { const R = S.reader, c = R && course(R.id), i = S.st.log.findIndex(x => x.t === 'ls' && c && x.k === c.key && x.n === Number(el.dataset.i) && x.d === today()); if (i >= 0) { S.st.log.splice(i, 1); save(); toast(t('undone')); gameUpdate(); render(); } }
+  else if (a === 'flash') fqOpen(el.dataset.k);
+  else if (a === 'fqans') fqAnswer(Number(el.dataset.j));
+  else if (a === 'fqnext') fqNext();
   else if (a === 'back') history.back();
   else if (a === 'done') act(el.dataset.t, el.dataset.key);
   else if (a === 'hwlist') { S.showHw = !S.showHw; render(); }
@@ -1075,7 +1202,7 @@ document.addEventListener('submit', e => {
   }
   if (f.dataset.form === 'queen') {
     const n = (f.qn.value || '').trim().slice(0, 24) || 'Cruenta';
-    G = newGame(n); G.prologue = true;
+    G = newGame(n); G.prologue = true; delete S.st.deathNote; save();
     // une colonie démarre sans phéromone : l'historique de révision est gardé, mais rien n'est crédité après coup (aussi pour la nouvelle partie de la 2.4)
     for (const e of studyCtx().events) G.led[e.id] = {p: 0, d: e.d, pre: 1};
     gLog('start', `${n} and her eight daughters, under the stone.`, `${n} et ses huit filles, sous la pierre.`); gSave();
@@ -1111,7 +1238,7 @@ window.addEventListener('scroll', () => {
   if (S.view !== 'read' || !S.reader) return;
   const h = document.documentElement, pb = $('.pbar');
   if (pb) pb.style.width = Math.min(100, Math.round(100 * h.scrollTop / Math.max(1, h.scrollHeight - h.clientHeight))) + '%';
-  clearTimeout(scrollT); scrollT = setTimeout(() => { if (S.reader) { S.st.pos[S.reader.id + ':' + S.reader.kind] = Math.round(window.scrollY); save(); } }, 400);
+  clearTimeout(scrollT); scrollT = setTimeout(() => { if (S.reader) { S.st.pos[S.reader.id + ':' + S.reader.kind + (S.reader.ls >= 0 ? ':' + S.reader.ls : '')] = Math.round(window.scrollY); save(); } }, 400);
 }, {passive: true});
 window.addEventListener('popstate', () => {
   if (S.over && S.over.kind !== 'prologue') { if (S.over.kind === 'battle') Battle.stop(); S.over = null; renderOver(); S.forceFull = S.view === 'colony'; render(); return; }

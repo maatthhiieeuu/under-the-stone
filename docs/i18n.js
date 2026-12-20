@@ -1,6 +1,23 @@
 'use strict';
 /* Textes de l'interface : anglais par défaut (Matt travaille son anglais en jouant), français au bouton FR. */
 const TX = {
+  // version 2.3 : leçons courtes et questions éclair
+  ls_n: ['Lesson {0}', 'Leçon {0}'], ls_of: ['Lesson {0} of {1}', 'Leçon {0} sur {1}'], ls_all: ['Whole course', 'Tout le cours'], ls_next: ['Lesson {0} →', 'Leçon {0} →'],
+  ls_did: ['I have read lesson {0}', 'J’ai lu la leçon {0}'], ls_then: ['The next lesson can wait for another day.', 'La leçon suivante peut attendre un autre jour.'],
+  ls_done_on: ['Lesson read on {0}.', 'Leçon lue le {0}.'], ls_noted: ['Lesson {0} of {1} read.', 'Leçon {0} sur {1} lue.'],
+  ls_course_done: ['{0}: every lesson read. Your reviews start now.', '{0} : toutes les leçons sont lues. Tes rappels commencent.'],
+  ls_prog: ['{0}/{1} lessons read', '{0}/{1} leçons lues'], ls_count: ['{0} lessons · about {1} min', '{0} leçons · environ {1} min'],
+  ls_range: ['Lessons {0} to {1} of {2}', 'Leçons {0} à {1} sur {2}'], ls_one: ['Lesson {0} of {1}', 'Leçon {0} sur {1}'],
+  fq_t: ['Quick questions', 'Questions éclair'], fq_am: ['Morning quick questions', 'Questions éclair du matin'], fq_pm: ['Evening quick questions', 'Questions éclair du soir'],
+  fq_sub: ['10 questions on courses you have read', '10 questions sur les cours déjà lus'], fq_go: ['Start', 'Lancer'], fq_short: ['quick questions', 'questions éclair'], fq_label: ['quick questions', 'questions éclair'],
+  fq_pm_wait: ['The evening series opens at {0}:00.', 'La série du soir s’ouvre à {0} h.'],
+  fq_none: ['Read a course first: the questions only cover courses you have read.', 'Lis d’abord un cours : les questions portent seulement sur les cours déjà lus.'],
+  fq_end: ['{0} right answers. Each one feeds the colony.', '{0} bonnes réponses. Chacune nourrit la colonie.'],
+  fq_cap: ['Only three series count each day: this one is for practice.', 'Seules trois séries comptent par jour : celle-ci sert à t’entraîner.'],
+  fq_why: ['Testing yourself is what helps memory most.', 'Se tester est ce qui aide le plus la mémoire.'], fq_finish: ['See my score', 'Voir mon score'],
+  fq_extra: ['Ten questions on the courses you have already read, whenever you want: each right answer brings a pheromone.', 'Dix questions sur les cours déjà lus, quand tu veux : chaque bonne réponse rapporte une phéromone.'],
+  fq_today: ['{0} series today', '{0} série(s) aujourd’hui'], fq_menu: ['ten questions on the courses you have read', 'dix questions sur les cours déjà lus'],
+  dead_note: ['{0}’s colony died after {1} days without you. What you learned stays: the guide, the bestiary and the collection.', 'La colonie de {0} est morte après {1} jours sans toi. Ce que tu as appris reste : le guide, le bestiaire et la collection.'],
   // version 2.2.4 : centre « Diplôme »
   nav_grad: ['Degree', 'Diplôme'], g_sub: ['Deadlines, reminders and progress toward your degree', 'Échéances, rappels et progression vers ton diplôme'],
   g_keys: ['Key dates', 'Dates clés'], g_nextcourse: ['Next class day', 'Prochain jour de cours'], g_exams1: ['Exams', 'Partiels'], g_exams2: ['End-of-year exams', 'Partiels de fin d’année'],

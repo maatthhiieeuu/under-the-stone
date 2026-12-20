@@ -78,7 +78,7 @@ def build(key, meta):
     courses, seen = [], set()
     for c in sorted(src['courses'], key=order):
         k = c['key']
-        title, cc = render.cc_html(c['md'])
+        title, cc, lw, lt = render.cc_lessons(c['md'])
         body = {'key': k, 'cc': cc, 'rev': render.fiche_html(c['fiche']), 'quiz': c['fiche'].get('quiz') or []}
         v = hashlib.sha256(json.dumps(body, ensure_ascii=False).encode()).hexdigest()[:12]
         cid = render.slug(k)
@@ -86,7 +86,7 @@ def build(key, meta):
         seen.add(cid)
         open(os.path.join(DATA, 'c', cid + '.enc'), 'wb').write(seal(key, body))
         m = render.mat(k)
-        courses.append({'id': cid, 'key': k, 'mat': m, 'title': title.split(' · ', 1)[-1], 'color': render.COL.get(m, '#3b2a8f'), 'v': v, 't': c.get('t', ''), 'nq': len(c['fiche'].get('quiz') or [])})
+        courses.append({'id': cid, 'key': k, 'mat': m, 'title': title.split(' · ', 1)[-1], 'color': render.COL.get(m, '#3b2a8f'), 'v': v, 't': c.get('t', ''), 'nq': len(c['fiche'].get('quiz') or []), 'lw': lw, 'lt': [x[:70] for x in lt]})
     for f in os.listdir(os.path.join(DATA, 'c')):
         if f.endswith('.enc') and f[:-4] not in seen:
             os.remove(os.path.join(DATA, 'c', f))

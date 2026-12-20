@@ -336,3 +336,11 @@ nav.tabs button{font-size:12px}
 .wsd{margin:10px 0}.wsd summary{cursor:pointer;font-weight:600}.wsw{padding:8px 0;border-top:1px solid var(--line)}.wsw p{margin:4px 0}
 .wsper{display:flex;justify-content:space-between;align-items:center;margin-top:12px}.wsper .num{display:flex;align-items:center;gap:10px}.wsper .num b{min-width:22px;text-align:center;font-size:18px}
 .bres .langb.bresl{float:right;margin:0 0 6px 8px}
+/* version 2.3 : leçons courtes */
+.lsnav { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 16px 0; max-width: 760px; margin: 0 auto; }
+.lsp { min-width: 38px; height: 34px; border: 1.5px solid var(--line); border-radius: 99px; background: var(--card); color: var(--ink2); font-family: var(--serif); font-size: 16px; padding: 0 10px; }
+.lsp.on { border-color: var(--red); color: var(--red); font-weight: 600; }
+.lsp.ok { color: var(--ok); }
+.lsp.ok.on { color: var(--red); }
+.lsp.all { font-size: 14px; }
+.lshead { max-width: 760px; margin: 8px auto 0; padding: 0 16px; color: var(--ink2); font-size: 15px; font-style: italic; }

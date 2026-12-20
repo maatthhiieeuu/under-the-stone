@@ -172,7 +172,7 @@ function sheetBody() {
 function sheetInner() { return `<button class="x" data-act="closesheet" aria-label="Close">×</button>${peekBtn('shl')}${sheetBody()}`; }
 function overInner() {
   const k = S.over.kind;
-  const body = k === 'lesson' ? pageLesson() : k === 'guide' ? pageGuide() : k === 'journal' ? pageJournal() : k === 'prologue' ? pagePrologue() : k === 'battle' ? pageBattle() : k === 'sudden' ? pageSudden() : '';
+  const body = k === 'lesson' ? pageLesson() : k === 'guide' ? pageGuide() : k === 'journal' ? pageJournal() : k === 'prologue' ? pagePrologue() : k === 'battle' ? pageBattle() : k === 'sudden' ? pageSudden() : k === 'flash' ? pageFlash() : '';
   return (k === 'prologue' || k === 'battle' ? '' : `<button class="back" data-act="closeover" aria-label="Back">←</button>`) + (k === 'prologue' || k === 'battle' ? '' : peekBtn('ovl')) + `<div class="page">${body}</div>`;
 }
 function openSheet(kind, o) { S.sheet = {kind, ...o}; renderSheet(); }
@@ -237,7 +237,8 @@ function pageJournal() {
     <h3>${lang() === 'fr' ? 'Carnet' : 'Notebook'}</h3><ul class="log">${G.log.slice(0, 40).map(l => `<li><span class="muted small">${fmt(l.ts)}</span> ${esc(lang() === 'fr' ? l.fr : l.en)}</li>`).join('')}</ul>`;
 }
 function pagePrologue() {
-  return `<div class="pl">${t('chapter1')}</div><h1>${esc(L(PROLOGUE.title))}</h1><img class="keyart" src="img/key.jpg" alt="">
+  const dn = S.st.deathNote;
+  return `<div class="pl">${t('chapter1')}</div><h1>${esc(L(PROLOGUE.title))}</h1>${dn ? `<p class="warn">${t('dead_note', esc(dn.name), dn.days)}</p>` : ''}<img class="keyart" src="img/key.jpg" alt="">
     <p class="lesson">${esc(L(PROLOGUE.text))}</p><form data-form="queen"><p><b>${esc(L(PROLOGUE.ask))}</b></p>
     <input name="qn" maxlength="24" value="Cruenta" aria-label="${esc(t('name_ph'))}" autocomplete="off"><button class="btn primary wide">${t('begin')}</button></form>
     <p class="center"><button class="langb" data-act="lang">${lang() === 'fr' ? 'EN' : 'FR'}</button></p>`;
