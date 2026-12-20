@@ -125,7 +125,7 @@ function majCard() {
   const w = workers(), lv = sdLevel(), k = majCheck(), grow = G.brood.filter(b => b.maj).length;
   if (w < 15 && !grow && !G.pop.major) return '';
   const row = (ok, txt) => `<li class="${ok ? 'ok' : ''}">${ok ? '✓' : '○'} ${txt}</li>`;
-  return `<section class="card maj"><h3>${t('maj_t')}</h3><p class="muted small">${t('maj_d')}</p>
+  return `<section class="card maj"><h3>${t('mo_t')}</h3><p class="muted small">${t('mo_d')}</p>
     <ul class="chk">${row(w >= MAJOR_MIN, t('maj_w', w, MAJOR_MIN))}${row(lv >= MAJ_SD.n, t('maj_sd', lv, MAJ_SD.n, MAJ_SD.lv))}</ul>
     <p class="small">${t('maj_cost', MAJ_COST.P, MAJ_COST.N, MAJ_COST.F)}</p>${grow ? `<p class="small"><b>${t('maj_prog', grow)}</b></p>` : ''}
     <button class="btn ${k.ok ? 'primary' : ''} wide" data-act="majord"${k.ok ? '' : ' disabled'}>${t('maj_btn')}</button>

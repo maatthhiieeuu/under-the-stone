@@ -2,7 +2,7 @@
 /* Sous la pierre (Under the Stone) — l'appli de poche de Matt : ses cours du Master lisibles sans réseau,
    et la colonie de Camponotus cruentatus que ses révisions font vivre. Les cours sont chiffrés (AES-GCM) ;
    la clé reste dans le téléphone. Depuis la 2.2.7 (19/12/2026), Under the Stone est la seule appli : Sentinelles et l'univers d'Orsel sont supprimés. */
-const APP_V = '2.4.0';
+const APP_V = '2.5.0';
 
 /* ---------- outils ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -62,7 +62,7 @@ async function keepOffline(url, r) {
 async function getJSON(url) { const r = await fetch(url, {cache: 'no-store'}); if (!r.ok) throw new Error('HTTP ' + r.status); if (url.startsWith('data/')) await keepOffline(url, r.clone()); return r.json(); }
 async function getEnc(url, key = S.key) { const r = await fetch(url); if (!r.ok) throw new Error('HTTP ' + r.status); if (url.startsWith('data/')) await keepOffline(url, r.clone()); return openBuf(key, await r.arrayBuffer()); }
 const allOffline = () => allHere() && !!(navigator.serviceWorker && navigator.serviceWorker.controller);
-const courseUrl = c => `data/c/${c.id}.enc?v=${c.v}`;
+const courseUrl = c => c.drop ? `data/drop/${c.drop}.enc` : `data/c/${c.id}.enc?v=${c.v}`;
 const course = id => S.idx.courses.find(c => c.id === id);
 const byKey = k => S.idx.courses.find(c => c.key === k);
 
@@ -384,6 +384,7 @@ function colonyDeath() {
 }
 function gameUpdate() {
   if (!S.idx) return;
+  if (!S.ghTried && S.st.gh && S.st.gh.tok && typeof ghSave === 'function') { S.ghTried = true; setTimeout(() => ghSave(false), 5000); }   // sauvegarde GitHub du jour
   S.ctx = studyCtx();
   if (G && gNow() - G.t > ABSENT_MAX) colonyDeath();
   if (!G) return;
@@ -391,6 +392,8 @@ function gameUpdate() {
   const lay = gTryLay(false); if (lay) pendingToasts.push(t('laid_toast', G.name, lay));
   const cr = gCredit(S.ctx.events, S.ctx.streak);
   for (const e of cr.slice(-3)) pendingToasts.push(t('credit', e.p, e.t === 'hw' ? t('hw_label') : e.t === 'fq' ? t('fq_label') : e.t === 'ls' ? `${e.k}-CC · ${t('ls_n', e.n + 1)}` : e.k + (e.t === 'cc' || e.t === 'ccr' ? '-CC' : '-Rev')) + (e.planned ? '' : ' ' + t('off_plan_note')));
+  const xr = expResolve(); if (xr) pendingToasts.push(t('exp_toast', L(zoneById(xr.z).name), xr.F) + (xr.find ? ' · ' + t('exp_find', L((COLL[xr.find] || BEST[xr.find]).name)) : ''));
+  const c0 = Object.keys(G.coll).length; collWorld(); if (Object.keys(G.coll).length > c0) pendingToasts.push(t('coll_new'));
   for (const m of msCheck()) pendingToasts.push(founding() ? t('ms_done_q', t(m.k === 'read' ? 'ms_read' : 'ms_fq')) : t('ms_done_toast', MS_NEC, t(m.k === 'read' ? 'ms_read' : 'ms_fq')));
   const qd = gQuests({...S.ctx, lang: lang()});
   for (const q of qd) pendingToasts.push(`${t('plate', q.plate)} · ${L(q.title)} ✓`);
@@ -446,6 +449,7 @@ async function unlock(pass) {
     try { idx = await getEnc('data/index.enc', key); } catch (e) { if (e.name === 'OperationError') throw new Error('pass'); throw e; }
     S.key = key; S.idx = idx;
     S.st.k = b64(new Uint8Array(await crypto.subtle.exportKey('raw', key))); S.st.built = meta.built; save();
+    if (typeof dropMerge === 'function') await dropMerge();          // cours déposés par la tâche du matin
     S.busy = false; S.view = 'colony'; render(); fetchAll();
   } catch (e) {
     S.busy = false;
@@ -457,6 +461,7 @@ async function openIndex() {
   try {
     S.key = await crypto.subtle.importKey('raw', unb64(S.st.k), 'AES-GCM', true, ['decrypt']);
     S.idx = await getEnc('data/index.enc');
+    if (typeof dropMerge === 'function') await dropMerge();
   } catch (e) {
     if (e.name === 'OperationError') { S.st.k = ''; save(); S.key = null; S.lockErr = t('new_pass'); }
     else S.err = t('not_here');
@@ -472,6 +477,7 @@ async function checkUpdate(manual) {
       const idx = await getEnc('data/index.enc');
       const changed = meta.built !== S.st.built;
       S.idx = idx; S.st.built = meta.built; save(); S.texts = {}; S.plain = {};
+      if (typeof dropMerge === 'function') await dropMerge();
       render(); await fetchAll();
       if (manual) toast(changed ? t('updated') : t('up_to_date'));
     }
@@ -495,7 +501,10 @@ async function fetchAll() {
   render();
 }
 const allHere = () => S.idx && S.idx.courses.every(c => S.st.have[c.id] === c.v);
-async function text(c) { return S.texts[c.id] || (S.texts[c.id] = await getEnc(courseUrl(c))); }
+async function text(c) {
+  if (c.drop && !S.texts[c.id]) S.texts[c.id] = (await dropOpen(c.drop)).body;     // cours déposé par la tâche du matin (drop.js)
+  return S.texts[c.id] || (S.texts[c.id] = await getEnc(courseUrl(c)));
+}
 
 /* ---------- lecteur ---------- */
 /* chronomètre de lecture d'une leçon : temps actif seulement (écran visible, une action au moins toutes les 3 minutes) */
@@ -693,7 +702,7 @@ function readerView() {
   return `<div class="rbar"><button data-act="back" aria-label="Back">←</button><div class="ttl">${esc(c.key)} · ${R.kind === 'cc' ? t('full_course') : t('sheet')}</div>
     <button data-act="fs" data-d="-1" aria-label="A-">A−</button><button data-act="fs" data-d="1" aria-label="A+">A+</button><button data-act="theme" aria-label="Theme"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg></button><i class="pbar"></i></div>
     <div class="rhead"><div class="k" style="--mc:${c.color}">${esc(c.mat)} · ${R.kind === 'cc' ? t('full_course') : t('rev_sheet')}</div><h2>${esc(R.kind === 'cc' ? c.title : c.key + '-Rev')}</h2></div>
-    ${nav}<article lang="fr">${R.busy ? `<p class="muted">${t('opening')}</p>` : R.err ? `<p>${esc(R.err)}</p>` : lessonMode ? R.parts[R.ls] : R.html}</article><div class="rfoot">${foot}</div>`;
+    ${nav}${!R.busy && !R.err && R.kind === 'cc' && typeof auReaderRow === 'function' ? auReaderRow(c, R) : ''}<article lang="fr">${R.busy ? `<p class="muted">${t('opening')}</p>` : R.err ? `<p>${esc(R.err)}</p>` : lessonMode ? R.parts[R.ls] : R.html}</article><div class="rfoot">${foot}</div>`;
 }
 function hwCard() {
   const list = hwList().slice().sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999') || (+a.ord || 0) - (+b.ord || 0));
@@ -1027,14 +1036,17 @@ function moreView() {
       <button class="entry" data-act="journal"><span class="pl">${t('journal')}</span><b>${QUESTS.filter(q => G.q.done[q.id]).length}/${QUESTS.length}</b><i>${t('chapter1')}</i></button>` : ''}
       ${G ? `<button class="entry" data-act="sudden"><span class="pl">${t('sd_t')}</span><b>${sdAvail().length}</b><i>${t('sd_sub')}</i></button>` : ''}
       <button class="entry" data-act="flash" data-k="x"><span class="pl">⚡ ${t('fq_t')}</span><b>${S.st.log.filter(a => a.t === 'fq' && a.d === today()).length}</b><i>${t('fq_menu')}</i></button>
+      <button class="entry" data-act="listen"><span class="pl">🎧 ${t('au_t')}</span><b>${S.idx ? S.idx.courses.length : ''}</b><i>${t('au_menu')}</i></button>
       <button class="entry" data-act="hwlist"><span class="pl">${t('hw_t')}</span><b>${hwList().filter(h => !hwEnded(h.id)).length}</b><i>${t('hw_sub2')}</i></button></div>
     ${S.showHw ? hwCard() : ''}
     ${ideasCard()}
+    ${typeof bkCard === 'function' && S.st.k ? bkCard() : ''}
     <section class="card"><h2>${t('settings')}</h2>
       <p class="small">${t('language')}</p><div class="seg"><button class="btn small ${lang() === 'en' ? 'primary' : ''}" data-act="setlang" data-v="en">English</button><button class="btn small ${lang() === 'fr' ? 'primary' : ''}" data-act="setlang" data-v="fr">Français</button></div>
       <p class="muted small">${t('lang_note')}</p>
       <p class="small">${t('text_size', fs)}</p><div class="seg"><button class="btn small" data-act="fs" data-d="-1">A−</button><button class="btn small" data-act="fs" data-d="1">A+</button></div>
       <p class="small" style="margin-top:14px">${t('theme')}</p><div class="seg">${[['auto', t('th_auto')], ['light', t('th_light')], ['dark', t('th_dark')]].map(([v, l]) => `<button class="btn small ${th === v ? 'primary' : ''}" data-act="settheme" data-v="${v}">${l}</button>`).join('')}</div>
+      ${G ? `<p class="small" style="margin-top:14px">${t('refound_s')}</p><p class="muted small">${t('refound_d')}</p><button class="btn small" data-act="refound">${S.conf === 'refound' ? t('old_conf') : t('refound_s')}</button>` : ''}
     </section>
     <section class="card"><h2>${t('my_courses')}</h2><p class="small muted">${t('courses_ver', esc(fmtD(S.idx.built.slice(0, 10))), S.idx.courses.length, allHere() ? t('all_phone') : t('dl_incomplete'))}</p>
       <div class="row2"><button class="btn" data-act="update">${t('check_upd')}</button></div></section>
@@ -1131,7 +1143,9 @@ function fnCheck() {
 document.addEventListener('click', async e => {
   const el = e.target.closest('[data-act]'); if (!el) return;
   const a = el.dataset.act;
-  if (!['sent', 'lock', 'letsgo', 'hwend', 'idea_del', 'mine_del', 'refound'].includes(a)) S.conf = '';
+  if (typeof auAct === 'function' && a.startsWith('au') && auAct(a, el)) return;
+  if (typeof bkAct === 'function' && ['bkdl', 'bkok', 'bkno', 'ghon', 'ghnow', 'ghget', 'ghoff'].includes(a)) { if (a !== 'ghoff') S.conf = ''; bkAct(a, el); return; }
+  if (!['sent', 'lock', 'letsgo', 'hwend', 'idea_del', 'mine_del', 'refound', 'reloc'].includes(a)) S.conf = '';
   if (a === 'nav') { if (S.over) { S.over = null; renderOver(); } closeSheet(); S.view = el.dataset.v; S.reader = null; S.res = S.view === 'courses' ? S.res : null; gameUpdate(); render(); window.scrollTo(0, 0); }
   else if (a === 'open') { if (S.over) { S.over = null; renderOver(); } openDoc(el.dataset.id, el.dataset.k, el.dataset.hl ? S.q.trim() : '', el.dataset.ls); }
   else if (a === 'lsgo') lsGo(Number(el.dataset.i));
@@ -1199,6 +1213,14 @@ document.addEventListener('click', async e => {
   else if (a === 'fnans') { S.over.ans[el.dataset.q] = Number(el.dataset.i); renderOver(); }
   else if (a === 'fncheck') fnCheck();
   else if (a === 'msvoc') vocOpen();
+  else if (a === 'listen') openOver('listen', {});
+  else if (a === 'map') openOver('map', {z: null, team: 2});
+  else if (a === 'mapz') { S.over.z = el.dataset.id; renderOver(); }
+  else if (a === 'mapteam') { S.over.team = Number(el.dataset.n); renderOver(); }
+  else if (a === 'expgo') { const r = expStart(el.dataset.id, S.over.team); if (r.ok) { gSave(); toast(t('exp_sent')); S.over = null; renderOver(); S.forceFull = true; gameUpdate(); render(); } else toast(t('exp_why_' + r.why)); }
+  else if (a === 'reloc') { if (S.conf !== 'reloc') { S.conf = 'reloc'; return renderOver(); } S.conf = ''; const r = relocate(el.dataset.id); if (r.ok) { gSave(); toast(t('reloc_done')); S.over = null; renderOver(); S.forceFull = true; gameUpdate(); render(); } else toast(t('reloc_why_' + r.why, RELOC.w, RELOC.days)); }
+  else if (a === 'coll') openOver('coll', {id: null});
+  else if (a === 'collid') { S.over.id = el.dataset.id || null; renderOver(); window.scrollTo(0, 0); }
   else if (a === 'vocans') { if (S.over && !S.over.res) { S.over.ans[el.dataset.q] = Number(el.dataset.i); renderOver(); } }
   else if (a === 'voccheck') vocCheck();
   else if (a === 'feat' || a === 'fraise' || a === 'fraiseall') {
@@ -1281,6 +1303,7 @@ function setJob(j, n) {
   gSave(); refreshJobs(); Scene.update(sceneModel());
 }
 document.addEventListener('change', e => {
+  if (e.target.dataset && e.target.dataset.in === 'bkfile' && e.target.files && e.target.files[0] && typeof bkPick === 'function') { bkPick(e.target.files[0]); e.target.value = ''; return; }
   if (e.target.dataset && e.target.dataset.jobn) setJob(e.target.dataset.jobn, e.target.value);
   if (e.target.hasAttribute && e.target.hasAttribute('data-fighters')) { const maxF = Math.max(1, workers() - 2); S.fighters = Math.max(1, Math.min(maxF, Math.round(Number(e.target.value) || 1))); renderSheet(); }
 });

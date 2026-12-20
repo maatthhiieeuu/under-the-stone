@@ -1,7 +1,7 @@
 /* Under the Stone : service worker. L'appli et les cours restent dans le téléphone. */
-const SHELL_V = 'sp-shell-d1b2f5a6b6';
+const SHELL_V = 'sp-shell-e59ababf22';
 const SHELL = ['./', 'index.html', 'app.js', 'i18n.js', 'style.css', 'manifest.webmanifest',
-  'game/content.js', 'game/world_content.js', 'game/lessons.js', 'game/engine.js', 'game/world.js', 'game/art.js', 'game/gfx.js', 'game/scene.js', 'game/battle.js', 'game/views.js', 'game/world_views.js', 'game/found.js', 'game/english.js', 'study.js',
+  'game/content.js', 'game/world_content.js', 'game/lessons.js', 'game/engine.js', 'game/world.js', 'game/art.js', 'game/gfx.js', 'game/scene.js', 'game/battle.js', 'game/views.js', 'game/world_views.js', 'game/found.js', 'game/english.js', 'game/explore.js', 'study.js', 'audio.js', 'backup.js', 'drop.js',
   'fonts/eb-garamond-latin-400-normal.woff2', 'fonts/eb-garamond-latin-400-italic.woff2', 'fonts/eb-garamond-latin-600-normal.woff2',
   'fonts/im-fell-english-latin-400-normal.woff2', 'fonts/im-fell-english-latin-400-italic.woff2', 'img/paper.jpg', 'img/paper-dark.jpg', 'img/key.jpg',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-180.png',
@@ -24,7 +24,7 @@ self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || u.origin !== self.location.origin) return;
   if (u.pathname.includes('/data/')) {
     // index et métadonnées : le réseau d'abord ; cours (versionnés par ?v=) : le cache d'abord
-    const fresh = /\/(meta\.json|index\.enc)$/.test(u.pathname);
+    const fresh = /\/(meta\.json|index\.enc|index\.json)$/.test(u.pathname);
     const key = fresh ? u.pathname : u.pathname + u.search;
     e.respondWith((async () => {
       const cache = await caches.open('sp-data');

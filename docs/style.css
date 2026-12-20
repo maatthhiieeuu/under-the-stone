@@ -388,3 +388,40 @@ nav.tabs button{font-size:12px}
 .ms .mslist li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 5px 0; font-size: 14px; color: var(--ink2); border-bottom: 1px solid var(--soft); }
 .ms .mslist li.ok { color: var(--ink); font-weight: 600; }
 .ms .lvl { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+/* version 2.5 : carte du territoire et collection */
+.tmap { width: 100%; height: auto; display: block; margin: 6px 0 10px; }
+.tmap .bg { fill: rgba(120, 90, 50, .12); stroke: var(--ink2); stroke-width: 1; }
+.tmap .trail { fill: none; stroke: #b8862f; stroke-width: 1.6; stroke-dasharray: 3 3; opacity: .8; }
+.tmap .nest circle { fill: #4a3220; stroke: #b8862f; stroke-width: 1.5; }
+.tmap .nest text { font-size: 14px; text-anchor: middle; }
+.tmap .zone { cursor: pointer; }
+.tmap .zone circle { fill: rgba(184, 134, 47, .18); stroke: #b8862f; stroke-width: 1.2; }
+.tmap .zone.new circle { fill: none; stroke-dasharray: 3 2; opacity: .8; }
+.tmap .zone.on circle { fill: rgba(184, 134, 47, .45); stroke-width: 2; }
+.tmap .zone text { fill: var(--ink); font-size: 12px; text-anchor: middle; pointer-events: none; }
+.tmap .zone text.lab { font-size: 10.5px; fill: var(--ink2); }
+.tmap .team { fill: var(--red); }
+.mapdet { min-height: 60px; }
+.teamsel { display: flex; align-items: center; gap: 6px; margin: 8px 0; }
+.teamsel span { font-size: 14px; color: var(--ink2); margin-right: 4px; }
+.reloc { border-top: 1px solid var(--soft); margin-top: 12px; padding-top: 8px; }
+.entry.off { opacity: .55; }
+/* version 2.5 : écoute des cours */
+body.au { padding-bottom: calc(66px + 74px + env(safe-area-inset-bottom)); }
+#aubar { position: fixed; left: 0; right: 0; bottom: calc(57px + env(safe-area-inset-bottom)); z-index: 11; background: var(--paper) var(--tex); border-top: 1px solid var(--ink2); padding: 6px 12px 0; }
+#aubar .aut { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; white-space: nowrap; overflow: hidden; }
+#aubar .aut b { overflow: hidden; text-overflow: ellipsis; }
+#aubar .aut span { color: var(--muted); font-variant-numeric: tabular-nums; }
+#aubar .auc { display: flex; justify-content: center; gap: 6px; padding: 4px 0; }
+#aubar .auc button { border: 1px solid var(--ink2); background: none; color: var(--ink); border-radius: 6px; min-width: 42px; height: 34px; font-size: 14px; }
+#aubar .auc .aup { min-width: 54px; font-size: 16px; }
+#aubar .auprog { height: 3px; background: var(--soft); margin: 0 -12px; }
+#aubar .auprog i { display: block; height: 100%; width: 0; background: var(--red); }
+.aurow { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.aurow .btn.ok { opacity: .75; }
+.aucourse { border-bottom: 1px solid var(--soft); padding: 6px 0; }
+.aucourse p { margin: 0 0 4px; font-size: 14px; }
+/* version 2.6 : sauvegarde */
+.filebtn { display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+#ghtok { width: 100%; box-sizing: border-box; padding: 9px 10px; margin: 6px 0 8px; border: 1px solid var(--ink2); border-radius: 6px; background: transparent; color: var(--ink); font: inherit; }
+#bkcard ol { padding-left: 20px; }

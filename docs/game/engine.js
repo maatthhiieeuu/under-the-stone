@@ -46,7 +46,7 @@ function rates(ctx, ts) {
   const mf = G.majorPost === 'forage' ? G.pop.major * 0.3 : 0;
   const t = ts || gNow(), wx = wxNow(t), hib = hibOn(t);
   const hf = helpers() > 0 && helpNeed() === 'forage' ? helpers() * 0.5 : 0;   // intelligence C et plus : les désœuvrées aident
-  const forage = hib ? 0 : ((jobCount('forage') + hf) * 0.4 * nanoF() + mf) * (1 + 0.25 * G.b.gate * (G.th.dmg.gate ? 0.5 : 1)) * wx.act * siteOf().forage * rankB('forage') * trail * (G.th.mites > t ? 0.9 : 1);
+  const forage = hib ? 0 : ((jobCount('forage') + hf) * 0.4 * nanoF() + mf) * (typeof moving === 'function' && moving(t) ? 0.4 : 1) * (1 + 0.25 * G.b.gate * (G.th.dmg.gate ? 0.5 : 1)) * wx.act * siteOf().forage * rankB('forage') * trail * (G.th.mites > t ? 0.9 : 1);
   const eat = (w * 0.02 + 0.05 + larvae() * 0.1 * (G.diet === 'rich' ? 1.8 : 1)) * (hib ? 0.1 : 1);
   return {prod: forage, eat, net: forage - eat};
 }
