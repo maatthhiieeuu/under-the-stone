@@ -251,7 +251,7 @@ function defenseNow(ts) {
   const mp = G.majorPost || 'guard:gate', majG = mp === 'forage' ? 0 : G.pop.major, majF = G.pop.major - majG;
   const base = jobCount('guard') + 2.5 * majG + 1.2 * majF + 0.15 * Math.max(0, workers() - jobCount('guard') - G.pop.major);
   const dmg = G.th.dmg.guard ? 0.5 : 1, slow = G.th.slow > (ts || gNow()) ? 0.8 : 1;
-  return base * (1 + 0.2 * G.b.guard * dmg) * rankB('fight') * slow * (G.th.dmg.gate ? 0.9 : 1);
+  return base * (1 + 0.2 * G.b.guard * dmg) * rankB('fight') * (typeof antsB === 'function' ? antsB('guard') : 1) * slow * (G.th.dmg.gate ? 0.9 : 1);
 }
 function resolveThreat(e, ts) {
   const S = siteOf(), sz = e.sz, wx = weather(gDay(ts)), r = {k: e.k, sp: e.sp, big: !!e.big, sz, loss: {w: 0, br: 0, F: 0, W: 0}, gain: {F: 0}};

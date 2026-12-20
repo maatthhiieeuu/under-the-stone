@@ -46,7 +46,7 @@ function rates(ctx, ts) {
   const mf = G.majorPost === 'forage' ? G.pop.major * 0.3 : 0;
   const t = ts || gNow(), wx = wxNow(t), hib = hibOn(t);
   const hf = helpers() > 0 && helpNeed() === 'forage' ? helpers() * 0.5 : 0;   // intelligence C et plus : les désœuvrées aident
-  const forage = hib ? 0 : ((jobCount('forage') + hf) * 0.4 * nanoF() + mf) * (typeof moving === 'function' && moving(t) ? 0.4 : 1) * (1 + 0.25 * G.b.gate * (G.th.dmg.gate ? 0.5 : 1)) * wx.act * siteOf().forage * rankB('forage') * trail * (G.th.mites > t ? 0.9 : 1);
+  const forage = hib ? 0 : ((jobCount('forage') + hf) * 0.4 * nanoF() + mf) * (typeof moving === 'function' && moving(t) ? 0.4 : 1) * (1 + 0.25 * G.b.gate * (G.th.dmg.gate ? 0.5 : 1)) * wx.act * siteOf().forage * rankB('forage') * (typeof antsB === 'function' ? antsB('forage') : 1) * trail * (G.th.mites > t ? 0.9 : 1);
   const eat = (w * 0.02 + 0.05 + larvae() * 0.1 * (G.diet === 'rich' ? 1.8 : 1)) * (hib ? 0.1 : 1);
   return {prod: forage, eat, net: forage - eat};
 }
@@ -60,7 +60,7 @@ function gTick(ts, ctx) {
   if (hibOn(ts)) { G.res.F = Math.max(0, G.res.F); wTick(ts, ctx); if (G.build && ts >= G.build.end) gFinishBuild(ts); const d0 = gDay(ts); if (d0 !== G.day) { gSnap(G.day); G.day = d0; } return; }
   const dev = (fd ? Math.max(0.8, broodT(wx.nest)) : broodT(wx.nest)) * (G.res.W <= 0 ? 0.5 : 1);   // la reine garde son premier couvain au plus chaud
   const hn = helpers() > 0 && helpNeed() === 'nurse' ? helpers() * 0.5 : 0;
-  const speed = (0.7 + 0.6 * Math.min(1, (nurses + hn) / nl)) * (1 + 0.1 * G.b.nursery) * dev * rankB('care');
+  const speed = (0.7 + 0.6 * Math.min(1, (nurses + hn) / nl)) * (1 + 0.1 * G.b.nursery) * dev * rankB('care') * (typeof antsB === 'function' ? antsB('nurse') : 1);
   const next = [];
   for (const b of G.brood) {
     if (b.tro) { next.push(b); continue; }                     // œufs alimentaires : ils n'écloront jamais
@@ -117,7 +117,7 @@ function canBuild(id) {
   if (G.res.F < c.F) return {ok: false, why: 'F', c};
   return {ok: true, c};
 }
-function buildTime(id) { const to = G.b[id] + 1, hb = helpers() > 0 && helpNeed() === 'build' ? helpers() * 0.5 : 0; return buildHours(id, to) * HOUR / (1 + 0.08 * (jobCount('build') + hb)) / rankB('dig'); }
+function buildTime(id) { const to = G.b[id] + 1, hb = helpers() > 0 && helpNeed() === 'build' ? helpers() * 0.5 : 0; return buildHours(id, to) * HOUR / (1 + 0.08 * (jobCount('build') + hb)) / rankB('dig') / (typeof antsB === 'function' ? antsB('build') : 1); }
 function gStartBuild(id) {
   const k = canBuild(id); if (!k.ok) return k;
   G.res.P -= k.c.P; G.res.F -= k.c.F;

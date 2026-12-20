@@ -106,7 +106,7 @@ const TX = {
   smart_4: ['Rank S: 90% of idle ants help; +10% defence and 20% fewer losses in every threat.', 'Rang S : 90 % des désœuvrées aident ; +10 % de défense et 20 % de pertes en moins à chaque menace.'],
   rank_up: ['Consecration: rank {0} in {1}!', 'Consécration : rang {0} en {1} !'],
   ants_t: ['Your ants', 'Tes fourmis'],
-  ants_d: ['Each ant has her number and her own ranks. The most gifted are placed where they excel. Tap an ant to see her card.', 'Chaque fourmi a son matricule et ses propres rangs. Les plus douées sont placées là où elles excellent. Touche une fourmi pour voir sa fiche.'],
+  ants_d: ['Each ant has her number and her own ranks. The most gifted are placed where they excel, and each average level of a job adds 3% to it. Tap an ant to see her card.', 'Chaque fourmi a son matricule et ses propres rangs. Les plus douées sont placées là où elles excellent, et chaque niveau moyen d’un poste lui ajoute 3 %. Touche une fourmi pour voir sa fiche.'],
   ants_found: ['The door is closed: all your workers care for the brood. You will assign jobs once the door is open.', 'La porte est fermée : toutes tes ouvrières soignent le couvain. Tu répartiras les postes une fois la porte ouverte.'],
   ants_all: ['See all ({0})', 'Voir toutes ({0})'],
   ants_page_d: ['{0} ants. O = worker, M = major. Their ranks rise with their work, and their intelligence with your revision.', '{0} fourmis. O = ouvrière, M = major. Leurs rangs montent avec leur travail, et leur intelligence avec tes révisions.'],
