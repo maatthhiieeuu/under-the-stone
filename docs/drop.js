@@ -7,6 +7,7 @@ const DROP = {pk: null, ck: {}, list: null};
 async function dropPriv() {
   if (DROP.pk) return DROP.pk;
   const r = await fetch('data/drop/key.enc'); if (!r.ok) throw new Error('HTTP ' + r.status);
+  if (location.protocol.startsWith('http')) await keepOffline('data/drop/key.enc', r.clone());     // gardée pour le hors-ligne
   const u = new Uint8Array(await r.arrayBuffer());
   const der = await crypto.subtle.decrypt({name: 'AES-GCM', iv: u.slice(0, 12)}, S.key, u.slice(12));
   DROP.pk = await crypto.subtle.importKey('pkcs8', der, {name: 'RSA-OAEP', hash: 'SHA-256'}, false, ['decrypt']);
