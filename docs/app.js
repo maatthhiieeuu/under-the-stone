@@ -2,7 +2,7 @@
 /* Sous la pierre (Under the Stone) — l'appli de poche de Matt : ses cours du Master lisibles sans réseau,
    et la colonie de Camponotus cruentatus que ses révisions font vivre. Les cours sont chiffrés (AES-GCM) ;
    la clé reste dans le téléphone. Depuis la 2.2.7 (19/12/2026), Under the Stone est la seule appli : Sentinelles et l'univers d'Orsel sont supprimés. */
-const APP_V = '2.5.0';
+const APP_V = '2.5.1';
 
 /* ---------- outils ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -54,7 +54,7 @@ async function openBuf(key, buf) {
    à la première visite, il ne contrôle pas encore la page et ne verrait pas passer ces fichiers */
 async function keepOffline(url, r) {
   try {
-    const u = new URL(url, location.href), fresh = /\/(meta\.json|index\.enc)$/.test(u.pathname);
+    const u = new URL(url, location.href), fresh = /\/(meta\.json|index\.enc|index\.json)$/.test(u.pathname);
     await (await caches.open('sp-data')).put(fresh ? u.pathname : u.pathname + u.search, r);
     return true;
   } catch (e) { return false; }

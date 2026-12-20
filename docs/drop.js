@@ -23,11 +23,19 @@ async function dropOpen(id) {
   DROP.ck[id] = ck;
   return JSON.parse(new TextDecoder().decode(pt));
 }
+/* liste des dépôts : le réseau d'abord (gardée pour le hors-ligne), sinon la copie gardée ; hors ligne, aucune requête */
+async function dropList() {
+  const url = 'data/drop/index.json';
+  if (navigator.onLine) {
+    try { const r = await fetch(url, {cache: 'no-store'}); if (r.ok) { await keepOffline(url, r.clone()); return await r.json(); } } catch (e) {}
+  }
+  try { const hit = await (await caches.open('sp-data')).match(new URL(url, location.href).pathname); if (hit) return await hit.json(); } catch (e) {}
+  return null;
+}
 /* ajoute les dépôts à l'index (appelé à chaque ouverture et après chaque mise à jour de l'index) */
 async function dropMerge() {
   if (!S.idx || !S.key) return 0;
-  let L;
-  try { const r = await fetch('data/drop/index.json', {cache: 'no-store'}); if (!r.ok) return 0; L = await r.json(); } catch (e) { return 0; }
+  const L = await dropList(); if (!L) return 0;
   const ds = (L.drops || []).slice().sort((a, b) => a.t.localeCompare(b.t));
   let n = 0;
   for (const d of ds) {
