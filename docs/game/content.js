@@ -104,8 +104,8 @@ const QUESTS = [
 /* ---------- prologue ---------- */
 const PROLOGUE = {
   title: {en: 'Plate I — Under the Stone', fr: 'Planche I — Sous la pierre'},
-  text: {en: 'On a warm hillside of thyme and rosemary, you turn over a flat limestone. Beneath it, in a chamber of packed earth, a large black ant stands over a few white eggs. The back of her thorax and the base of her gaster are dark red, as if stained with blood: she is a queen of Camponotus cruentatus — cruentatus means “bloodstained” in Latin. She founded this nest alone, after her wedding flight, and her first daughters are with her: eight small, careful workers. You put the stone back gently. From now on, you will watch over them.',
-    fr: 'Sur une colline chaude de thym et de romarin, tu soulèves une pierre calcaire plate. Dessous, dans une chambre de terre tassée, une grande fourmi noire veille sur quelques œufs blancs. L’arrière de son thorax et la base de son gastre sont rouge sombre, comme tachés de sang : c’est une reine de Camponotus cruentatus — cruentatus veut dire « ensanglanté » en latin. Elle a fondé ce nid seule, après son vol nuptial, et ses premières filles sont avec elle : huit petites ouvrières attentives. Tu reposes la pierre doucement. Désormais, tu veilleras sur elles.'},
+  text: {en: 'On a warm hillside of thyme and rosemary, you turn over a flat limestone. Beneath it, in a tiny chamber of packed earth, a large black ant lies still. The back of her thorax and the base of her gaster are dark red, as if stained with blood: she is a queen of Camponotus cruentatus — cruentatus means “bloodstained” in Latin. A few days ago she flew off for her wedding flight; then she broke off her wings, dug this chamber and sealed it behind her. She is alone and exhausted, and everything now depends on the reserves in her body. You put the stone back gently. From now on, you will watch over her.',
+    fr: 'Sur une colline chaude de thym et de romarin, tu soulèves une pierre calcaire plate. Dessous, dans une minuscule chambre de terre tassée, une grande fourmi noire est immobile. L’arrière de son thorax et la base de son gastre sont rouge sombre, comme tachés de sang : c’est une reine de Camponotus cruentatus — cruentatus veut dire « ensanglanté » en latin. Il y a quelques jours, elle s’est envolée pour son vol nuptial ; puis elle a cassé ses ailes, creusé cette chambre et l’a refermée derrière elle. Elle est seule et épuisée, et tout dépend maintenant des réserves de son corps. Tu reposes la pierre doucement. Désormais, tu veilleras sur elle.'},
   ask: {en: 'Give your queen a name.', fr: 'Donne un nom à ta reine.'}
 };
 
@@ -131,7 +131,7 @@ const BOSSES = {
 const TACTICS = {
   swarm: {name: {en: 'Swarm', fr: 'Déferlante'}, desc: {en: 'All guards charge. More damage, more losses.', fr: 'Toute la garde charge. Plus de dégâts, plus de pertes.'}, dmg: 1.3, loss: 1.6},
   hold: {name: {en: 'Hold the gallery', fr: 'Tenir la galerie'}, desc: {en: 'A tight line in the tunnel. Less damage, far fewer losses.', fr: 'Une ligne serrée dans le tunnel. Moins de dégâts, beaucoup moins de pertes.'}, dmg: 0.9, loss: 0.5},
-  acid: {name: {en: 'Acid volley', fr: 'Salve d’acide'}, desc: {en: 'Formic acid sprayed at the start (costs 10 food). A heavy first strike.', fr: 'Acide formique projeté d’entrée (coûte 10 de nourriture). Un premier coup très lourd.'}, dmg: 1.0, loss: 1.0, opener: 2.2, food: 10}
+  acid: {name: {en: 'Acid volley', fr: 'Salve d’acide'}, desc: {en: 'Formic acid sprayed at the start (costs 6 acid). A heavy first strike.', fr: 'Acide formique projeté d’entrée (coûte 6 d’acide). Un premier coup très lourd.'}, dmg: 1.0, loss: 1.0, opener: 2.2, acid: 6}
 };
 
 /* ---------- guide de terrain ---------- */

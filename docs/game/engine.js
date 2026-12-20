@@ -1,7 +1,7 @@
 'use strict';
 /* Under the Stone — moteur : état, temps réel (pas d'une heure), économie, couvain, crédits d'étude, quêtes, combats.
    Tout se calcule à l'ouverture à partir de l'heure : la colonie vit même appli fermée. */
-const GK = 'sp1g', HOUR = 36e5, OFFPLAN = 0.8, EN_BONUS = 1.2, FN_PER_DAY = 2;
+const GK = 'sp1g', HOUR = 36e5, OFFPLAN = 0.8, EN_BONUS = 1.2, FN_PER_DAY = 2, MAJOR_MIN = 30;
 let G = null;
 
 const gNow = () => (typeof window !== 'undefined' && window.__gnow ? window.__gnow() : Date.now());
@@ -11,17 +11,26 @@ const larvae = () => G.brood.filter(b => b.st === 'larva').length;
 const foodCap = () => foodCapB(G.b.store) + Math.round(0.5 * workers());
 const jobCount = j => Math.round(workers() * G.jobs[j] / 100);
 
-function newGame(name) {
-  const now = gNow();
-  return {v: 1, created: now, t: now, day: gDay(now), name: name || 'Cruenta',
-    res: {P: 0, N: 0, F: 40}, pop: {minor: 8, major: 0},
-    brood: [{st: 'egg', h: 10}, {st: 'egg', h: 18}, {st: 'larva', h: 20}, {st: 'larva', h: 34}, {st: 'pupa', h: 9, c: 'minor'}],
+function newGame(name, site, opt) {
+  const now = gNow(), skip = (opt && opt.skip) || (typeof window !== 'undefined' && window.__foundSkip);
+  /* version 2.4 (demande de Matt du 20/12) : la partie commence avec la reine seule, épuisée, porte fermée (game/found.js).
+     Les tests des autres parties du jeu sautent la fondation : huit naines, porte ouverte. */
+  const g = {v: 1, v2: 1, majorFix: 1, fv: 1, created: now, t: now, day: gDay(now), name: name || 'Cruenta', site: SITES[site] ? site : 'stone', siteChosen: true,
+    res: {P: 0, N: 0, F: 0, W: 30, A: 0}, pop: {minor: 0, major: 0, nano: 0}, f: fNew(now), xp: {smart: 0, fight: 0, forage: 0, care: 0, dig: 0, explore: 0}, rk: {},
+    th: {day: null, ev: [], warn: null, rep: [], unseen: 0, slow: 0, lay: 0, mites: 0, dmg: {}, next: null}, hib: {plan: null, res: 0, done: {}, on: false},
+    best: {}, coll: {}, nq: [], exp: {cur: null, log: [], seen: {}, zones: {}}, ms: {cur: [], done: {}, lv: {}, n: 0},
+    brood: [],
     jobs: {forage: 50, nurse: 30, build: 10, guard: 10}, diet: 'normal',
-    b: {royal: 1, nursery: 0, gate: 0, store: 0, midden: 0, guard: 0},
+    b: {royal: 1, nursery: 0, gate: 0, store: 0, midden: 0, guard: 0, deep: 0},
     build: null, led: {}, eng: {}, lessons: {}, q: {done: {}}, boss: {}, hist: {}, log: [],
     stats: {P: 0, N: 0, eggs: 0, born: 0, lost: 0, starve: 0}, seen: {}, prologue: false};
+  if (skip) {
+    g.f = {ph: 'open', Q: 60, door: now, skip: 1}; g.pop = {minor: 8, major: 0, nano: 8}; g.res.F = 40; g.res.A = 4;
+    g.brood = [{st: 'egg', h: 10}, {st: 'egg', h: 18}, {st: 'larva', h: 20}, {st: 'larva', h: 34}, {st: 'pupa', h: 9, c: 'minor'}];
+  }
+  return g;
 }
-function gLoad() { try { const o = JSON.parse(localStorage.getItem(GK) || 'null'); if (o && o.v === 1) G = o; } catch (e) {} return G; }
+function gLoad() { try { const o = JSON.parse(localStorage.getItem(GK) || 'null'); if (o && o.v === 1) { G = o; wMigrate(); } } catch (e) {} return G; }
 function gSave() { try { localStorage.setItem(GK, JSON.stringify(G)); } catch (e) {} }
 function gLog(kind, en, fr, ts) { G.log.unshift({ts: ts || gNow(), kind, en, fr}); if (G.log.length > 80) G.log.length = 80; }
 
@@ -31,42 +40,57 @@ const SEASON_F = {winter: 0.6, spring: 1.0, summer: 1.2, autumn: 0.9};
 
 /* production et consommation par heure, pour la simulation et le tableau de bord */
 function rates(ctx, ts) {
+  if (founding()) return {prod: 0, eat: 0, net: 0};          // porte fermée : la colonie vit sur la force de la reine
   const w = workers(), trail = ctx && ctx.trail != null ? ctx.trail : 1;
   /* les majors qu'on envoie chercher à manger rapportent de plus grosses charges (version 2.2.3) */
   const mf = G.majorPost === 'forage' ? G.pop.major * 0.3 : 0;
-  const forage = (jobCount('forage') * 0.4 + mf) * (1 + 0.25 * G.b.gate) * SEASON_F[season(ts || gNow())] * trail;
-  const eat = w * 0.02 + 0.05 + larvae() * 0.1 * (G.diet === 'rich' ? 1.8 : 1);
+  const t = ts || gNow(), wx = wxNow(t), hib = hibOn(t);
+  const hf = helpers() > 0 && helpNeed() === 'forage' ? helpers() * 0.5 : 0;   // intelligence C et plus : les désœuvrées aident
+  const forage = hib ? 0 : ((jobCount('forage') + hf) * 0.4 * nanoF() + mf) * (1 + 0.25 * G.b.gate * (G.th.dmg.gate ? 0.5 : 1)) * wx.act * siteOf().forage * rankB('forage') * trail * (G.th.mites > t ? 0.9 : 1);
+  const eat = (w * 0.02 + 0.05 + larvae() * 0.1 * (G.diet === 'rich' ? 1.8 : 1)) * (hib ? 0.1 : 1);
   return {prod: forage, eat, net: forage - eat};
 }
 
 function gTick(ts, ctx) {
-  const r = rates(ctx, ts);
+  const r = rates(ctx, ts), fd = founding();
   G.res.F = Math.max(0, Math.min(foodCap(), G.res.F + r.net));
-  const hungry = G.res.F <= 0.01 && r.net < 0;
-  const nurses = jobCount('nurse'), nl = Math.max(1, larvae());
-  const speed = (0.7 + 0.6 * Math.min(1, nurses / nl)) * (1 + 0.1 * G.b.nursery);
+  const hungry = !fd && G.res.F <= 0.01 && r.net < 0;
+  const nurses = fd ? workers() + 1 : jobCount('nurse'), nl = Math.max(1, larvae()), wx = wxNow(ts);
+  if (hibOn(ts)) { G.res.F = Math.max(0, G.res.F); wTick(ts, ctx); if (G.build && ts >= G.build.end) gFinishBuild(ts); const d0 = gDay(ts); if (d0 !== G.day) { gSnap(G.day); G.day = d0; } return; }
+  const dev = (fd ? Math.max(0.8, broodT(wx.nest)) : broodT(wx.nest)) * (G.res.W <= 0 ? 0.5 : 1);   // la reine garde son premier couvain au plus chaud
+  const hn = helpers() > 0 && helpNeed() === 'nurse' ? helpers() * 0.5 : 0;
+  const speed = (0.7 + 0.6 * Math.min(1, (nurses + hn) / nl)) * (1 + 0.1 * G.b.nursery) * dev * rankB('care');
   const next = [];
   for (const b of G.brood) {
-    if (b.st === 'egg') { if ((b.h -= 1) <= 0) { b.st = 'larva'; b.h = 48; } next.push(b); continue; }
+    if (b.tro) { next.push(b); continue; }                     // œufs alimentaires : ils n'écloront jamais
+    if (b.st === 'egg') { if ((b.h -= dev) <= 0) { b.st = 'larva'; b.h = b.f ? 30 : 48; } next.push(b); continue; }
     if (b.st === 'larva') {
-      if (hungry) { b.s = (b.s || 0) + 1; if (b.s >= 24 && Math.random() < 0.15) { G.stats.starve++; continue; } next.push(b); continue; }
+      if (hungry) { b.s = (b.s || 0) + 1; b.hs = (b.hs || 0) + 1; if (b.s >= 24 && Math.random() < 0.15) { G.stats.starve++; continue; } next.push(b); continue; }
       b.s = 0;
-      if ((b.h -= speed) <= 0) { const pm = 0.08 + 0.02 * G.b.guard + (G.diet === 'rich' ? 0.22 : 0); b.st = 'pupa'; b.h = 48; b.c = Math.random() < pm ? 'major' : 'minor'; }
+      if ((b.h -= speed) <= 0) {
+        /* la taille dépend de la nourriture de la larve : affamée, ou élevée par une toute jeune colonie, elle donne une naine */
+        /* une major ne naît jamais par hasard (demandes de Matt du 20/12) : seule une larve commandée devient major (game/found.js) */
+        b.st = 'pupa'; b.c = b.maj ? 'major' : 'minor'; b.h = b.maj ? 60 : b.f ? 30 : 48;
+        if (b.c === 'minor' && ((b.hs || 0) >= 6 || workers() < 6)) b.n = 1;
+      }
       next.push(b); continue;
     }
-    if ((b.h -= 1) <= 0) {
-      G.pop[b.c === 'major' ? 'major' : 'minor']++; G.stats.born++;
+    if ((b.h -= dev) <= 0) {
+      G.pop[b.c === 'major' ? 'major' : 'minor']++; G.stats.born++; if (b.n) G.pop.nano = (G.pop.nano || 0) + 1;
+      if (b.c === 'major') { G.stats.majors = (G.stats.majors || 0) + 1; if (G.stats.majors === 1) { G.firstMajor = ts; G.celebrate = (G.celebrate || []).concat(['major']); } }
       gLog('born', b.c === 'major' ? 'A major emerged from her cocoon.' : 'A new worker emerged from her cocoon.', b.c === 'major' ? 'Une major est sortie de son cocon.' : 'Une nouvelle ouvrière est sortie de son cocon.', ts);
       continue;
     }
     next.push(b);
   }
   G.brood = next;
+  if (fd) fTick(ts);
+  wTick(ts, ctx);
   if (G.build && ts >= G.build.end) gFinishBuild(ts);
   const d = gDay(ts);
   if (d !== G.day) { gSnap(G.day); G.day = d; }
 }
-function gSnap(day) { G.hist[day] = {w: workers(), maj: G.pop.major, br: G.brood.length, F: Math.round(G.res.F), P: Math.round(G.stats.P), N: G.stats.N}; }
+function gSnap(day) { G.hist[day] = {w: workers(), maj: G.pop.major, br: G.brood.length, F: Math.round(G.res.F), P: Math.round(G.stats.P), N: G.stats.N, W: Math.round(G.res.W || 0), A: Math.round(G.res.A || 0)}; }
 
 /* fait avancer la colonie jusqu'à maintenant (au plus 45 jours d'absence) */
 function gSim(ctx) {
@@ -80,6 +104,7 @@ function gSim(ctx) {
 
 /* ---------- construction ---------- */
 function canBuild(id) {
+  if (founding()) return {ok: false, why: 'found'};
   const lv = G.b[id], to = lv + 1, B = BUILDINGS[id];
   if (to > B.max) return {ok: false, why: 'max'};
   if (G.build) return {ok: false, why: 'busy'};
@@ -88,7 +113,7 @@ function canBuild(id) {
   if (G.res.F < c.F) return {ok: false, why: 'F', c};
   return {ok: true, c};
 }
-function buildTime(id) { const to = G.b[id] + 1; return buildHours(id, to) * HOUR / (1 + 0.08 * jobCount('build')); }
+function buildTime(id) { const to = G.b[id] + 1, hb = helpers() > 0 && helpNeed() === 'build' ? helpers() * 0.5 : 0; return buildHours(id, to) * HOUR / (1 + 0.08 * (jobCount('build') + hb)) / rankB('dig'); }
 function gStartBuild(id) {
   const k = canBuild(id); if (!k.ok) return k;
   G.res.P -= k.c.P; G.res.F -= k.c.F;
@@ -113,18 +138,21 @@ function engStreak(today) {
   }
   return n;
 }
-function eggsToday() { const s = engStreak(gDay(gNow())); return 2 + G.b.royal + (s >= 14 ? 3 : s >= 7 ? 2 : s >= 3 ? 1 : 0); }
+function eggsToday() { return Math.round(layRate() * 12); }   // ponte possible en une journée de nectar (version 2.4)
 function gEnglish(kind, id, extra) {
   const d = gDay(gNow()), e = G.eng[d] || (G.eng[d] = {fn: [], go: false, laid: 0});
   let nec = 0;
-  if (kind === 'fn') { if (e.fn.includes(id)) return null; e.fn.push(id); nec = 2 + (extra && extra.noFr ? 1 : 0); }
+  if (kind === 'fn') { if (e.fn.includes(id)) return null; e.fn.push(id); nec = (extra && extra.review ? 1 : 2) + (extra && extra.noFr ? 1 : 0); }
+  else if (kind === 'ms') { nec = extra && extra.nec || 3; (e.ms = e.ms || []).push(id); }
   else { if (e.go) return null; e.go = true; nec = 2; }
-  G.res.N += nec; G.stats.N += nec;
-  const laid = gTryLay(true);
-  return {nec, laid};
+  G.stats.N += nec; e.nec = (e.nec || 0) + nec;
+  if (founding()) { const q = fStrength(nec * F_NEC); return {nec, laid: 0, q}; }   // porte fermée : l'anglais rend des forces à la reine
+  nectarIn(nec);
+  return {nec, laid: 0};
 }
 /* la reine pond une fois par jour d'anglais ; si la pouponnière est pleine, elle pondra dès qu'il y aura de la place */
-function gTryLay(first) {
+function gTryLay(first) { return 0; }   // version 2.4 : la reine pond en continu (layTick, game/world.js)
+function gTryLayOld(first) {
   const d = gDay(gNow()), e = G.eng[d];
   if (!e || e.laid) return 0;
   const free = broodCap(G.b.nursery) - G.brood.length, laid = Math.max(0, Math.min(free, eggsToday()));
@@ -143,7 +171,7 @@ function gCredit(events, streak) {
     if (G.led[e.id]) continue;
     const p = Math.max(1, Math.round(e.base * (e.planned ? 1 : OFFPLAN) * comboMult(streak) * (e.en ? EN_BONUS : 1)));
     G.led[e.id] = {p, d: e.d};
-    G.res.P += p; G.stats.P += p;
+    G.res.P += p; G.stats.P += p; wCredit(p);
     out.push({...e, p});
   }
   return out;
@@ -152,11 +180,12 @@ function gCredit(events, streak) {
 /* ---------- quêtes ---------- */
 function unlocked(id) {
   const q = G.q.done;
-  return id === 'royal' || id === 'nursery' || (id === 'gate' && q.q1) || (id === 'midden' && q.q4) || (id === 'store' && q.q5) || (id === 'guard' && q.q6);
+  return id === 'royal' || id === 'nursery' || (id === 'gate' && q.q1) || (id === 'midden' && q.q4) || (id === 'store' && q.q5) || (id === 'guard' && q.q6) || (id === 'deep' && q.q6);
 }
 function curQuest() { return QUESTS.find(q => !G.q.done[q.id]) || null; }
 function gQuests(ctx) {
   const done = [], today = gDay(gNow());
+  if (founding()) return done;
   for (let i = 0; i < 12; i++) {
     const q = curQuest(); if (!q) break;
     if (q.from && today < q.from) break;
@@ -188,12 +217,13 @@ function gFight(id, tactic, n, opts) {
   const maj = Math.min(G.pop.major, n), mins = Math.min(G.pop.minor, n - maj);
   const ants = [];
   for (let i = 0; i < maj; i++) ants.push({id: i, c: 'major', hp: 5, atk: 3});
-  for (let i = 0; i < mins; i++) ants.push({id: maj + i, c: 'minor', hp: 2, atk: 1});
-  const mult = (1 + 0.2 * G.b.guard) * (opts.trail || 1) * (opts.scout ? 1.1 : 1) * (opts.en ? 1.1 : 1) * T.dmg;
+  const nn = Math.min(G.pop.nano || 0, mins);
+  for (let i = 0; i < mins; i++) ants.push(i >= mins - nn ? {id: maj + i, c: 'minor', hp: 1.5, atk: 0.7, n: 1} : {id: maj + i, c: 'minor', hp: 2, atk: 1});
+  const mult = (1 + 0.2 * G.b.guard) * (opts.trail || 1) * (opts.scout ? 1.1 : 1) * (opts.en ? 1.1 : 1) * T.dmg * rankB('fight');
   const width = tactic === 'swarm' ? 10 : 6;
   let hp = B.hp, away = false;
-  const ev = [], foodCost = T.food || 0;
-  if (foodCost) G.res.F = Math.max(0, G.res.F - foodCost);
+  const ev = [], foodCost = 0, acidCost = T.acid || 0;
+  if (acidCost) G.res.A = Math.max(0, G.res.A - acidCost);
   for (let r = 1; r <= 12 && hp > 0; r++) {
     const alive = ants.filter(a => a.hp > 0);
     if (!alive.length) break;
@@ -217,7 +247,9 @@ function gFight(id, tactic, n, opts) {
   }
   const win = hp <= 0, lost = ants.filter(a => a.hp <= 0);
   const lmin = lost.filter(a => a.c === 'minor').length, lmaj = lost.length - lmin;
-  G.pop.minor -= lmin; G.pop.major -= lmaj; G.stats.lost += lost.length;
+  const lnano = lost.filter(a => a.n).length;
+  G.pop.minor -= lmin; G.pop.major -= lmaj; G.pop.nano = Math.max(0, (G.pop.nano || 0) - lnano); G.stats.lost += lost.length;
+  G.xp.fight += 3 + (win ? 4 : 1); bestSeen(id);
   const st = G.boss[id] || (G.boss[id] = {tries: 0});
   st.tries++; st.last = gNow();
   let rew = null;
@@ -228,5 +260,5 @@ function gFight(id, tactic, n, opts) {
     G.res.P += rew.P; G.stats.P += rew.P; G.res.F = Math.min(foodCap() + rew.F, G.res.F + rew.F);
     gLog('win', `${B.name.en} defeated.`, `${B.name.fr} vaincue.`);
   } else gLog('lose', `${B.name.en} escaped. ${lost.length} workers lost.`, `${B.name.fr} s’est enfuie. ${lost.length} ouvrières perdues.`);
-  return {win, ev, ants, hp0: B.hp, lost: {minor: lmin, major: lmaj}, rew, foodCost};
+  return {win, ev, ants, hp0: B.hp, lost: {minor: lmin, major: lmaj}, rew, foodCost, acidCost};
 }

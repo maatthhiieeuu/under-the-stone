@@ -2,7 +2,7 @@
 /* Sous la pierre (Under the Stone) — l'appli de poche de Matt : ses cours du Master lisibles sans réseau,
    et la colonie de Camponotus cruentatus que ses révisions font vivre. Les cours sont chiffrés (AES-GCM) ;
    la clé reste dans le téléphone. Depuis la 2.2.7 (19/12/2026), Under the Stone est la seule appli : Sentinelles et l'univers d'Orsel sont supprimés. */
-const APP_V = '2.3.0';
+const APP_V = '2.4.0';
 
 /* ---------- outils ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -364,8 +364,17 @@ function keepKnowledge() {
   add('guide', Object.keys(GUIDE).filter(k => k !== 'zodarion' || (G.boss.zodarion && G.boss.zodarion.won)));
   add('best', Object.keys(G.best || {})); add('coll', Object.keys(G.coll || {}));
 }
+/* recommencer la fondation (ancienne partie) : comme une mort, sans la mort ; ce qui a été appris est gardé */
+function carryOver() { if (G) { S.st.carry = {lessons: G.lessons || {}, sd: G.sd || null, eng: G.eng || {}}; } }
+function refound() {
+  keepKnowledge(); carryOver(); save();
+  try { localStorage.removeItem(GK); } catch (e) {}
+  G = null; S.forceFull = true; S.view = 'colony';
+  if (typeof Scene !== 'undefined' && Scene.stop) Scene.stop();
+  gameUpdate(); render();
+}
 function colonyDeath() {
-  keepKnowledge();
+  keepKnowledge(); carryOver();
   const days = Math.floor((gNow() - G.t) / (24 * HOUR));
   S.st.dead = (S.st.dead || []).concat([{at: new Date().toISOString(), name: G.name, days, w: workers()}]).slice(-3);
   S.st.deathNote = {name: G.name, days}; save();
@@ -382,8 +391,15 @@ function gameUpdate() {
   const lay = gTryLay(false); if (lay) pendingToasts.push(t('laid_toast', G.name, lay));
   const cr = gCredit(S.ctx.events, S.ctx.streak);
   for (const e of cr.slice(-3)) pendingToasts.push(t('credit', e.p, e.t === 'hw' ? t('hw_label') : e.t === 'fq' ? t('fq_label') : e.t === 'ls' ? `${e.k}-CC · ${t('ls_n', e.n + 1)}` : e.k + (e.t === 'cc' || e.t === 'ccr' ? '-CC' : '-Rev')) + (e.planned ? '' : ' ' + t('off_plan_note')));
+  for (const m of msCheck()) pendingToasts.push(founding() ? t('ms_done_q', t(m.k === 'read' ? 'ms_read' : 'ms_fq')) : t('ms_done_toast', MS_NEC, t(m.k === 'read' ? 'ms_read' : 'ms_fq')));
   const qd = gQuests({...S.ctx, lang: lang()});
   for (const q of qd) pendingToasts.push(`${t('plate', q.plate)} · ${L(q.title)} ✓`);
+  /* consécrations (demande de Matt du 20/12) : première major en plein écran, nouveaux rangs en message */
+  for (const c of (G.celebrate || []).splice(0)) {
+    if (c === 'major') S.showMajor = true;
+    else if (c.startsWith('f:')) (S.story = S.story || []).push(c);          // fondation : premiers œufs, première ouvrière, porte
+    else if (c.startsWith('rank:')) { const [, dm, r] = c.split(':'); pendingToasts.push(t('rank_up', r, L(DOM_NAME[dm]))); }
+  }
   gSave();
   if (pendingToasts.length) { const m = pendingToasts.join('\n'); pendingToasts = []; setTimeout(() => toast(m), 150); }
 }
@@ -1078,6 +1094,8 @@ function render() {
   if (G && typeof sdResolveOpen === 'function') sdResolveOpen();
   if (!S.ctx) S.ctx = studyCtx();
   if (!G && !S.over) { openOver('prologue', {}); return; }
+  if (G && S.showMajor && !S.over && S.view !== 'read') { S.showMajor = false; openOver('major', {}); }
+  if (G && S.story && S.story.length && !S.over && S.view !== 'read') openOver('story', {k: S.story.shift()});
   const v = S.view;
   if (v === 'colony' && G && $('#cv') && !S.forceFull) { refreshColony(); }
   else {
@@ -1096,22 +1114,24 @@ function render() {
 /* ---------- événements ---------- */
 function fnOpen() {
   const l = lessonToday();
-  openOver('lesson', {id: l ? l.id : null, ans: {}, fr: false, result: null});
+  openOver('lesson', {id: l ? l.id : null, review: !!(l && l.review), ans: {}, fr: false, result: null});
 }
 function fnCheck() {
   const P = S.over, l = LESSONS.find(x => x.id === P.id);
   if (Object.keys(P.ans).length < 3) { toast(t('fn_answer_all')); return; }
   const score = l.q.reduce((s, q, i) => s + (P.ans[i] === q.c ? 1 : 0), 0), pass = score >= 2;
-  G.lessons[l.id] = {d: gDay(gNow()), score, pass, fr: !!P.usedFr};
+  const prev = G.lessons[l.id];
+  G.lessons[l.id] = {d: gDay(gNow()), score, pass: pass || !!(prev && prev.pass), fr: !!P.usedFr, n: ((prev && prev.n) || 0) + 1};
   let r = null;
-  if (pass) r = gEnglish('fn', l.id, {noFr: !P.usedFr});
-  P.result = {score, pass, nec: r ? r.nec : 0, laid: r ? r.laid : 0, noFr: !P.usedFr};
+  if (pass) r = gEnglish('fn', l.id, {noFr: !P.usedFr, review: !!P.review});
+  if (typeof engLevelNote === 'function') engLevelNote(l, score);
+  P.result = {score, pass, nec: r ? r.nec : 0, laid: r ? r.laid : 0, q: r && r.q ? r.q : 0, noFr: !P.usedFr};
   gameUpdate(); renderOver();
 }
 document.addEventListener('click', async e => {
   const el = e.target.closest('[data-act]'); if (!el) return;
   const a = el.dataset.act;
-  if (!['sent', 'lock', 'letsgo', 'hwend', 'idea_del', 'mine_del'].includes(a)) S.conf = '';
+  if (!['sent', 'lock', 'letsgo', 'hwend', 'idea_del', 'mine_del', 'refound'].includes(a)) S.conf = '';
   if (a === 'nav') { if (S.over) { S.over = null; renderOver(); } closeSheet(); S.view = el.dataset.v; S.reader = null; S.res = S.view === 'courses' ? S.res : null; gameUpdate(); render(); window.scrollTo(0, 0); }
   else if (a === 'open') { if (S.over) { S.over = null; renderOver(); } openDoc(el.dataset.id, el.dataset.k, el.dataset.hl ? S.q.trim() : '', el.dataset.ls); }
   else if (a === 'lsgo') lsGo(Number(el.dataset.i));
@@ -1167,16 +1187,35 @@ document.addEventListener('click', async e => {
   else if (a === 'idea_copy') ideaCopy(el.dataset.v === 'share');
   else if (a === 'diet') { G.diet = el.dataset.v; gSave(); renderSheet(); }
   else if (a === 'guide') openOver('guide', {id: null});
+  else if (a === 'best') { if (S.over && S.over.kind === 'best') { S.over.id = null; renderOver(); } else { closeSheet(); openOver('best', {id: null}); } }
+  else if (a === 'bestid') { S.over.id = el.dataset.id; renderOver(); window.scrollTo(0, 0); }
+  else if (a === 'repair') { const r = repair(el.dataset.id); toast(r.ok ? t('th_repaired') : t(r.why === 'P' ? 'miss_P' : 'miss_F')); gSave(); render(); }
+  else if (a === 'repseen') { G.th.unseen = 0; gSave(); render(); }
+  else if (a === 'hibcancel') { G.hib.plan = null; gSave(); render(); }
   else if (a === 'guideid') { S.over.id = el.dataset.id; renderOver(); window.scrollTo(0, 0); }
   else if (a === 'journal') openOver('journal', {});
   else if (a === 'fn') fnOpen();
   else if (a === 'fnfr') { S.over.fr = !S.over.fr; if (S.over.fr) S.over.usedFr = true; renderOver(); }
   else if (a === 'fnans') { S.over.ans[el.dataset.q] = Number(el.dataset.i); renderOver(); }
   else if (a === 'fncheck') fnCheck();
+  else if (a === 'msvoc') vocOpen();
+  else if (a === 'vocans') { if (S.over && !S.over.res) { S.over.ans[el.dataset.q] = Number(el.dataset.i); renderOver(); } }
+  else if (a === 'voccheck') vocCheck();
+  else if (a === 'feat' || a === 'fraise' || a === 'fraiseall') {
+    const n = fDecide(a === 'feat', a === 'fraiseall');
+    if (n) { gSave(); toast(a === 'feat' ? t('f_ate', G.name, lang() === 'fr' ? String(F_EAT).replace('.', ',') : F_EAT) : t('f_raised', n)); }
+    gameUpdate(); render();
+  }
+  else if (a === 'fopen') {
+    if (fOpen()) { gSave(); if (S.over && S.over.kind === 'story') { S.over = null; renderOver(); } toast(t('f_opened')); S.forceFull = true; gameUpdate(); render(); }
+  }
+  else if (a === 'majord') { const r = majOrder(); if (r.ok) { gSave(); toast(t('maj_ok')); } else toast(t('maj_why_' + r.why)); gameUpdate(); render(); }
+  else if (a === 'refound') { if (S.conf !== 'refound') { S.conf = 'refound'; return render(); } S.conf = ''; refound(); }
+  else if (a === 'keepold') { G.f.oldSeen = 1; gSave(); render(); }
   else if (a === 'letsgo') {
     if (S.conf !== 'letsgo') { S.conf = 'letsgo'; return render(); }
-    S.conf = ''; const r = gEnglish('go'); gSave();
-    if (r) toast(t('nectar_toast', r.nec) + (r.laid ? ' · ' + t('laid_toast', G.name, r.laid) : ''));
+    S.conf = ''; const r = gEnglish('go'); if (r) engXP(2); gSave();
+    if (r) toast(r.q ? t('f_strength_toast', Math.round(r.q), G.name) : t('nectar_toast', r.nec) + (r.laid ? ' · ' + t('laid_toast', G.name, r.laid) : ''));
     gameUpdate(); render();
   }
   else if (a === 'boss') { S.scout = null; S.tactic = 'hold'; S.fighters = null; openSheet('boss', {id: el.dataset.id}); }
@@ -1200,12 +1239,24 @@ document.addEventListener('submit', e => {
     (S.st.mine = S.st.mine || []).push({id: 'm-' + rid(), kind: f.kind.value, mat: (f.mat.value || '').trim(), title, detail: (f.detail.value || '').trim(), due: f.due.value || null, est: Math.max(0, Math.min(1200, Math.round(+(f.est && f.est.value) || 0))), from: today(), ord: 100 + S.st.mine.length});
     save(); toast(t('g_added')); gameUpdate(); render();
   }
+  if (f.dataset.form === 'site') {
+    const v = (f.querySelector('input[name=site]:checked') || {}).value; if (!SITES[v]) return;
+    G.site = v; G.siteChosen = true; gLog('site', `The colony settles for good: ${SITES[v].name.en.toLowerCase()}.`, `La colonie s’installe pour de bon : ${SITES[v].name.fr.toLowerCase()}.`); gSave(); S.forceFull = true; render(); return;
+  }
+  if (f.dataset.form === 'hib') {
+    const r = hibPlan(f.from.value, Number(f.days.value));
+    toast(r.ok ? t('hib_planned') : t('hib_err_' + r.why)); if (r.ok) gSave(); render(); return;
+  }
   if (f.dataset.form === 'queen') {
     const n = (f.qn.value || '').trim().slice(0, 24) || 'Cruenta';
-    G = newGame(n); G.prologue = true; delete S.st.deathNote; save();
+    G = newGame(n, (f.querySelector('input[name=site]:checked') || {}).value || 'stone'); G.prologue = true; delete S.st.deathNote;
+    for (const k of ((S.st.kept || {}).best || [])) G.best[k] = G.best[k] || {n: 0, first: gNow()};
+    /* ce qui a été appris passe d'une colonie à l'autre : Field Notes, records de mort subite, série d'anglais */
+    const C = S.st.carry; if (C) { if (C.lessons) G.lessons = C.lessons; if (C.sd) G.sd = C.sd; if (C.eng) G.eng = C.eng; delete S.st.carry; }
+    save();
     // une colonie démarre sans phéromone : l'historique de révision est gardé, mais rien n'est crédité après coup (aussi pour la nouvelle partie de la 2.4)
     for (const e of studyCtx().events) G.led[e.id] = {p: 0, d: e.d, pre: 1};
-    gLog('start', `${n} and her eight daughters, under the stone.`, `${n} et ses huit filles, sous la pierre.`); gSave();
+    gLog('start', G.f.skip ? `${n} and her eight daughters, under the stone.` : `${n}, alone under the stone.`, G.f.skip ? `${n} et ses huit filles, sous la pierre.` : `${n}, seule sous la pierre.`); gSave();
     S.over = null; renderOver(); history.replaceState(null, ''); S.view = 'colony'; S.forceFull = true; gameUpdate(); render();
   }
 });

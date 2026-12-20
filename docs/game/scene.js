@@ -83,9 +83,11 @@ const Scene = (() => {
   function syncAgents() {
     const n = Math.min(40, Math.max(0, model.w)), M = Math.min(model.major, n), nm = n - M, roles = [];
     /* ouvrières : postes au prorata ; celles sans poste flânent (réserve) ; majors : leur propre poste */
-    for (const r of ['guard', 'forage', 'nurse', 'build']) { const k = Math.round(nm * (model.jobs[r] || 0) / 100); for (let i = 0; i < k && roles.length < nm; i++) roles.push(r); }
-    while (roles.length < nm) roles.push('idle');
-    const mp = String(model.mpost || 'guard:gate'), mrole = mp === 'forage' ? 'forage' : 'guard', mroom = mp.split(':')[1] || 'gate';
+    /* hibernation (version 2.4) : toute la colonie dort dans la chambre d'hivernage */
+    if (!model.hib) for (const r of ['guard', 'forage', 'nurse', 'build']) { const k = Math.round(nm * (model.jobs[r] || 0) / 100); for (let i = 0; i < k && roles.length < nm; i++) roles.push(r); }
+    let hp = model.hib ? 0 : (model.help || 0);   // intelligence : des désœuvrées vont d'elles-mêmes aider (version 2.4)
+    while (roles.length < nm) roles.push(model.hib ? 'sleep' : hp-- > 0 ? (model.helpRole || 'forage') : 'idle');
+    const mp = String(model.mpost || 'guard:gate'), mrole = model.hib ? 'sleep' : mp === 'forage' ? 'forage' : 'guard', mroom = mp.split(':')[1] || 'gate';
     for (let i = 0; i < M; i++) roles.push('M' + mrole);
     const keep = [];
     for (const r of roles) {
@@ -145,6 +147,12 @@ const Scene = (() => {
       if (id !== a.node && rnd() < 0.5) goTo(a, id); else wander(a);
       return;
     }
+    if (a.role === 'sleep') {                    // hibernation : serrées dans la chambre du fond, presque immobiles
+      const id = built('deep') ? 'deep' : 'royal';
+      if (a.node !== id) { goTo(a, id); return; }
+      if (rnd() < 0.2) wander(a); else a.wait = 6 + rnd() * 12;
+      return;
+    }
     if (a.role === 'idle') {                     // sans poste : on flâne, on change de chambre, on gratte une paroi pour rien
       if (rnd() < 0.25) { a.digging = 1 + rnd() * 1.5; a.wait = 1.5 + rnd() * 2; return; }
       const ids = IDS.filter(built), id = ids[Math.floor(rnd() * ids.length)];
@@ -165,7 +173,7 @@ const Scene = (() => {
     if (a.digging > 0) { a.digging -= dt; if (rnd() < dt * 6) dust.push({x: a.x + Math.cos(a.ang) * 6, y: a.y - 2, vx: (rnd() - 0.5) * 12, vy: -6 - rnd() * 8, life: 1}); }
     if (a.wait > 0) { a.wait -= dt; return; }
     if (!a.path) { plan(a); return; }
-    const sp = (a.caste === 'major' ? 12 : 15) * (model.trail || 1) * (model.night ? 0.85 : 1) * (a.carry ? 0.85 : 1);
+    const sp = (a.caste === 'major' ? 12 : 15) * (model.trail || 1) * (model.night ? 0.85 : 1) * (a.carry ? 0.85 : 1) * (a.role === 'sleep' ? 0.45 : model.act ? Math.max(0.6, model.act) : 1);
     let move = sp * dt;
     const L = sizeOf(a);
     while (move > 0 && a.path) {
@@ -204,6 +212,12 @@ const Scene = (() => {
     c.drawImage(base, 0, 0, VW, VH);
     const on = revealed(), B = model.build;
     for (const k of ORDER) { if (!on.has(k)) continue; const L = NEST.layers[k], im = gImg('n_' + k); if (im) c.drawImage(im, L[0], L[1], L[2], L[3]); }
+    /* fondation : la reine a bouché l'entrée de terre ; elle ne s'ouvrira qu'à cinq ouvrières */
+    if (model.sealed) {
+      c.save(); c.fillStyle = '#4a3220'; c.beginPath(); c.ellipse(ENT.x, ENT.y + 12, 8, 6, 0.5, 0, 7); c.fill();
+      c.fillStyle = 'rgba(190,150,100,.35)'; for (let i = 0; i < 7; i++) { c.beginPath(); c.arc(ENT.x - 5 + (i * 7) % 11, ENT.y + 8 + (i * 5) % 9, 0.9 + (i % 3) * 0.3, 0, 7); c.fill(); }
+      c.restore();
+    }
     /* chambres débloquées : leur place se devine, contour d'or qui respire */
     for (const id of IDS) {
       if (built(id) || !model.unlocked[id] || (B && B.id === id)) continue;
@@ -278,6 +292,21 @@ const Scene = (() => {
     for (const m of motes) { m.life += dt; m.x += m.vx * dt; m.y += m.vy * dt; const a = Math.sin(Math.PI * Math.min(1, m.life / m.max)) * 0.55; c.fillStyle = `rgba(255,214,150,${a})`; c.beginPath(); c.arc(m.x, m.y, 0.45, 0, 7); c.fill(); }
     motes = motes.filter(m => m.life < m.max);
   }
+  /* atmosphère (version 2.4) : couleur du site, ciel selon la météo, pluie qui tombe */
+  let drops = [];
+  function drawAtmos(c, dt) {
+    const tint = {stone: 'rgba(255,170,80,.05)', oak: 'rgba(70,120,50,.08)', stream: 'rgba(70,120,170,.08)'}[model.site || 'stone'];
+    c.fillStyle = tint; c.fillRect(0, 0, VW, VH);
+    const sky = {rain: 'rgba(70,80,95,.35)', storm: 'rgba(30,35,50,.5)', heat: 'rgba(255,140,40,.18)', frost: 'rgba(200,225,255,.22)', cloud: 'rgba(120,120,130,.18)'}[model.wx];
+    if (sky) { c.fillStyle = sky; c.fillRect(0, 0, VW, 105); }
+    if (model.wx === 'rain' || model.wx === 'storm') {
+      const n = model.wx === 'storm' ? 60 : 30;
+      while (drops.length < n) drops.push({x: Math.random() * VW, y: Math.random() * 100, v: 160 + Math.random() * 80});
+      c.strokeStyle = 'rgba(190,205,230,.55)'; c.lineWidth = 0.6; c.beginPath();
+      for (const d of drops) { d.y += d.v * dt; d.x -= d.v * dt * 0.12; if (d.y > 104) { d.y = Math.random() * -10; d.x = Math.random() * VW; } c.moveTo(d.x, d.y); c.lineTo(d.x + 1.2, d.y - 5); }
+      c.stroke();
+    } else drops = [];
+  }
   function drawNight(c) {
     if (!model.night) return;
     const g = c.createLinearGradient(0, 0, 0, 105); g.addColorStop(0, 'rgba(6,10,28,.82)'); g.addColorStop(1, 'rgba(6,10,28,.45)');
@@ -306,7 +335,7 @@ const Scene = (() => {
       if (a.ny > 0.8 && Math.abs(Math.sin(a.ang)) < 0.45) shadowAt(c, a.x, a.y, L * 0.4);
       gAnt(c, a.x, a.y, L, {caste: a.caste, ang: a.ang, up: upOf(a), ph: a.ph, carry: a.carry, t, seed: a.seed, pose: moving ? 'walk' : 'idle', rig: true});
     }
-    drawFx(c, dt, t); drawNight(c); drawLabels(c);
+    drawFx(c, dt, t); drawAtmos(c, dt); drawNight(c); drawLabels(c);
     /* vignettage léger : l'œil va au nid */
     c.setTransform(1, 0, 0, 1, 0, 0);
     const vg = c.createRadialGradient(cv.width / 2, cv.height * 0.45, cv.height * 0.3, cv.width / 2, cv.height * 0.5, cv.height * 0.85);
