@@ -73,7 +73,9 @@ def cc_lessons(md):
     # le moins de leçons possible, chacune d'au plus environ 11 minutes (1 650 mots) quand les parties le permettent
     n = max(1, min(len(units), int(total / LESSON_W + 0.5)))
     groups = split(n)
-    while n < len(units) and max(sum(_words(x) for x in g) for g in groups) > 1650 and total / (n + 1) >= 700:
+    # une partie seule de plus de 1 650 mots ne se coupe pas : elle ne doit pas forcer à couper tout le reste
+    too_long = lambda gs: any(len(g) > 1 and sum(_words(x) for x in g) > 1650 for g in gs)
+    while n < len(units) and too_long(groups) and total / (n + 1) >= 700:
         n += 1; groups = split(n)
     words = [sum(_words(x) for x in g) for g in groups]
     titles = []
