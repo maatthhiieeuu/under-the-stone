@@ -53,6 +53,38 @@ def save_index(ix):
     json.dump(ix, open(os.path.join(DDIR, 'index.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 
 
+def card_words(c):
+    """mots d'une petite fiche, titre exclu (schéma, points, définition, exemple, piège, moyen de s'en souvenir)"""
+    parts = []
+    sc = c.get('schema') or {}
+    for it in (sc.get('items') or []) + (sc.get('cols') or []):
+        parts.append(it if isinstance(it, str) else ' '.join(str(x) for x in it))
+    if sc.get('q'): parts.append(sc['q'])
+    parts += list(c.get('points') or []) + [c.get('ex') or '', c.get('trap') or '', c.get('mem') or '', ' '.join(c.get('def') or [])]
+    t = re.sub(r'[*=→+−×÷]', ' ', ' '.join(x for x in parts if x))
+    return len([w for w in t.split() if re.search(r'\w', w)])
+
+
+def check_fiche(fiche):
+    """format court validé par Matt (19/12/2026), condition de son accord du 20/12/2026 : une fiche hors format n'est pas déposée"""
+    bad = []
+    one, cards, quiz = fiche.get('one') or '', fiche.get('cards') or [], fiche.get('quiz') or []
+    if not one.strip(): bad.append('« Le cours en une phrase » (one) manque')
+    elif len(one.split()) > 70: bad.append(f'« Le cours en une phrase » trop long ({len(one.split())} mots, 70 au plus)')
+    if not 7 <= len(cards) <= 9: bad.append(f'{len(cards)} petites fiches (il en faut 7 à 9)')
+    for i, c in enumerate(cards, 1):
+        n = card_words(c)
+        if not (c.get('title') or '').strip(): bad.append(f'fiche {i} : titre manquant')
+        if not 10 <= n <= 60: bad.append(f'fiche {i} « {c.get("title", "")} » : {n} mots (30 à 50 visés, 60 au plus)')
+        if not c.get('schema') and len(c.get('points') or []) < 2 and sum(1 for k in ('def', 'points', 'ex', 'trap', 'mem') if c.get(k)) < 2: bad.append(f'fiche {i} : un schéma, ou au moins deux éléments (définition, points-clés, exemple, piège)')
+        if 'http' in json.dumps(c, ensure_ascii=False): bad.append(f'fiche {i} : lien interdit dans une fiche')
+    lv = [q.get('lv') for q in quiz]
+    if len(quiz) != 12 or any(lv.count(k) != 4 for k in (1, 2, 3)): bad.append(f'questions de mort subite : {len(quiz)} (il en faut 12, 4 par niveau)')
+    for i, q in enumerate(quiz, 1):
+        if not (q.get('q') and q.get('ex') and len(q.get('a') or []) == 4): bad.append(f'question {i} : énoncé, 4 réponses et explication attendus')
+    return bad
+
+
 def add(md_path, fiche_path, en_path=None, voices=None):
     pub = serialization.load_pem_public_key(open(PUB, 'rb').read())
     md = open(md_path, encoding='utf-8').read()
@@ -60,7 +92,9 @@ def add(md_path, fiche_path, en_path=None, voices=None):
     key, fiche = fj['key'], fj['fiche']
     first = md.split('\n', 1)[0]
     assert first.startswith('# ') and key in first, f'la 1re ligne du cours doit être « # {key} · Titre »'
-    assert fiche.get('one') and fiche.get('cards'), 'fiche au format court attendue (one, cards)'
+    bad = check_fiche(fiche)
+    if bad:
+        sys.exit('Fiche hors du format court, rien n\'est déposé :\n- ' + '\n- '.join(bad) + '\nCorrige la fiche (règle 6 de la tâche du matin), puis relance.')
     en = open(en_path, encoding='utf-8').read().strip() if en_path else None
     now = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
     course, body = entry(key, md, fiche, now)
