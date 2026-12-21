@@ -109,9 +109,14 @@ function foundCard() {
   const msg = F.ph === 'tired' ? t('f_tired', nm, F.tro) : F.ph === 'lay' ? t('f_lay') : F.ph === 'care' ? t('f_care', FOUND_DOOR, w) : t('f_door');
   const lt = typeof lessonToday === 'function' ? lessonToday() : null, e = G.eng[gDay(gNow())];
   const q = Math.round(F.Q), low = F.ph !== 'tired' && q < F_LAYQ;
+  /* quand arrive le prochain choix : l'heure du premier œuf bien formé, puis de chaque œuf suivant (demande de Matt du 21/12) */
+  const at = ts => { const d = new Date(ts), h = d.getHours(), m = String(d.getMinutes()).padStart(2, '0'); return lang() === 'fr' ? `${h} h ${m}` : `${String(h).padStart(2, '0')}:${m}`; };
+  const next = F.ph === 'tired' ? t('f_next1', at(F.tro < F_TRO ? F.nt + (F_TRO - F.tro + 2) * HOUR : F.nt + 2 * HOUR))
+    : F.ph === 'lay' && !P.length ? (q >= F_LAYQ && G.brood.length < F_CAP ? t('f_next', at(Math.max(F.nt, gNow()))) : q < F_LAYQ ? '' : t('f_full'))
+    : F.ph !== 'lay' && F.ph !== 'tired' ? t('f_auto') : '';
   return `<section class="card found"><div class="pl">${t('f_t')}</div><h3>${ICON.N} ${nm}</h3>
     <div class="fq"><span>${t('f_Q')}</span><div class="prog ${low ? 'low' : ''}"><i style="width:${q}%"></i></div><b>${q}</b></div>
-    <p>${msg}</p>${low ? `<p class="warnbox">${t('f_low')}</p>` : ''}
+    <p>${msg}</p>${low ? `<p class="warnbox">${t('f_low')}</p>` : ''}${next ? `<p class="small"><b>${next}</b></p>` : ''}
     ${P.length ? `<div class="fdec"><p><b>${t('f_pend', P.length)}</b></p><div class="row2"><button class="btn" data-act="feat">${t('f_eat', lang() === 'fr' ? String(F_EAT).replace('.', ',') : F_EAT)}</button><button class="btn primary" data-act="fraise">${t('f_raise')}</button></div>
       ${P.length > 1 ? `<button class="link" data-act="fraiseall">${t('f_raiseall')}</button>` : ''}</div>` : ''}
     ${F.ph === 'door' ? `<button class="btn primary wide" data-act="fopen">${t('f_open')}</button>` : ''}
