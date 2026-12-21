@@ -169,7 +169,7 @@ function pageMap() {
       ${k.ok ? `<div class="teamsel"><span>${t('team')}</span>${[2, 3, 4].map(n => `<button class="btn small ${n === team ? 'primary' : ''}" data-act="mapteam" data-n="${n}" ${n > teamMax() ? 'disabled' : ''}>${n}</button>`).join('')}</div>
         <button class="btn primary wide" data-act="expgo" data-id="${sel.id}">${t('exp_send', team, 2 * team)}</button>` : `<p class="muted small">${t('exp_why_' + k.why)}</p>`}
       ${sel.site && seen && sel.site !== G.site ? `<div class="reloc"><h3>${t('reloc_t')}</h3><p class="small">${t('reloc_d', esc(L(SITES[sel.site].name)), RELOC.P, RELOC.F)}</p>
-        ${rk.ok ? `<button class="btn wide" data-act="reloc" data-id="${sel.id}">${S.conf === 'reloc' ? t('reloc_conf') : t('reloc_btn')}</button>` : `<p class="muted small">${t('reloc_why_' + rk.why, RELOC.w, RELOC.days)}</p>`}</div>` : ''}`;
+        ${rk.ok ? `<button class="btn wide" data-act="reloc" data-id="${sel.id}">${S.conf === 'reloc' ? t('reloc_conf') : t('reloc_btn')}</button>` : `<p class="muted small">${t('reloc_why_' + rk.why, RELOC.w, RELOC.days)}</p>`}</div>` : ''}${typeof herdZoneHtml === 'function' ? herdZoneHtml(sel) : ''}`;
   }
   const log = G.exp.log.slice(0, 5).map(r => `<li>${expLine(r)}</li>`).join('');
   return `<div class="pl">${t('map_t')}</div><h1>${t('map_h')}</h1>

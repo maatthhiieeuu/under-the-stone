@@ -8,7 +8,7 @@
 
 const ANT_DOMS = ['forage', 'care', 'dig', 'fight', 'explore', 'smart'];
 const ANT_RANKS = [['D', 0], ['C', 3], ['B', 10], ['A', 30], ['S', 70]];
-const JOB_DOM = {forage: 'forage', nurse: 'care', build: 'dig', guard: 'fight', exp: 'explore'};
+const JOB_DOM = {forage: 'forage', nurse: 'care', build: 'dig', guard: 'fight', exp: 'explore', tend: 'forage'};
 let ANTS_LAST = [];                                    // matricules des dernières tombées (rapport en cours)
 
 const r2 = x => Math.round(x * 100) / 100;
@@ -126,6 +126,7 @@ function antsWork(ts, act) {
   const lv = larvae(), build = !!G.build;
   for (const a of G.ants) {
     if (a.job === 'forage') antXp(a, 'forage', 0.01 * act, ts);
+    else if (a.job === 'tend') antXp(a, 'forage', 0.01, ts);
     else if (a.job === 'nurse') antXp(a, 'care', lv ? 0.012 : 0.004, ts);
     else if (a.job === 'build') antXp(a, 'dig', build ? 0.015 : 0.004, ts);
     else if (a.job === 'guard') antXp(a, 'fight', 0.004, ts);
@@ -220,7 +221,7 @@ function antsSheetHtml() {
   antsSync();
   const L = G.ants, fd = typeof founding === 'function' && founding();
   if (!L.length) return '';
-  const order = ['forage', 'nurse', 'build', 'guard', 'exp', 'idle'];
+  const order = ['forage', 'tend', 'nurse', 'build', 'guard', 'exp', 'idle'];
   const grp = order.map(j => {
     const A = L.filter(a => a.job === j).sort((x, y) => (G.fav[y.id] ? 1 : 0) - (G.fav[x.id] ? 1 : 0) || antScore(y, JOB_DOM[j] || antBest(y).d) - antScore(x, JOB_DOM[j] || antBest(x).d));
     if (!A.length) return '';

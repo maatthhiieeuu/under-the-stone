@@ -454,3 +454,17 @@ body.au { padding-bottom: calc(66px + 74px + env(safe-area-inset-bottom)); }
 .aidl { font-variant-numeric: lining-nums tabular-nums; font-family: var(--mono, ui-monospace, monospace); letter-spacing: .03em; }
 .aidl .pfx { font-family: var(--fell, serif); color: var(--gold); margin-right: 1px; letter-spacing: 0; }
 h1.antid .aidl { font-size: 1em; }
+
+/* version 2.7 : place du couvain, troupeaux de pucerons, carte « Demain dans la colonie » */
+.seg.bpos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.bpos .bpo { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; white-space: normal; line-height: 1.2; min-height: 48px; }
+.bpos .bpo span { font-size: 13px; opacity: .85; }
+.tm { list-style: none; margin: 6px 0 0; padding: 0; }
+.tm li { display: flex; gap: 8px; align-items: flex-start; padding: 6px 0; border-top: 1px solid var(--soft); }
+.tm li:first-child { border-top: 0; }
+.tm .ic { width: 1.5em; flex: none; text-align: center; }
+.herd { margin: 8px 0 10px; }
+.herd .prog { margin: 4px 0; }
+.okc { color: var(--ok); }
+.herds .job .num { display: flex; align-items: center; gap: 8px; }
+.tendn { min-width: 2em; text-align: center; }

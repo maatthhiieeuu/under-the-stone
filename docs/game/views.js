@@ -18,7 +18,7 @@ function sceneModel() {
   const h = new Date(gNow()).getHours();
   const wx = wxNow();
   const fd = founding();
-  return {b, unlocked: un, w: workers(), major: G.pop.major, jobs: fd ? {forage: 0, nurse: 100, build: 0, guard: 0} : G.jobs, sealed: fd, mpost: G.majorPost || 'guard:gate', brood: br, food: G.res.F, cap: foodCap(), trail: S.ctx.trail, night: h < 7 || h >= 20,
+  return {b, unlocked: un, w: workers(), major: G.pop.major, jobs: fd ? {forage: 0, nurse: 100, build: 0, guard: 0} : {...G.jobs, forage: (G.jobs.forage || 0) + (G.jobs.tend || 0)}, sealed: fd, mpost: G.majorPost || 'guard:gate', brood: br, food: G.res.F, cap: foodCap(), trail: S.ctx.trail, night: h < 7 || h >= 20,
     site: G.site, wx: wx.k, act: wx.act, hib: hibOn(), help: Math.round(helpers()), helpRole: helpNeed() === 'water' ? 'forage' : helpNeed(),
     build: G.build ? {id: G.build.id, pct: Math.min(1, (gNow() - G.build.start) / (G.build.end - G.build.start))} : null};
 }
@@ -70,7 +70,7 @@ function colonyCards() {
   if (founding()) return `${foundCard()}${msCard()}<section class="card">${wxHtml()}</section>
     ${workers() ? `<div class="row3"><button class="btn" data-act="jobs">${t('ants_t')} (${workers()})</button></div>` : ''}
     <div class="row3"><button class="btn" data-act="guide">${t('guide')}</button><button class="btn" data-act="journal">${t('journal')}</button><button class="btn" data-act="best">${t('best_t')}</button></div>`;
-  return `${oldCard()}${siteCard()}${threatCard()}${questCard()}${buildCard()}${queenCard()}${majCard()}${hibCard()}${typeof expCard === 'function' ? expCard() : ''}${typeof msCard === 'function' ? msCard() : ''}${bossCard()}${colonyKpis()}
+  return `${oldCard()}${siteCard()}${threatCard()}${questCard()}${buildCard()}${queenCard()}${typeof broodCard === 'function' ? broodCard() : ''}${majCard()}${hibCard()}${typeof expCard === 'function' ? expCard() : ''}${typeof herdCard === 'function' ? herdCard() : ''}${typeof msCard === 'function' ? msCard() : ''}${bossCard()}${colonyKpis()}${typeof tomorrowCard === 'function' ? tomorrowCard() : ''}
     <div class="row3"><button class="btn" data-act="jobs">${t('jobs')}</button><button class="btn" data-act="guide">${t('guide')}</button><button class="btn" data-act="journal">${t('journal')}</button></div>
     <div class="row3"><button class="btn" data-act="best">${t('best_t')}</button>${typeof mapBtn === 'function' ? mapBtn() : ''}</div>
     ${season(gNow()) === 'winter' && !hibOn() ? `<p class="muted small center">${t('winter_note2')}</p>` : ''}`;
@@ -118,7 +118,7 @@ function sheetBuilding(id) {
     ${to <= B.max ? `<p class="eff"><span>${t('effect_next')}</span> ${esc(B.effect[lang()](to))}</p>` : ''}${action}`;
 }
 /* postes (version 2.2.3) : nombre de fourmis par poste, fourmis sans poste (réserve, jamais bloquante), poste des majors */
-const JOBS = ['forage', 'nurse', 'build', 'guard'];
+const JOBS = ['forage', 'nurse', 'build', 'guard', 'tend'];   // 2.7 : éleveuses de pucerons (game/herds.js)
 const idleCount = () => Math.max(0, workers() - JOBS.reduce((s, j) => s + jobCount(j), 0));
 const MPOSTS = ['gate', 'guard', 'royal', 'store'];
 function majorPost() { const m = G.majorPost || 'guard:gate'; return m === 'forage' ? {forage: true} : {room: m.split(':')[1] || 'gate'}; }
@@ -128,7 +128,7 @@ function sheetJobs() {
   const row = j => `<div class="job"><span><b>${t('j_' + j)}</b> <i>${t('j_' + j + '_d')}</i></span><div class="num"><button class="btn small" data-act="jobd" data-job="${j}" data-d="-1" aria-label="−">−</button><input type="number" inputmode="numeric" pattern="[0-9]*" min="0" max="${w}" value="${jobCount(j)}" data-jobn="${j}" aria-label="${esc(t('j_' + j))}"><button class="btn small" data-act="jobd" data-job="${j}" data-d="1" aria-label="+">+</button></div></div>`;
   const rooms = MPOSTS.filter(id => id === 'royal' || G.b[id] > 0);
   const maj = G.pop.major ? `<h3>${t('maj_t', G.pop.major)}</h3><div class="seg wrap">${rooms.map(id => `<button class="btn small ${!mp.forage && mp.room === id ? 'primary' : ''}" data-act="majpost" data-v="guard:${id}">${t('maj_guard', esc(L(BUILDINGS[id].name)))}</button>`).join('')}<button class="btn small ${mp.forage ? 'primary' : ''}" data-act="majpost" data-v="forage">${t('maj_forage')}</button></div><p class="muted small">${t('maj_d')}</p>` : '';
-  return `<h2>${t('jobs_t')}</h2><p class="muted small">${w} ${t('W')} · ${t('k_nano')} ${G.pop.nano || 0}</p>${JOBS.map(row).join('')}
+  return `<h2>${t('jobs_t')}</h2><p class="muted small">${w} ${t('W')} · ${t('k_nano')} ${G.pop.nano || 0}</p>${JOBS.filter(j => j !== 'tend' || (typeof herdsOn === 'function' && herdsOn()) || jobCount('tend')).map(row).join('')}
     <div class="job idle"><span><b>${t('j_idle')}</b> <i>${t('j_idle_d')}</i></span><b class="idlen" data-live="idle">${idleCount()}</b></div>
     ${maj}
     <p class="small"><b>${t('diet')}</b></p><div class="seg"><button class="btn small ${G.diet === 'normal' ? 'primary' : ''}" data-act="diet" data-v="normal">${t('diet_n')}</button><button class="btn small ${G.diet === 'rich' ? 'primary' : ''}" data-act="diet" data-v="rich">${t('diet_r')}</button></div>

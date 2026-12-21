@@ -108,6 +108,9 @@ function wMigrate() {
   }
   if (!G.exp) G.exp = {cur: null, log: [], seen: {}, zones: {}};
   if (!G.ms) G.ms = {cur: [], done: {}, lv: {}, n: 0};
+  if (G.jobs.tend == null) G.jobs.tend = 0;   // version 2.7 : éleveuses de pucerons, place du couvain
+  if (!G.herds) G.herds = {};
+  if (!G.bpos) G.bpos = 'mid';
   /* partie commencée avant la fondation (2.4) : porte déjà ouverte ; une carte propose de recommencer avec la reine seule */
   if (!G.f) G.f = {ph: 'open', Q: 60, door: G.created, old: 1};
 }
@@ -232,7 +235,7 @@ function threatsPlan(d, ts) {
   if (R('p') < p) {
     const idle = typeof idleCount === 'function' ? idleCount() : 0;
     const wts = {raid: 1 * S.risk.raid * (winter ? 0.4 : 1), spider: 0.6, antlion: (G.site === 'stone' ? 0.6 : 0.25) * (summer ? 1.5 : winter ? 0.3 : 1),
-      flood: wx.k === 'storm' ? 3 * S.risk.flood : 0, heat: wx.k === 'heat' ? 3 * S.risk.heat : 0, mold: (wx.rain || winter ? 1 : 0.3) * S.risk.mold * (1 - 0.25 * G.b.midden),
+      flood: wx.k === 'storm' ? 3 * S.risk.flood : 0, heat: wx.k === 'heat' ? 3 * S.risk.heat : 0, mold: (wx.rain || winter ? 1 : 0.3) * S.risk.mold * (1 - 0.25 * G.b.midden) * (typeof nestRisk === 'function' ? nestRisk('mold', ts) : 1),
       mites: 0.4 * (1 - 0.2 * G.b.midden), collapse: idle > workers() / 3 ? 0.8 : 0};
     const tot = Object.values(wts).reduce((a, b) => a + b, 0); let x = R('k') * tot, k = 'raid';
     for (const [kk, v] of Object.entries(wts)) { x -= v; if (x <= 0) { k = kk; break; } }
@@ -278,18 +281,20 @@ function resolveThreat(e, ts) {
     r.loss.w = loseWorkers(Math.max(e.k === 'antlion' ? 1 : 0, n), 'foragers', e.k); r.out = r.loss.w ? 'hit' : 'won';
   } else if (e.k === 'flood') {
     const save = Math.min(0.8, jobCount('nurse') / Math.max(1, G.brood.length)) + 0.08 * rankIdx('dig') + (smart() >= 2 ? 0.3 : 0);   // intelligence B : couvain monté à l'abri avant l'orage
-    r.loss.br = loseBrood(Math.round(G.brood.length * 0.4 * S.risk.flood / 2 * (1 - save))); r.loss.F = Math.round(G.res.F * 0.15); G.res.F -= r.loss.F;
+    r.loss.br = loseBrood(Math.round(G.brood.length * 0.4 * S.risk.flood / 2 * (1 - save) * (typeof nestRisk === 'function' ? nestRisk('flood', ts) : 1))); r.loss.F = Math.round(G.res.F * 0.15); G.res.F -= r.loss.F;
     G.res.W = wCap(); r.out = r.loss.br || r.loss.F ? 'hit' : 'held';
   } else if (e.k === 'heat') {
-    const dry = G.res.W < 10;
+    const dry = G.res.W < 10, hr = typeof nestRisk === 'function' ? nestRisk('heat', ts) : 1;   // 2.7 : couvain en haut ou au fond
     r.loss.W = Math.round(Math.min(G.res.W, 10 + workers() * 0.5)); G.res.W -= r.loss.W;
-    if (dry) { r.loss.w = loseWorkers(1 + Math.round(sz / 8), 'foragers', e.k); r.loss.br = loseBrood(1 + Math.round(sz / 10)); }
-    r.out = dry ? 'hit' : 'held';
+    if (dry) r.loss.w = loseWorkers(1 + Math.round(sz / 8), 'foragers', e.k);
+    if (dry || hr > 1) r.loss.br = loseBrood(Math.max(1, Math.round((1 + sz / 10) * hr * (dry ? 1 : 0.5))));
+    r.out = dry || r.loss.br ? 'hit' : 'held';
   } else if (e.k === 'mold') {
     let n = 1 + Math.round(sz / 6);
     const dose = smart() >= 3 ? 3 : 6;                               // intelligence A : désinfection plus économe
     if (G.res.A >= dose) { G.res.A -= dose; n = Math.floor(n / 2); r.acid = dose; }
     if (G.b.midden >= 2) n = 0;
+    n = Math.round(n * (typeof nestRisk === 'function' ? nestRisk('mold', ts) : 1));
     r.loss.br = loseBrood(n); r.out = r.loss.br ? 'hit' : 'held';
   } else if (e.k === 'mites') {
     G.th.mites = ts + 72 * HOUR; r.out = 'hit';
@@ -316,7 +321,7 @@ function wTick(ts, ctx) {
   /* eau */
   const hib = hibOn(ts);
   const hn = helpers() > 0 ? helpNeed() : null, hw = hn === 'water' ? helpers() * 0.04 : 0;
-  const wIn = S.wet + wx.rain + (jobCount('forage') * 0.02 * (smart() >= 3 && G.res.W < wCap() * 0.3 ? 1.5 : 1)) * wx.act + hw, wOut = (workers() * 0.012 + larvae() * 0.03) * heatF(wx.nest) * (hib ? 0.1 : 1);
+  const wIn = S.wet + wx.rain + (jobCount('forage') * 0.02 * (smart() >= 3 && G.res.W < wCap() * 0.3 ? 1.5 : 1)) * wx.act + hw, wOut = (workers() * 0.012 + larvae() * 0.03 * (typeof nestRisk === 'function' ? nestRisk('dry', ts) : 1)) * heatF(wx.nest) * (hib ? 0.1 : 1);
   G.res.W = Math.max(0, Math.min(wCap(), G.res.W + wIn - wOut));
   if (G.res.W <= 0 && wx.nest > 26 && h01(ts + 'dry') < 0.02) { const l = loseWorkers(1, 'foragers', 'thirst'); if (l) gLog('dry', 'A worker died of thirst.', 'Une ouvrière est morte de soif.', ts); }
   /* acide formique : produit sans arrêt par les ouvrières bien nourries */
@@ -330,6 +335,7 @@ function wTick(ts, ctx) {
   }
   /* ponte */
   layTick(ts);
+  if (typeof herdTick === 'function') herdTick(ts, wx);                    // troupeaux de pucerons (version 2.7)
   rankCheck(ts);
   /* menaces : tirage du jour, puis chaque menace à son heure */
   if (G.th.day !== d) { G.th.day = d; threatsPlan(d, ts); }

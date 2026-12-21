@@ -1,7 +1,7 @@
 /* Under the Stone : service worker. L'appli et les cours restent dans le téléphone. */
-const SHELL_V = 'sp-shell-5398c4dd14';
+const SHELL_V = 'sp-shell-c9a34f53ab';
 const SHELL = ['./', 'index.html', 'app.js', 'i18n.js', 'style.css', 'manifest.webmanifest',
-  'game/content.js', 'game/world_content.js', 'game/lessons.js', 'game/engine.js', 'game/world.js', 'game/art.js', 'game/gfx.js', 'game/scene.js', 'game/battle.js', 'game/views.js', 'game/world_views.js', 'game/found.js', 'game/english.js', 'game/explore.js', 'game/ants.js', 'study.js', 'audio.js', 'backup.js', 'drop.js',
+  'game/content.js', 'game/world_content.js', 'game/lessons.js', 'game/engine.js', 'game/world.js', 'game/art.js', 'game/gfx.js', 'game/scene.js', 'game/battle.js', 'game/views.js', 'game/world_views.js', 'game/found.js', 'game/english.js', 'game/explore.js', 'game/ants.js', 'game/nest.js', 'game/herds.js', 'study.js', 'audio.js', 'backup.js', 'drop.js',
   'fonts/eb-garamond-latin-400-normal.woff2', 'fonts/eb-garamond-latin-400-italic.woff2', 'fonts/eb-garamond-latin-600-normal.woff2',
   'fonts/im-fell-english-latin-400-normal.woff2', 'fonts/im-fell-english-latin-400-italic.woff2', 'img/paper.jpg', 'img/paper-dark.jpg', 'img/key.jpg',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-180.png',

@@ -2,7 +2,7 @@
 /* Sous la pierre (Under the Stone) — l'appli de poche de Matt : ses cours du Master lisibles sans réseau,
    et la colonie de Camponotus cruentatus que ses révisions font vivre. Les cours sont chiffrés (AES-GCM) ;
    la clé reste dans le téléphone. Depuis la 2.2.7 (19/12/2026), Under the Stone est la seule appli : Sentinelles et l'univers d'Orsel sont supprimés. */
-const APP_V = '2.6.2';
+const APP_V = '2.7.0';
 
 /* ---------- outils ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -1146,7 +1146,7 @@ document.addEventListener('click', async e => {
   const a = el.dataset.act;
   if (typeof auAct === 'function' && a.startsWith('au') && auAct(a, el)) return;
   if (typeof bkAct === 'function' && ['bkdl', 'bkok', 'bkno', 'ghon', 'ghnow', 'ghget', 'ghoff'].includes(a)) { if (a !== 'ghoff') S.conf = ''; bkAct(a, el); return; }
-  if (!['sent', 'lock', 'letsgo', 'hwend', 'idea_del', 'mine_del', 'refound', 'reloc'].includes(a)) S.conf = '';
+  if (!['sent', 'lock', 'letsgo', 'hwend', 'idea_del', 'mine_del', 'refound', 'reloc', 'herdstop'].includes(a)) S.conf = '';
   if (a === 'nav') { if (S.over) { S.over = null; renderOver(); } closeSheet(); S.view = el.dataset.v; S.reader = null; S.res = S.view === 'courses' ? S.res : null; gameUpdate(); render(); window.scrollTo(0, 0); }
   else if (a === 'open') { if (S.over) { S.over = null; renderOver(); } openDoc(el.dataset.id, el.dataset.k, el.dataset.hl ? S.q.trim() : '', el.dataset.ls); }
   else if (a === 'lsgo') lsGo(Number(el.dataset.i));
@@ -1183,7 +1183,7 @@ document.addEventListener('click', async e => {
   else if (a === 'closeover') { if (S.over && S.over.kind === 'battle') { S.scout = null; Battle.stop(); } history.back(); }
   else if (a === 'dig') { const r = gStartBuild(el.dataset.id); if (r.ok) { toast(t('dig_started')); gSave(); closeSheet(); render(); } else renderSheet(); }
   else if (a === 'jobs') openSheet('jobs', {});
-  else if (a === 'jobd') setJob(el.dataset.job, jobCount(el.dataset.job) + Number(el.dataset.d));
+  else if (a === 'jobd') { setJob(el.dataset.job, jobCount(el.dataset.job) + Number(el.dataset.d)); if (el.closest('#gcards')) refreshColony(); }
   else if (a === 'majpost') { G.majorPost = el.dataset.v; gSave(); renderSheet(); Scene.update(sceneModel()); }
   else if (a === 'fightd') { const maxF = Math.max(1, workers() - 2); S.fighters = Math.max(1, Math.min(maxF, (S.fighters || 1) + Number(el.dataset.d))); renderSheet(); }
   else if (a === 'reslegend') openSheet('res', {});
@@ -1217,6 +1217,9 @@ document.addEventListener('click', async e => {
   else if (a === 'listen') openOver('listen', {});
   else if (a === 'map') openOver('map', {z: null, team: 2});
   else if (a === 'mapz') { S.over.z = el.dataset.id; renderOver(); }
+  else if (a === 'bpos') { if (setBpos(el.dataset.v)) { gSave(); refreshColony(); } }
+  else if (a === 'herdgo') { const r = herdStart(el.dataset.id); if (r.ok) { gSave(); toast(t('hd_started')); renderOver(); } else toast(t('hd_why_' + r.why, herdMax())); }
+  else if (a === 'herdstop') { const k = 'herd:' + el.dataset.id; if (S.conf !== k) { S.conf = k; return renderOver(); } S.conf = ''; herdStop(el.dataset.id); gSave(); renderOver(); }
   else if (a === 'mapteam') { S.over.team = Number(el.dataset.n); renderOver(); }
   else if (a === 'expgo') { const r = expStart(el.dataset.id, S.over.team); if (r.ok) { gSave(); toast(t('exp_sent')); S.over = null; renderOver(); S.forceFull = true; gameUpdate(); render(); } else toast(t('exp_why_' + r.why)); }
   else if (a === 'reloc') { if (S.conf !== 'reloc') { S.conf = 'reloc'; return renderOver(); } S.conf = ''; const r = relocate(el.dataset.id); if (r.ok) { gSave(); toast(t('reloc_done')); S.over = null; renderOver(); S.forceFull = true; gameUpdate(); render(); } else toast(t('reloc_why_' + r.why, RELOC.w, RELOC.days)); }

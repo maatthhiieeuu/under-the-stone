@@ -9,7 +9,7 @@ const gDay = ts => ymd(new Date(ts));
 const workers = () => G.pop.minor + G.pop.major;
 const larvae = () => G.brood.filter(b => b.st === 'larva').length;
 const foodCap = () => foodCapB(G.b.store) + Math.round(0.5 * workers());
-const jobCount = j => Math.round(workers() * G.jobs[j] / 100);
+const jobCount = j => Math.round(workers() * (G.jobs[j] || 0) / 100);   // un poste absent compte zéro (éleveuses, version 2.7)
 
 function newGame(name, site, opt) {
   const now = gNow(), skip = (opt && opt.skip) || (typeof window !== 'undefined' && window.__foundSkip);
@@ -20,7 +20,7 @@ function newGame(name, site, opt) {
     th: {day: null, ev: [], warn: null, rep: [], unseen: 0, slow: 0, lay: 0, mites: 0, dmg: {}, next: null}, hib: {plan: null, res: 0, done: {}, on: false},
     best: {}, coll: {}, nq: [], exp: {cur: null, log: [], seen: {}, zones: {}}, ms: {cur: [], done: {}, lv: {}, n: 0},
     brood: [],
-    jobs: {forage: 50, nurse: 30, build: 10, guard: 10}, diet: 'normal',
+    jobs: {forage: 50, nurse: 30, build: 10, guard: 10, tend: 0}, diet: 'normal', herds: {}, bpos: 'mid',
     b: {royal: 1, nursery: 0, gate: 0, store: 0, midden: 0, guard: 0, deep: 0},
     build: null, led: {}, eng: {}, lessons: {}, q: {done: {}}, boss: {}, hist: {}, log: [],
     stats: {P: 0, N: 0, eggs: 0, born: 0, lost: 0, starve: 0}, seen: {}, prologue: false};
@@ -48,7 +48,8 @@ function rates(ctx, ts) {
   const hf = helpers() > 0 && helpNeed() === 'forage' ? helpers() * 0.5 : 0;   // intelligence C et plus : les désœuvrées aident
   const forage = hib ? 0 : ((jobCount('forage') + hf) * 0.4 * nanoF() + mf) * (typeof moving === 'function' && moving(t) ? 0.4 : 1) * (1 + 0.25 * G.b.gate * (G.th.dmg.gate ? 0.5 : 1)) * wx.act * siteOf().forage * rankB('forage') * (typeof antsB === 'function' ? antsB('forage') : 1) * trail * (G.th.mites > t ? 0.9 : 1);
   const eat = (w * 0.02 + 0.05 + larvae() * 0.1 * (G.diet === 'rich' ? 1.8 : 1)) * (hib ? 0.1 : 1);
-  return {prod: forage, eat, net: forage - eat};
+  const honey = typeof herdYield === 'function' ? herdYield(t, wx) : 0;     // miellat des troupeaux de pucerons (version 2.7)
+  return {prod: forage + honey, eat, net: forage + honey - eat, honey};
 }
 
 function gTick(ts, ctx) {
@@ -58,7 +59,7 @@ function gTick(ts, ctx) {
   const hungry = !fd && G.res.F <= 0.01 && r.net < 0;
   const nurses = fd ? workers() + 1 : jobCount('nurse'), nl = Math.max(1, larvae()), wx = wxNow(ts);
   if (hibOn(ts)) { G.res.F = Math.max(0, G.res.F); wTick(ts, ctx); if (G.build && ts >= G.build.end) gFinishBuild(ts); const d0 = gDay(ts); if (d0 !== G.day) { gSnap(G.day); G.day = d0; } return; }
-  const dev = (fd ? Math.max(0.8, broodT(wx.nest)) : broodT(wx.nest)) * (G.res.W <= 0 ? 0.5 : 1);   // la reine garde son premier couvain au plus chaud
+  const dev = (fd ? Math.max(0.8, broodT(wx.nest)) : typeof nestDev === 'function' ? nestDev(ts, wx) : broodT(wx.nest)) * (G.res.W <= 0 ? 0.5 : 1);   // 2.7 : la place du couvain compte (game/nest.js)   // la reine garde son premier couvain au plus chaud
   const hn = helpers() > 0 && helpNeed() === 'nurse' ? helpers() * 0.5 : 0;
   const speed = (0.7 + 0.6 * Math.min(1, (nurses + hn) / nl)) * (1 + 0.1 * G.b.nursery) * dev * rankB('care') * (typeof antsB === 'function' ? antsB('nurse') : 1);
   const next = [];
