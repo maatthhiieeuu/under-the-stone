@@ -502,3 +502,11 @@ h1.antid .aidl { font-size: 1em; }
 .cdata { list-style: none; margin: 4px 0 12px; padding: 0; } .cdata li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid var(--soft); font-size: 16px; } .cdata li span { color: var(--ink2); } .cdata li b { font-weight: 600; text-align: right; }
 .chart.births .b1 { fill: var(--gold); }
 .antchip.exc, .antrow.exc { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); } .antchip.frail b, .antrow.frail .aid b { color: var(--ink2); }
+
+/* mort subite, questions éclair, défense : barre de la question, paliers (styles absents depuis la 2.2.10, ajoutés en 2.8.1) */
+.sdbar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 14px; margin: 8px 0 7px; font-size: 15.5px; color: var(--ink2); font-variant-numeric: lining-nums; }
+.sdpal { display: grid; grid-template-columns: repeat(12, 1fr); gap: 5px; margin: 0 0 14px; }
+.sdpal i { position: relative; height: 8px; border-radius: 3px; border: 1px solid var(--line); background: var(--soft); }
+.sdpal i.ok { background: var(--gold); border-color: var(--gold); } .sdpal i.cur { border-color: var(--ink); }
+.sdpal i.pal::after { content: ''; position: absolute; right: -4px; top: -4px; width: 2px; height: 14px; background: var(--red); }
+.sdb { white-space: nowrap; } .lead { margin-top: 0; font-size: 1.05em; color: var(--ink2); }

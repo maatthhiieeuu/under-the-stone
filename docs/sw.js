@@ -1,5 +1,5 @@
 /* Under the Stone : service worker. L'appli et les cours restent dans le téléphone. */
-const SHELL_V = 'sp-shell-63b8bda53f';
+const SHELL_V = 'sp-shell-dbae69e5fc';
 const SHELL = ['./', 'index.html', 'app.js', 'i18n.js', 'style.css', 'manifest.webmanifest',
   'game/content.js', 'game/world_content.js', 'game/lessons.js', 'game/engine.js', 'game/world.js', 'game/art.js', 'game/gfx.js', 'game/scene.js', 'game/battle.js', 'game/views.js', 'game/world_views.js', 'game/found.js', 'game/english.js', 'game/explore.js', 'game/ants.js', 'game/nest.js', 'game/herds.js', 'game/care.js', 'study.js', 'audio.js', 'backup.js', 'drop.js',
   'fonts/eb-garamond-latin-400-normal.woff2', 'fonts/eb-garamond-latin-400-italic.woff2', 'fonts/eb-garamond-latin-600-normal.woff2',
