@@ -55,12 +55,22 @@ function gfxLoad(k) {
   im.src = GSRC[k];
   return im;
 }
-const gImg = k => { const im = gfxLoad(k); return im.complete && im.naturalWidth ? im : null; };
+const gImg = k => { const im = gfxLoad(k); return im.getContext || (im.complete && im.naturalWidth) ? im : null; };
+/* copie teintée d'un sprite (fourmis ennemies), préparée une fois et rangée comme une image */
+function gTint(key, from, col) {
+  if (GIMG[key]) return true;
+  const im = gImg(from); if (!im) return false;
+  const cv = document.createElement('canvas'); cv.width = im.naturalWidth; cv.height = im.naturalHeight;
+  const cx = cv.getContext('2d'); cx.drawImage(im, 0, 0); cx.globalCompositeOperation = 'source-atop'; cx.globalAlpha = 0.5; cx.fillStyle = col; cx.fillRect(0, 0, cv.width, cv.height);
+  cx.globalCompositeOperation = 'lighter'; cx.globalAlpha = 0.45; cx.drawImage(im, 0, 0);                // reflets rendus après la teinte
+  GIMG[key] = cv; GMETA[key] = GMETA[from];
+  return true;
+}
 /* version réduite en douceur (moitiés successives), pour les sprites dessinés tout petits : plus nets qu'une réduction directe */
 const GMINI = {};
 function gMini(k, im) {
   if (GMINI[k]) return GMINI[k];
-  let src = im, w = im.naturalWidth, h = im.naturalHeight;
+  let src = im, w = im.naturalWidth || im.width, h = im.naturalHeight || im.height;
   while (w > 200) { const cv = document.createElement('canvas'); cv.width = Math.round(w / 2); cv.height = Math.round(h / 2); const cx = cv.getContext('2d'); cx.imageSmoothingQuality = 'high'; cx.drawImage(src, 0, 0, cv.width, cv.height); src = cv; w = cv.width; h = cv.height; }
   return (GMINI[k] = src);
 }
@@ -71,7 +81,7 @@ function gPreload() { Object.keys(GSRC).forEach(gfxLoad); }
    o : caste, dir (1 droite, -1 gauche) ou ang (cap en radians), pose (walk, idle, dead), ph (phase de marche),
    t (temps), seed, alpha, flash (coup reçu, 0 à 1), carry (seed, drop, fly), tilt */
 function gCritter(c, k, x, y, L, o = {}) {
-  let im = gImg(k); if (!im) return false;
+  let im = GIMG[k] || GSRC[k] ? gImg(k) : null; if (!im) return false;
   const M = GMETA[k], w = L / (M.b1 - M.b0), h = w * M.h / M.w, bcx = (M.b0 + M.b1) / 2 * w, fy = M.feet * h;
   const walk = o.pose === 'walk', dead = o.pose === 'dead', ph = o.ph || 0, t = o.t || 0;
   const ang = o.ang != null ? o.ang : (o.dir || 1) > 0 ? 0 : Math.PI;

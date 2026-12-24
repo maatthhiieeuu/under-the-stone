@@ -112,6 +112,7 @@ function wMigrate() {
   if (!G.herds) G.herds = {};
   if (!G.bpos) G.bpos = 'mid';
   careInit();                                 // version 2.8 : jauge de soin du couvain (game/care.js)
+  evInit();                                   // version 2.9 : décisions au retour (game/events.js)
   /* partie commencée avant la fondation (2.4) : porte déjà ouverte ; une carte propose de recommencer avec la reine seule */
   if (!G.f) G.f = {ph: 'open', Q: 60, door: G.created, old: 1};
 }
@@ -243,6 +244,8 @@ function threatsPlan(d, ts) {
     const T = THREATS[k], sp = T.who.length ? T.who[Math.floor(R('w') * T.who.length)] : null;
     ev.push({k, h: T.h, sp, sz: Math.max(1, Math.round(threatLevel(ts) * (0.5 + R('s') * 0.7)))});
   }
+  /* première attaque après les jours de calme : petite, mais certaine ; on y découvre comment mener la défense (2.9) */
+  if (G.th.grace && !G.th.first) { G.th.first = d; if (!ev.some(e => defLed(e))) ev.push({k: 'raid', h: THREATS.raid.h, sp: 'tetramorium', sz: Math.max(3, Math.round(threatLevel(ts) * 0.5))}); }
   G.th.ev = ev.filter(e => !(e.big && ev.some(o => o !== e && o.k === 'raid' && !o.big)));
 }
 function report(r, ts) {
@@ -257,29 +260,47 @@ function defenseNow(ts) {
   const dmg = G.th.dmg.guard ? 0.5 : 1, slow = G.th.slow > (ts || gNow()) ? 0.8 : 1;
   return base * (1 + 0.2 * G.b.guard * dmg) * rankB('fight') * (typeof antsB === 'function' ? antsB('guard') : 1) * slow * (G.th.dmg.gate ? 0.9 : 1);
 }
-function resolveThreat(e, ts) {
+/* forces d'une attaque de fourmis : D, la défense de la colonie ; E, la force de la colonne ; spend : l'acide est dépensé */
+function raidForces(e, ts, spend) {
+  const sz = e.sz, wx = weather(gDay(ts)), o = {E: sz * ((e.sp || 'pheidole') === 'pheidole' ? 1.0 : 0.85)};
+  let D = defenseNow(ts);
+  if (e.big && G.th.warn) { const prep = Math.min(0.5, Math.max(0, G.stats.P - G.th.warn.p0) / 100); D *= 1 + prep; o.prep = Math.round(prep * 100); }
+  if (e.big && smart() >= 2) { D *= 1.15; o.smart = 1; }       // intelligence B : la colonie se prépare seule à l'attaque annoncée
+  if (smart() >= 4) D *= 1.1;
+  const acid = Math.min(G.res.A, Math.ceil(sz / 2)); if (acid >= 3) { if (spend) G.res.A -= acid; D *= 1 + 0.3 * Math.min(1, acid / (sz / 2)); o.acid = acid; }
+  D *= wx.act / 0.8 > 1 ? 1 : 0.9 + 0.1 * wx.act / 0.8;
+  return {...o, D};
+}
+const raidOut = q => q >= 1.2 ? 'won' : q >= 0.8 ? 'held' : 'lost';
+/* fourrageuses qu'une araignée emporte quand personne ne mène la défense : moins s'il y a des gardes près de la piste */
+function spiderToll(sz) {
+  const forag = jobCount('forage'), guards = jobCount('guard') + (G.majorPost === 'forage' ? 0 : G.pop.major);
+  return Math.max(0, Math.round((1 + sz / 12) * (1 - Math.min(0.8, guards / (forag + 2)))));
+}
+/* led : défense menée par le joueur (game/defend.js) ; les pertes viennent alors de ses erreurs, et du débordement s'il y en a un */
+function resolveThreat(e, ts, led) {
   const S = siteOf(), sz = e.sz, wx = weather(gDay(ts)), r = {k: e.k, sp: e.sp, big: !!e.big, sz, loss: {w: 0, br: 0, F: 0, W: 0}, gain: {F: 0}};
+  const own = led ? led.log.filter(x => x.dead).map(x => x.id) : [];
+  ANTS_LAST = [];
   if (e.k === 'raid') {
-    const sp = e.sp || 'pheidole', atk = sp === 'pheidole' ? 1.0 : 0.85, E = sz * atk;
-    let D = defenseNow(ts);
-    if (e.big && G.th.warn) { const prep = Math.min(0.5, Math.max(0, G.stats.P - G.th.warn.p0) / 100); D *= 1 + prep; r.prep = Math.round(prep * 100); }
-    if (e.big && smart() >= 2) { D *= 1.15; r.smart = 1; }       // intelligence B : la colonie se prépare seule à l'attaque annoncée
-    if (smart() >= 4) D *= 1.1;
-    const acid = Math.min(G.res.A, Math.ceil(sz / 2)); if (acid >= 3) { G.res.A -= acid; D *= 1 + 0.3 * Math.min(1, acid / (sz / 2)); r.acid = acid; }
-    D *= wx.act / 0.8 > 1 ? 1 : 0.9 + 0.1 * wx.act / 0.8;
-    r.D = Math.round(D * 10) / 10; r.E = Math.round(E * 10) / 10;
-    const ratio = D / Math.max(0.1, E);
-    if (ratio >= 1.2) { r.out = 'won'; r.loss.w = loseWorkers(Math.round(sz * 0.05 / ratio * (e.big ? 2 : 1)), 'guards', 'raid'); r.gain.F = Math.round(sz * 1.5); G.res.F = Math.min(foodCap(), G.res.F + r.gain.F); G.xp.fight += sz * 0.3; }
-    else if (ratio >= 0.8) { r.out = 'held'; r.loss.w = loseWorkers(Math.round(sz * (e.big ? 0.12 : 0.15)), 'guards', 'raid'); r.loss.F = Math.round(Math.min(G.res.F, sz)); G.res.F -= r.loss.F; G.xp.fight += sz * 0.2; }
+    const F = raidForces(e, ts, true), D = F.D, E = F.E * (led ? Math.max(DEF.min, 1 - led.hit) : 1), ratio = D / Math.max(0.1, E);
+    for (const k of ['prep', 'smart', 'acid']) if (F[k] != null) r[k] = F[k];
+    r.D = Math.round(D * 10) / 10; r.E = Math.round(E * 10) / 10; r.out = raidOut(ratio);
+    if (r.out === 'won') { r.loss.w = led ? 0 : loseWorkers(Math.round(sz * 0.05 / ratio * (e.big ? 2 : 1)), 'guards', 'raid'); r.gain.F = Math.round(sz * 1.5); G.res.F = Math.min(foodCap(), G.res.F + r.gain.F); G.xp.fight += sz * 0.3; }
+    else if (r.out === 'held') { r.loss.w = led ? 0 : loseWorkers(Math.round(sz * (e.big ? 0.12 : 0.15)), 'guards', 'raid'); r.loss.F = Math.round(Math.min(G.res.F, sz)); G.res.F -= r.loss.F; G.xp.fight += sz * 0.2; }
     else {
-      r.out = 'lost'; r.loss.w = loseWorkers(Math.round(sz * (e.big ? 0.25 : 0.2)), 'guards', 'raid'); r.loss.br = loseBrood(Math.round(sz * 0.15)); r.loss.F = Math.round(Math.min(G.res.F, sz * 2)); G.res.F -= r.loss.F; G.xp.fight += sz * 0.1;
+      const n = Math.round(sz * (e.big ? 0.25 : 0.2) * (led ? 1 - 0.15 * led.ok : 1)) - own.length;
+      r.loss.w = n > 0 ? loseWorkers(n, 'guards', 'raid') : 0; r.loss.br = loseBrood(Math.round(sz * 0.15)); r.loss.F = Math.round(Math.min(G.res.F, sz * 2)); G.res.F -= r.loss.F; G.xp.fight += sz * 0.1;
       if (e.big) { const b = G.b.gate ? 'gate' : 'guard'; if (G.b[b]) { G.th.dmg[b] = true; r.dmg = b; } G.th.slow = ts + 48 * HOUR; G.th.lay = ts + 48 * HOUR; }
     }
     if (e.big) G.th.warn = null;
-  } else if (e.k === 'spider' || e.k === 'antlion') {
+  } else if (e.k === 'spider') {
+    const n = spiderToll(sz) - (led ? led.ok >= DEF.spider ? 1e3 : led.ok + own.length : 0);
+    r.loss.w = n > 0 ? loseWorkers(n, 'foragers', e.k) : 0; r.out = r.loss.w || (led && led.ok < DEF.spider) ? 'hit' : 'won';
+  } else if (e.k === 'antlion') {
     const forag = jobCount('forage'), guards = jobCount('guard') + (G.majorPost === 'forage' ? 0 : G.pop.major);
-    const n = Math.round((1 + sz / 12) * (1 - Math.min(0.8, guards / (forag + 2))) * (e.k === 'antlion' ? 0.6 : 1));
-    r.loss.w = loseWorkers(Math.max(e.k === 'antlion' ? 1 : 0, n), 'foragers', e.k); r.out = r.loss.w ? 'hit' : 'won';
+    const n = Math.round((1 + sz / 12) * (1 - Math.min(0.8, guards / (forag + 2))) * 0.6);
+    r.loss.w = loseWorkers(Math.max(1, n), 'foragers', e.k); r.out = r.loss.w ? 'hit' : 'won';
   } else if (e.k === 'flood') {
     const save = Math.min(0.8, jobCount('nurse') / Math.max(1, G.brood.length)) + 0.08 * rankIdx('dig') + (smart() >= 2 ? 0.3 : 0);   // intelligence B : couvain monté à l'abri avant l'orage
     r.loss.br = loseBrood(Math.round(G.brood.length * 0.4 * S.risk.flood / 2 * (1 - save) * (typeof nestRisk === 'function' ? nestRisk('flood', ts) : 1))); r.loss.F = Math.round(G.res.F * 0.15); G.res.F -= r.loss.F;
@@ -304,8 +325,9 @@ function resolveThreat(e, ts) {
     if (G.build) { G.build.end += 2 * HOUR; r.delay = 2; }
     r.out = 'hit';
   }
-  if (r.loss.w && ANTS_LAST.length) r.fallen = ANTS_LAST.slice();
-  if (e.k === 'raid' && typeof antsBattle === 'function') antsBattle(r.out, e.big, ts);
+  if (led) { r.led = {ok: led.ok, n: DEF.n}; r.loss.w += own.length; }
+  if (own.length || (r.loss.w && ANTS_LAST.length)) r.fallen = own.concat(ANTS_LAST);
+  if (e.k === 'raid' || led) antsBattle(r.out === 'hit' ? 'lost' : r.out, e.big, ts);
   report(r, ts);
 }
 /* une heure de monde : appelée par gTick */
@@ -341,7 +363,8 @@ function wTick(ts, ctx) {
   /* menaces : tirage du jour, puis chaque menace à son heure */
   if (G.th.day !== d) { G.th.day = d; threatsPlan(d, ts); }
   const hour = new Date(ts).getHours();
-  for (const e of (G.th.ev || []).filter(x => !x.done && hour >= x.h)) { e.done = true; resolveThreat(e, ts); }
+  /* colonne de fourmis ou araignée : réglée deux heures après son arrivée, avec ce que le joueur a déjà joué (game/defend.js) */
+  for (const e of (G.th.ev || []).filter(x => !x.done && hour >= defHour(x))) { e.done = true; const T = G.th.def && G.th.def.k === e.k ? G.th.def : null; resolveThreat(e, ts, T); if (T) G.th.def = null; }
 }
 /* phéromones gagnées pendant l'hibernation : elles remplissent aussi la réserve du réveil */
 function wCredit(p) { if (!G) return; if (G.hib && G.hib.on) G.hib.res = (G.hib.res || 0) + p; if (G.xp) G.xp.smart = (G.xp.smart || 0) + p * 0.1; if (typeof antsLearn === 'function') antsLearn(p); }

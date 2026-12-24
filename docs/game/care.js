@@ -151,7 +151,7 @@ function broodSorted() { const F = careForecast(); return broodList().sort((x, y
 const broodName = (b, art) => t((art ? 'bra_' : 'brn_') + b.st, b.i);
 function etaAt(ts) {
   if (!ts) return t('eta_none');
-  const d = gDay(ts), d0 = gDay(gNow()), h = clockAt(ts).replace(/ 00$/, ''), fr = lang() === 'fr';      // « 12 h », « 12 h 20 »
+  const d = gDay(ts), d0 = gDay(gNow()), h = clockAt(ts).replace(/\s00$/, ''), fr = lang() === 'fr';      // « 12 h », « 12 h 20 »
   return d === d0 ? t('eta_today', h) : d === addDays(d0, 1) ? t('eta_tom', h) : t('eta_day', `${dayName(d).slice(0, 3)}${fr ? '.' : ''} ${parseD(d).getDate()}`, h);
 }
 function etaLeft(ts) {

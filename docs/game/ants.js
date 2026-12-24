@@ -43,8 +43,9 @@ function antNew(c, ts, nano, q, gift) {
   return a;
 }
 /* ce que vaut une fourmi dans un travail : une chétive compte pour 0,7, une exceptionnelle pour 2 dans son don et 1,2 ailleurs */
-const antW = (a, d) => a.q < 0 ? 0.7 : a.q > 0 ? (a.gift === d ? 2 : 1.2) : 1;
-const antWf = a => a.q < 0 ? 0.7 : a.q > 0 ? (a.gift === 'fight' ? 1.4 : 1.1) : 1;
+const isHurt = a => !!(a && a.wd && a.wd > G.t);                    // blessée (version 2.9) : elle compte pour moitié
+const antW = (a, d) => (a.q < 0 ? 0.7 : a.q > 0 ? (a.gift === d ? 2 : 1.2) : 1) * (isHurt(a) ? 0.5 : 1);
+const antWf = a => (a.q < 0 ? 0.7 : a.q > 0 ? (a.gift === 'fight' ? 1.4 : 1.1) : 1) * (isHurt(a) ? 0.5 : 1);
 const meanW = (L, d) => L.length ? L.reduce((s, a) => s + antW(a, d), 0) / L.length : 1;
 /* bras utiles à un poste : le nombre de fourmis, pesé par ce qu'elles valent */
 function jobForce(j) { const n = jobCount(j); return n && G.ants ? n * meanW(G.ants.filter(a => a.job === j), JOB_DOM[j]) : n; }
@@ -153,7 +154,7 @@ function antsBattle(out, big, ts) {
 }
 
 /* ---------- pertes : on sait qui tombe ---------- */
-const CAUSE_DOM = {raid: 'fight', spider: 'fight', boss: 'fight', antlion: 'forage', flood: 'forage', heat: 'forage', thirst: 'forage', exp: 'explore', winter: 'smart'};
+const CAUSE_DOM = {raid: 'fight', spider: 'fight', boss: 'fight', antlion: 'forage', flood: 'forage', heat: 'forage', thirst: 'forage', exp: 'explore', winter: 'smart', wound: 'fight'};
 function antVictims(pool, k, dom, salt) {
   /* les plus aguerries s'en sortent plus souvent : on tombe d'autant plus facilement qu'on a un rang bas, avec une part de hasard */
   return pool.map(a => ({a, key: antRankIdx(a, dom) + 2.5 * h01(salt + a.id) - (a.n ? 0.8 : 0) + (a.q < 0 ? -1.2 : a.q > 0 ? 0.8 : 0)})).sort((x, y) => x.key - y.key).slice(0, k).map(x => x.a);
@@ -185,10 +186,39 @@ function antsKill(nMin, nMaj, nNano, who, cause, ts) {
   ANTS_LAST = out.map(a => a.id);
   return ANTS_LAST;
 }
+/* ---------- blessées (version 2.9) ----------
+   Une blessée compte pour moitié pendant deux jours, un seul si une nourrice exceptionnelle la soigne. Sans aucune nourrice,
+   la plaie peut la tuer. La décision « couper la patte ou nettoyer la plaie » (game/events.js) règle la blessure plus tôt. */
+const HURT_H = 48;
+function antHurt(a, ts, h) {
+  const nurse = (G.ants || []).some(x => x !== a && x.q > 0 && x.gift === 'care' && x.job === 'nurse' && !isHurt(x));
+  a.wd = ts + (h || HURT_H) * (nurse ? 0.5 : 1) * HOUR; a.wl = h01(a.id + '|' + ts) < 0.5 ? 'f' : 't'; delete a.wt;
+}
+/* mort d'une fourmi précise ; floor : la colonie garde toujours au moins ce nombre d'ouvrières */
+function antDie(a, cause, ts, floor) {
+  if (!a || !G.ants.includes(a) || workers() - 1 < (floor != null ? floor : floorW(workers()))) return false;
+  const b = antBest(a);
+  G.pop[a.c === 'major' ? 'major' : 'minor']--; G.stats.lost++;
+  G.fallen.unshift({id: a.id, c: a.c, n: a.n, q: a.q || 0, born: a.born, died: ts || gNow(), cause: cause || 'other', r: b.r, d: b.d, f: a.f});
+  if (G.fallen.length > 400) G.fallen.length = 400;
+  G.ants = G.ants.filter(x => x !== a); G.pop.nano = G.ants.filter(x => x.c === 'minor' && x.n).length;
+  return true;
+}
+/* à chaque heure : les blessées guéries reprennent le travail */
+function antsHeal(ts) {
+  for (const a of (G.ants || []).filter(x => x.wd && x.wd <= ts)) {
+    const nursed = founding() || jobCount('nurse') > 0;
+    if (!nursed && !a.wt && h01(a.id + '|w|' + a.wd) < 0.4 && antDie(a, 'wound', ts)) {
+      gLog('hurt', `${a.id} died of her wounds: no nurse was there to clean them.`, `${a.id} est morte de ses blessures : aucune nourrice n’était là pour les nettoyer.`, ts); continue;
+    }
+    delete a.wd; delete a.wl; delete a.wt;
+    gLog('hurt', `${a.id} has recovered: she is back at work.`, `${a.id} est remise : elle reprend le travail.`, ts);
+  }
+}
 /* combat de boss (gFight) : les combattantes sont de vraies fourmis, les meilleures en premier */
 function antsFighters(maj, mins) {
   antsInit();
-  const by = L => L.slice().sort((x, y) => antScore(y, 'fight') - antScore(x, 'fight'));
+  const v = a => antScore(a, 'fight') - (isHurt(a) ? 1000 : 0), by = L => L.slice().sort((x, y) => v(y) - v(x));       // les blessées en dernier
   const M = by(G.ants.filter(a => a.c === 'major')).slice(0, maj);
   const m = by(G.ants.filter(a => a.c === 'minor' && !a.n)).concat(by(G.ants.filter(a => a.c === 'minor' && a.n))).slice(0, mins);
   return M.concat(m);
@@ -206,7 +236,8 @@ function antsAfterBoss(fighters, deadIds, win, cause, ts) {
 /* expédition : les meilleures exploratrices partent (jamais les majors), elles reviennent avec de l'expérience */
 function antsTeam(n) {
   antsInit();
-  return G.ants.filter(a => a.c !== 'major' && a.job !== 'exp').sort((x, y) => antScore(y, 'explore') - antScore(x, 'explore')).slice(0, n).map(a => a.id);
+  const v = a => antScore(a, 'explore') - (isHurt(a) ? 1000 : 0);
+  return G.ants.filter(a => a.c !== 'major' && a.job !== 'exp').sort((x, y) => v(y) - v(x)).slice(0, n).map(a => a.id);
 }
 function antsBack(ids, first, ts) {
   const S2 = new Set(ids || []);
@@ -217,12 +248,12 @@ const antLabel = id => `<span class="aidl"><span class="pfx">${id[0]}</span>${id
 const namesOf = (ids, n) => !ids || !ids.length ? '' : ids.slice(0, n || 4).join(', ') + (ids.length > (n || 4) ? ' …' : '');
 
 /* ---------- pages ---------- */
-const CASTE = a => (a.c === 'major' ? t('caste_major') : a.n ? t('caste_nano') : t('caste_minor')) + (a.q < 0 ? ', ' + t('q_frail') : a.q > 0 ? ', ' + t('q_gifted') : '');
+const CASTE = a => (a.c === 'major' ? t('caste_major') : a.n ? t('caste_nano') : t('caste_minor')) + (a.q < 0 ? ', ' + t('q_frail') : a.q > 0 ? ', ' + t('q_gifted') : '') + (a.wd && isHurt(a) ? ', ' + t('q_hurt') : '');
 const ageDays = a => Math.max(0, Math.floor((gNow() - a.born) / (24 * HOUR)));
 const JOB_LABEL = j => j === 'idle' ? t('j_idle') : j === 'exp' ? t('ant_exp') : t('j_' + j);
 function antChip(a) {
   const b = antBest(a);
-  return `<button class="antchip${G.fav[a.id] ? ' fav' : ''}${a.q > 0 ? ' exc' : a.q < 0 ? ' frail' : ''}" data-act="ant" data-id="${a.id}"><b>${antLabel(a.id)}</b><span class="rl r${b.r}">${b.r}</span><i>${esc(t('dom_' + b.d))}</i></button>`;
+  return `<button class="antchip${G.fav[a.id] ? ' fav' : ''}${a.q > 0 ? ' exc' : a.q < 0 ? ' frail' : ''}" data-act="ant" data-id="${a.id}"><b>${antLabel(a.id)}</b><span class="rl r${b.r}">${b.r}</span><i>${esc(t('dom_' + b.d))}${isHurt(a) ? ' · ' + t('q_hurt') : ''}</i></button>`;
 }
 /* dans la fiche des postes : les fourmis de chaque poste, les meilleures d'abord */
 function antsSheetHtml() {
@@ -256,7 +287,7 @@ function pageAnt() {
     return `<div class="rank"><span class="rl r${r}">${r}</span><div><b>${t('dom_' + d)}${gift ? ` <span class="gift">${t(exc ? 'ant_exc' : 'ant_gift')}</span>` : ''}</b><div class="prog thin"><i style="width:${p}%"></i></div></div></div>`; }).join('');
   return `<div class="pl">${t('plate', a.id)}</div><h1 class="antid">${antLabel(a.id)}</h1>
     <p class="lead">${esc(CASTE(a))} · ${esc(JOB_LABEL(a.job))} · ${t('ant_age', ageDays(a))}</p>
-    <p class="muted small">${t('ant_born', born)} · ${t('ant_best', b.r, esc(t('dom_' + b.d)))}</p>
+    <p class="muted small">${t('ant_born', born)} · ${t('ant_best', b.r, esc(t('dom_' + b.d)))}${a.leg ? ' · ' + t('ant_leg') : ''}</p>${isHurt(a) ? `<p class="warnbox small">${t('ant_hurt', dur(a.wd - gNow()))}</p>` : ''}
     <h3>${t('ant_ranks')}</h3><div class="ranks">${rk}</div>
     <h3>${t('ant_feats')}</h3><div class="kpis"><div><span>${t('ant_f_fight')}</span><b>${a.f.fight || 0}</b></div><div><span>${t('ant_f_exp')}</span><b>${a.f.exp || 0}</b></div><div><span>${t('ant_f_build')}</span><b>${a.f.build || 0}</b></div></div>
     <button class="btn wide ${G.fav[a.id] ? '' : 'primary'}" data-act="antfav" data-id="${a.id}">${G.fav[a.id] ? t('ant_unfav') : t('ant_fav')}</button>

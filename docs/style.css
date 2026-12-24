@@ -503,6 +503,18 @@ h1.antid .aidl { font-size: 1em; }
 .chart.births .b1 { fill: var(--gold); }
 .antchip.exc, .antrow.exc { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); } .antchip.frail b, .antrow.frail .aid b { color: var(--ink2); }
 
+/* version 2.9 : mener la défense, blessées, décisions au retour */
+.card.attack { border-color: var(--red); box-shadow: inset 0 0 0 1px var(--red); }
+.cbal.df { margin: 10px 0 4px; } .cbal.df .bar { background: linear-gradient(90deg, #b4553c 0 44.4%, #8f7d62 44.4% 54.5%, #6f8f4a 54.5% 100%); } .cbal.df .bar i { transition: left .6s; }
+.dfhits { display: flex; align-items: center; gap: 6px; margin: 10px 0; } .dfhits i { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--gold); } .dfhits i.on { background: var(--gold); } .dfhits span { font-size: 15px; color: var(--ink2); margin-left: 4px; }
+.dfsc { margin: 8px -4px 6px; border-radius: 12px; overflow: hidden; border: 1px solid var(--ink2); background: #1c120a; } .dfsc canvas { display: block; width: 100%; aspect-ratio: 340 / 176; }
+.dfrev { list-style: none; margin: 6px 0 14px; padding: 0; } .dfrev li { border-top: 1px solid var(--soft); padding: 10px 0; } .dfrev b, .dfrev span, .dfrev i { display: block; } .dfrev b { font-weight: 600; } .dfrev span { color: var(--ok); margin-top: 3px; } .dfrev i { font-style: normal; font-size: 15px; color: var(--ink2); margin-top: 3px; } .dfrev .btn { margin-top: 8px; }
+.antn { display: inline; padding: 0 1px; border: 0; border-bottom: 1px dotted var(--gold); background: none; color: inherit; font: inherit; font-weight: 600; }
+.card.ev { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); }
+.evbs { display: grid; gap: 8px; margin: 12px 0 8px; } .evb { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 11px 14px; text-align: left; white-space: normal; line-height: 1.3; } .evb b { font-size: 18.5px; font-weight: 600; } .evb span { font-size: 15px; color: var(--ink2); }
+.evb em { font-style: normal; }
+.card.evres.good { border-left: 5px solid var(--ok); } .card.evres.bad { border-left: 5px solid var(--red); } .card.evrun p { margin: 4px 0; }
+
 /* mort subite, questions éclair, défense : barre de la question, paliers (styles absents depuis la 2.2.10, ajoutés en 2.8.1) */
 .sdbar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 14px; margin: 8px 0 7px; font-size: 15.5px; color: var(--ink2); font-variant-numeric: lining-nums; }
 .sdpal { display: grid; grid-template-columns: repeat(12, 1fr); gap: 5px; margin: 0 0 14px; }

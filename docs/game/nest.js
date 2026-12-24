@@ -91,7 +91,7 @@ function broodCard() {
 /* ---------- carte « Demain dans la colonie » (piste 6) ---------- */
 function clockAt(ts) {
   const D = new Date(ts), h = D.getHours(), m = String(D.getMinutes()).padStart(2, '0');
-  return lang() === 'fr' ? `${h} h ${m}` : `${String(h).padStart(2, '0')}:${m}`;
+  return lang() === 'fr' ? `${h}\u00a0h\u00a0${m}` : `${String(h).padStart(2, '0')}:${m}`;      // espaces insécables : l'heure ne se coupe pas en fin de ligne
 }
 /* le jour ou demain, puis l'heure */
 function whenAt(ts) {
@@ -116,7 +116,9 @@ function tomorrowCard() {
     if (out) L1.push(['🐜', t('tm_born', out)]);
   }
   if (G.exp && G.exp.cur && G.exp.cur.end <= lim) L1.push(['🧭', t('tm_exp', whenAt(G.exp.cur.end))]);
-  if (G.th && G.th.warn && G.th.warn.at <= lim) L1.push(['⚔', t('tm_raid', whenAt(G.th.warn.at))]);
+  for (const r of (G.evt ? G.evt.run : [])) L1.push(['✦', t('tm_ev', whenAt(r.end))]);
+  const at = defEvent(); if (at) L1.push(['⚔', t('tm_raid', whenAt(defTime(at.h)))]);
+  else if (G.th && G.th.warn && G.th.warn.at <= lim) L1.push(['⚔', t('tm_raid', whenAt(G.th.warn.at))]);
   const P = G.hib && G.hib.plan;
   if (P && P.from === d1) L1.push(['❄', t('tm_hib')]);
   if (P && addDays(P.from, P.days) === d1) L1.push(['☀', t('tm_hibend')]);

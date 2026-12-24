@@ -26,14 +26,15 @@ function siteCard() {
 
 /* ---------- menaces, rapports, réparations ---------- */
 function threatCard() {
-  const W = G.th.warn, reps = G.th.rep.slice(0, Math.min(3, G.th.unseen || 0)), dmg = Object.keys(G.th.dmg || {}).filter(k => G.th.dmg[k]);
-  if (!W && !reps.length && !dmg.length) return '';
+  const W = G.th.warn, reps = G.th.rep.slice(0, G.th.unseen || 0).filter(r => !r.seen).slice(0, 3), dmg = Object.keys(G.th.dmg || {}).filter(k => G.th.dmg[k]);
+  const eve = W && W.day > gDay(gNow());                          // le jour même, la carte d'attaque prend le relais (game/defend.js)
+  if (!eve && !reps.length && !dmg.length) return '';
   let h = '';
-  if (W) {
+  if (eve) {
     const prep = Math.min(50, Math.round(Math.max(0, G.stats.P - W.p0)));
     h += `<div class="warnbox"><b>⚔ ${t('th_warn', esc(L(BEST[W.sp].name)), W.sz)}</b><p class="small">${t('th_warn_d', hm(W.at), prep)}</p></div>`;
   }
-  for (const r of reps) h += `<div class="rep ${r.out}"><span class="rk">${THREATS[r.k].icon}</span><div><b>${esc(reportLine(r, lang()))}</b><span class="muted small">${dateLong(gDay(r.ts))} · ${hm(r.ts)}${r.D != null ? ` · ${t('th_vs', r.D, r.E)}` : ''}${r.prep ? ` · ${t('th_prep', r.prep)}` : ''}${r.acid ? ` · ⚗ −${r.acid}` : ''}${r.dmg ? ` · ${t('th_dmg', esc(L(BUILDINGS[r.dmg].name)))}` : ''}</span></div></div>`;
+  for (const r of reps) h += `<div class="rep ${r.out}"><span class="rk">${THREATS[r.k].icon}</span><div><b>${esc(reportLine(r, lang()))}</b><span class="muted small">${dateLong(gDay(r.ts))} · ${hm(r.ts)}${r.D != null ? ` · ${t('th_vs', r.D, r.E)}` : ''}${r.led ? ` · ${t('th_led', r.led.ok, r.led.n)}` : ''}${r.prep ? ` · ${t('th_prep', r.prep)}` : ''}${r.acid ? ` · ⚗ −${r.acid}` : ''}${r.dmg ? ` · ${t('th_dmg', esc(L(BUILDINGS[r.dmg].name)))}` : ''}</span></div></div>`;
   for (const id of dmg) { const c = repairCost(id); h += `<div class="rep lost"><span class="rk">⚒</span><div><b>${t('th_broken', esc(L(BUILDINGS[id].name)))}</b><span class="muted small">${t('th_broken_d')}</span>
     <button class="btn small" data-act="repair" data-id="${id}">${t('th_repair')} · ${ICON.P}${c.P} ${ICON.F}${c.F}</button></div></div>`; }
   return `<section class="card threat"><h3>${t('th_t')}</h3>${h}${reps.length ? `<button class="btn small" data-act="repseen">${t('g_seen')}</button>` : ''}</section>`;

@@ -2,7 +2,7 @@
 /* Sous la pierre (Under the Stone) — l'appli de poche de Matt : ses cours du Master lisibles sans réseau,
    et la colonie de Camponotus cruentatus que ses révisions font vivre. Les cours sont chiffrés (AES-GCM) ;
    la clé reste dans le téléphone. Depuis la 2.2.7 (19/12/2026), Under the Stone est la seule appli : Sentinelles et l'univers d'Orsel sont supprimés. */
-const APP_V = '2.8.1';
+const APP_V = '2.9.0';
 
 /* ---------- outils ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -388,7 +388,7 @@ function gameUpdate() {
   S.ctx = studyCtx();
   if (G && gNow() - G.t > ABSENT_MAX) colonyDeath();
   if (!G) return;
-  gSim(S.ctx);
+  gSim(S.ctx); evInit(); G.evt.open = gNow();
   if (G.care && (G.care.news || []).length) { const L = G.care.news.splice(0); pendingToasts.push(t('born_toast', L.length, namesOf(L, 6))); }   // naissances depuis la dernière ouverture
   const lay = gTryLay(false); if (lay) pendingToasts.push(t('laid_toast', G.name, lay));
   const cr = gCredit(S.ctx.events, S.ctx.streak);
@@ -651,7 +651,7 @@ function homeView() {
     <section class="card"><h2>${t('mission')}</h2><p class="muted small">${esc(capF(dateLong(today())))} · ${t('wk_' + (today() < V2_FROM ? weekType(today()) : dayKind(today()) === 'holiday' && weekType(today()) !== 'vacances' ? 'ferie' : weekType(today())))}${m.items.length ? ` · ${done} / ${m.items.length} · ${m.min} min` : ''}</p>
       ${m.items.length ? `<div class="prog"><i style="width:${Math.round(100 * done / m.items.length)}%"></i></div>` : ''}${items}${extra}${eng}
       ${m.items.length && done === m.items.length ? `<p class="small" style="margin:10px 0 0">${t('mission_done')}</p>` : ''}</section>
-    ${wsCard(false)}
+    ${G ? attackLine() : ''}${wsCard(false)}
     ${dayKind(today()) === 'sunday' ? '' : fqCard()}
     <section class="card"><h2>${t('next_days')}</h2><ul class="days">${days}</ul></section>
     <p class="muted small center">${t('courses_of', esc(fmtD(S.idx.built.slice(0, 10))), allOffline() ? t('all_offline') : allHere() ? t('sw_wait') : t('dl_incomplete'))}</p></main>`;
@@ -1130,7 +1130,7 @@ function render() {
   let nav = $('nav.tabs'); if (!nav) { nav = document.createElement('nav'); nav.className = 'tabs'; document.body.appendChild(nav); }
   const cur = v === 'read' ? S.prev : v;
   const hot = S.idx ? openItems().filter(h => remindOf(h)).length : 0;
-  nav.innerHTML = [['colony', 'nav_colony'], ['home', 'nav_today'], ['grad', 'nav_grad'], ['courses', 'nav_courses'], ['reports', 'nav_reports'], ['more', 'nav_more']].map(([k, l]) => `<button class="${cur === k ? 'on' : ''}" data-act="nav" data-v="${k}"><span class="${(k === 'grad' && hot) || (k === 'colony' && careWaiting()) ? 'dot' : ''}">${NAVI[k]}</span>${t(l)}</button>`).join('');
+  nav.innerHTML = [['colony', 'nav_colony'], ['home', 'nav_today'], ['grad', 'nav_grad'], ['courses', 'nav_courses'], ['reports', 'nav_reports'], ['more', 'nav_more']].map(([k, l]) => `<button class="${cur === k ? 'on' : ''}" data-act="nav" data-v="${k}"><span class="${(k === 'grad' && hot) || (k === 'colony' && (careWaiting() || evWaiting() || defWaiting())) ? 'dot' : ''}">${NAVI[k]}</span>${t(l)}</button>`).join('');
   nav.style.display = v === 'read' ? 'none' : '';
   if (v === 'courses' && S.focusSearch) { const i = $('.search'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } S.focusSearch = false; }
 }
@@ -1213,11 +1213,11 @@ document.addEventListener('click', async e => {
   else if (a === 'diet') { G.diet = el.dataset.v; gSave(); renderSheet(); }
   else if (a === 'guide') openOver('guide', {id: null});
   else if (a === 'best') { if (S.over && S.over.kind === 'best') { S.over.id = null; renderOver(); } else { closeSheet(); openOver('best', {id: null}); } }
-  else if (a === 'bestid') { S.over.id = el.dataset.id; renderOver(); window.scrollTo(0, 0); }
+  else if (a === 'bestid') { S.over.id = el.dataset.id; renderOver(); overTop(); }
   else if (a === 'repair') { const r = repair(el.dataset.id); toast(r.ok ? t('th_repaired') : t(r.why === 'P' ? 'miss_P' : 'miss_F')); gSave(); render(); }
   else if (a === 'repseen') { G.th.unseen = 0; gSave(); render(); }
   else if (a === 'hibcancel') { G.hib.plan = null; gSave(); render(); }
-  else if (a === 'guideid') { S.over.id = el.dataset.id; renderOver(); window.scrollTo(0, 0); }
+  else if (a === 'guideid') { S.over.id = el.dataset.id; renderOver(); overTop(); }
   else if (a === 'journal') openOver('journal', {});
   else if (a === 'fn') fnOpen();
   else if (a === 'fnfr') { S.over.fr = !S.over.fr; if (S.over.fr) S.over.usedFr = true; renderOver(); }
@@ -1234,6 +1234,12 @@ document.addEventListener('click', async e => {
     pendingToasts.push(r.msg); if (r.born) closeSheet();
     gSave(); gameUpdate(); render(); if (S.sheet) renderSheet();
   }
+  else if (a === 'defend') openDefend();
+  else if (a === 'dfgo') defGo();
+  else if (a === 'dfans') defAnswer(Number(el.dataset.j));
+  else if (a === 'dfnext') defNext();
+  else if (a === 'evgo') { const r = evChoose(el.dataset.c, gNow()); if (r.ok) { gSave(); toast(t('ev_done', whenAt(r.end))); } else toast(t('ev_no_' + r.why)); render(); }
+  else if (a === 'evseen') { for (const r of G.evt.rep) if (r.id === el.dataset.id) r.seen = 1; gSave(); render(); }
   else if (a === 'careall') { S.careAll = true; if (S.view === 'reports') render(); else { closeSheet(); S.view = 'reports'; S.rtab = 'colony'; S.reader = null; gameUpdate(); render(); window.scrollTo(0, 0); } }
   else if (a === 'bpos') { if (setBpos(el.dataset.v)) { gSave(); refreshColony(); } }
   else if (a === 'herdgo') { const r = herdStart(el.dataset.id); if (r.ok) { gSave(); toast(t('hd_started')); renderOver(); } else toast(t('hd_why_' + r.why, herdMax())); }
@@ -1242,12 +1248,12 @@ document.addEventListener('click', async e => {
   else if (a === 'expgo') { const r = expStart(el.dataset.id, S.over.team); if (r.ok) { gSave(); toast(t('exp_sent')); S.over = null; renderOver(); S.forceFull = true; gameUpdate(); render(); } else toast(t('exp_why_' + r.why)); }
   else if (a === 'reloc') { if (S.conf !== 'reloc') { S.conf = 'reloc'; return renderOver(); } S.conf = ''; const r = relocate(el.dataset.id); if (r.ok) { gSave(); toast(t('reloc_done')); S.over = null; renderOver(); S.forceFull = true; gameUpdate(); render(); } else toast(t('reloc_why_' + r.why, RELOC.w, RELOC.days)); }
   else if (a === 'coll') openOver('coll', {id: null});
-  else if (a === 'ants') { closeSheet(); if (S.over) { S.over = {kind: 'ants', sort: (S.over.kind === 'ants' && S.over.sort) || 'rank'}; renderOver(); window.scrollTo(0, 0); } else openOver('ants', {sort: 'rank'}); }
-  else if (a === 'ant') { closeSheet(); if (S.over) { S.over = {kind: 'ant', id: el.dataset.id}; renderOver(); window.scrollTo(0, 0); } else openOver('ant', {id: el.dataset.id}); }
+  else if (a === 'ants') { closeSheet(); if (S.over) { S.over = {kind: 'ants', sort: (S.over.kind === 'ants' && S.over.sort) || 'rank'}; renderOver(); overTop(); } else openOver('ants', {sort: 'rank'}); }
+  else if (a === 'ant') { closeSheet(); if (S.over) { S.over = {kind: 'ant', id: el.dataset.id}; renderOver(); overTop(); } else openOver('ant', {id: el.dataset.id}); }
   else if (a === 'antfav') { G.fav = G.fav || {}; if (G.fav[el.dataset.id]) delete G.fav[el.dataset.id]; else G.fav[el.dataset.id] = 1; gSave(); renderOver(); }
   else if (a === 'antsort') { S.over.sort = el.dataset.v; renderOver(); }
-  else if (a === 'memorial') { closeSheet(); if (S.over) { S.over = {kind: 'memorial'}; renderOver(); window.scrollTo(0, 0); } else openOver('memorial', {}); }
-  else if (a === 'collid') { S.over.id = el.dataset.id || null; renderOver(); window.scrollTo(0, 0); }
+  else if (a === 'memorial') { closeSheet(); if (S.over) { S.over = {kind: 'memorial'}; renderOver(); overTop(); } else openOver('memorial', {}); }
+  else if (a === 'collid') { S.over.id = el.dataset.id || null; renderOver(); overTop(); }
   else if (a === 'vocans') { if (S.over && !S.over.res) { S.over.ans[el.dataset.q] = Number(el.dataset.i); renderOver(); } }
   else if (a === 'voccheck') vocCheck();
   else if (a === 'feat' || a === 'fraise' || a === 'fraiseall') {

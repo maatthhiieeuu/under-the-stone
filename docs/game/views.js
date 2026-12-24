@@ -7,7 +7,7 @@ const ICON = {   /* icônes des ressources : images Canva (version 2.2) */
 const res = (k, v) => `<span class="r r${k}" title="${esc(t(k))}">${ICON[k]}<b data-live="${k}">${v}</b></span>`;
 const fmtN = n => Math.floor(n).toLocaleString(lang() === 'fr' ? 'fr-FR' : 'en-GB');
 const roman = n => ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'][n] || String(n);
-function dur(ms) { const m = Math.max(0, Math.round(ms / 6e4)); return m >= 60 ? `${Math.floor(m / 60)} h ${pad(m % 60)}` : `${m} min`; }
+function dur(ms) { const m = Math.max(0, Math.round(ms / 6e4)); return m >= 60 ? `${Math.floor(m / 60)}\u00a0h\u00a0${pad(m % 60)}` : `${m}\u00a0min`; }
 function costHtml(c) { return `<span class="${G.res.P < c.P ? 'short' : ''}">${ICON.P}${c.P}</span> <span class="${G.res.F < c.F ? 'short' : ''}">${ICON.F}${c.F}</span>`; }
 
 /* ---------- modèle pour la scène ---------- */
@@ -67,10 +67,10 @@ function colonyKpis() {
     <div><span>${t('k_trail')}</span><b>${Math.round(S.ctx.trail * 100)}%</b></div><div><span>${t('k_combo')}</span><b>×${comboMult(S.ctx.streak).toFixed(2)}</b></div></section>`;
 }
 function colonyCards() {
-  if (founding()) return `${foundCard()}${careCard()}${msCard()}<section class="card">${wxHtml()}</section>
+  if (founding()) return `${evCard()}${foundCard()}${careCard()}${msCard()}<section class="card">${wxHtml()}</section>
     ${workers() ? `<div class="row3"><button class="btn" data-act="jobs">${t('ants_t')} (${workers()})</button></div>` : ''}
     <div class="row3"><button class="btn" data-act="guide">${t('guide')}</button><button class="btn" data-act="journal">${t('journal')}</button><button class="btn" data-act="best">${t('best_t')}</button></div>`;
-  return `${oldCard()}${siteCard()}${threatCard()}${questCard()}${buildCard()}${queenCard()}${careCard()}${typeof broodCard === 'function' ? broodCard() : ''}${majCard()}${hibCard()}${typeof expCard === 'function' ? expCard() : ''}${typeof herdCard === 'function' ? herdCard() : ''}${typeof msCard === 'function' ? msCard() : ''}${bossCard()}${colonyKpis()}${typeof tomorrowCard === 'function' ? tomorrowCard() : ''}
+  return `${oldCard()}${siteCard()}${attackCard()}${evCard()}${threatCard()}${questCard()}${buildCard()}${queenCard()}${careCard()}${typeof broodCard === 'function' ? broodCard() : ''}${majCard()}${hibCard()}${typeof expCard === 'function' ? expCard() : ''}${typeof herdCard === 'function' ? herdCard() : ''}${typeof msCard === 'function' ? msCard() : ''}${bossCard()}${colonyKpis()}${typeof tomorrowCard === 'function' ? tomorrowCard() : ''}
     <div class="row3"><button class="btn" data-act="jobs">${t('jobs')}</button><button class="btn" data-act="guide">${t('guide')}</button><button class="btn" data-act="journal">${t('journal')}</button></div>
     <div class="row3"><button class="btn" data-act="best">${t('best_t')}</button>${typeof mapBtn === 'function' ? mapBtn() : ''}</div>
     ${season(gNow()) === 'winter' && !hibOn() ? `<p class="muted small center">${t('winter_note2')}</p>` : ''}`;
@@ -182,7 +182,7 @@ function sheetBody() {
 function sheetInner() { return `<button class="x" data-act="closesheet" aria-label="Close">×</button>${peekBtn('shl')}${sheetBody()}`; }
 function overInner() {
   const k = S.over.kind;
-  const body = k === 'lesson' ? pageLesson() : k === 'guide' ? pageGuide() : k === 'journal' ? pageJournal() : k === 'prologue' ? pagePrologue() : k === 'battle' ? pageBattle() : k === 'sudden' ? pageSudden() : k === 'story' ? pageStory() : k === 'voc' ? pageVoc() : k === 'listen' ? pageListen() : k === 'flash' ? pageFlash() : k === 'best' ? pageBest() : k === 'major' ? pageMajor() : k === 'map' && typeof pageMap === 'function' ? pageMap() : k === 'coll' && typeof pageColl === 'function' ? pageColl() : k === 'ants' ? pageAnts() : k === 'ant' ? pageAnt() : k === 'memorial' ? pageMemorial() : k === 'gift' ? pageGift() : '';
+  const body = k === 'lesson' ? pageLesson() : k === 'guide' ? pageGuide() : k === 'journal' ? pageJournal() : k === 'prologue' ? pagePrologue() : k === 'battle' ? pageBattle() : k === 'sudden' ? pageSudden() : k === 'story' ? pageStory() : k === 'voc' ? pageVoc() : k === 'listen' ? pageListen() : k === 'flash' ? pageFlash() : k === 'best' ? pageBest() : k === 'major' ? pageMajor() : k === 'map' && typeof pageMap === 'function' ? pageMap() : k === 'coll' && typeof pageColl === 'function' ? pageColl() : k === 'ants' ? pageAnts() : k === 'ant' ? pageAnt() : k === 'memorial' ? pageMemorial() : k === 'gift' ? pageGift() : k === 'defend' ? pageDefend() : '';
   return (k === 'prologue' || k === 'battle' ? '' : `<button class="back" data-act="closeover" aria-label="Back">←</button>`) + (k === 'prologue' || k === 'battle' ? '' : peekBtn('ovl')) + `<div class="page">${body}</div>`;
 }
 function openSheet(kind, o) { S.sheet = {kind, ...o}; renderSheet(); }
@@ -247,7 +247,7 @@ function pageJournal() {
   const fmt = ts => { const d = new Date(ts); return `${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
   return `<h1>${t('journal')}</h1><p class="pl">${t('chapter1')}</p>
     ${qs.map(q => `<p class="jq"><span class="pl">${t('plate', q.plate)}</span> ${esc(L(q.title))}</p>`).join('') || `<p class="muted">—</p>`}
-    ${reportsHtml()}<h3>${lang() === 'fr' ? 'Carnet' : 'Notebook'}</h3><ul class="log">${G.log.slice(0, 40).map(l => `<li><span class="muted small">${fmt(l.ts)}</span> ${esc(lang() === 'fr' ? l.fr : l.en)}</li>`).join('')}</ul>`;
+    ${evHtml()}${reportsHtml()}<h3>${lang() === 'fr' ? 'Carnet' : 'Notebook'}</h3><ul class="log">${G.log.slice(0, 40).map(l => `<li><span class="muted small">${fmt(l.ts)}</span> ${esc(lang() === 'fr' ? l.fr : l.en)}</li>`).join('')}</ul>`;
 }
 function pagePrologue() {
   const dn = S.st.deathNote;
@@ -282,6 +282,7 @@ function renderOver() {
   const pc = $('#platecv');
   if (pc) { const w = pc.clientWidth; pc.width = Math.round(w * 2); pc.height = Math.round(w * 2 * 0.62); drawPlate(pc, k === 'prologue' ? 'cruentatus' : S.over.id); }
   const bc = $('#bestcv'); if (bc) { const w = bc.clientWidth; bc.width = Math.round(w * 2); bc.height = Math.round(w * 2 * 0.62); drawBestAnt(bc); }
+  const dc = $('#dcv'); if (dc) DScene.mount(dc);                 // la scène de la défense (game/defend.js)
   if (typeof afterOver === 'function') afterOver();
   if (k === 'battle' && !S.over.started) {
     S.over.started = true;
@@ -289,7 +290,9 @@ function renderOver() {
     Battle.start(bc, BOSSES[S.over.id], S.over.res, () => { S.over.done = true; renderOver(); gSave(); });
   }
 }
-function openOver(kind, o) { if (!S.over) history.pushState({o: 1}, ''); S.over = {kind, ...o}; renderOver(); window.scrollTo(0, 0); }
+/* une nouvelle page plein écran s'ouvre en haut ; dessous, l'écran garde sa place (la page a son propre défilement) */
+function overTop() { const el = $('#over'); if (el) el.scrollTop = 0; }
+function openOver(kind, o) { if (!S.over) history.pushState({o: 1}, ''); S.over = {kind, ...o}; renderOver(); overTop(); }
 function closeOver() { S.over = null; renderOver(); render(); }
 
 /* ---------- tableaux de bord ---------- */
@@ -384,7 +387,7 @@ function sdStart() {
   const P = S.over; if (!P || !P.qs || sdToday(P.key)) return;
   P.team = Math.max(1, Math.min(sdTeamMax(), P.team || 1));
   P.run = rid(); P.i = 0; P.pot = 0; P.bank = 0; P.phase = 'q'; P.ans = null;
-  sdLog().push({id: P.run, d: gDay(gNow()), k: P.key, team: P.team, i: 0, pot: 0, bank: 0, open: 1}); gSave(); renderOver(); window.scrollTo(0, 0);
+  sdLog().push({id: P.run, d: gDay(gNow()), k: P.key, team: P.team, i: 0, pot: 0, bank: 0, open: 1}); gSave(); renderOver(); overTop();
 }
 function sdAnswer(j) {
   const P = S.over; if (!P || P.phase !== 'q') return;
@@ -402,7 +405,7 @@ function sdNext() {
   if (!P.ok) return sdFinish(false);
   P.i++; P.ans = null; P.pal = 0;
   if (P.i >= P.qs.length) return sdFinish(true);
-  P.phase = 'q'; renderOver(); window.scrollTo(0, 0);
+  P.phase = 'q'; renderOver(); overTop();
 }
 /* fin d'un défi : réussite complète, erreur, ou défi quitté (journal resté ouvert) */
 function sdSettle(e, total, perfect) {
@@ -421,7 +424,7 @@ function sdSettle(e, total, perfect) {
 function sdFinish(perfect) {
   const P = S.over, e = sdLog().find(x => x.id === P.run); if (!e) return;
   P.res = sdSettle(e, P.qs.length, perfect); P.phase = 'end'; P.run = null;
-  renderOver(); window.scrollTo(0, 0); if (typeof refreshColony === 'function' && $('#cv')) refreshColony();
+  renderOver(); overTop(); if (typeof refreshColony === 'function' && $('#cv')) refreshColony();
 }
 /* un défi resté ouvert (fenêtre fermée, appli quittée) compte comme une erreur à la question en cours */
 function sdResolveOpen() {

@@ -19,7 +19,7 @@ function newGame(name, site, opt) {
     res: {P: 0, N: 0, F: 0, W: 30, A: 0}, pop: {minor: 0, major: 0, nano: 0}, f: fNew(now), xp: {smart: 0, fight: 0, forage: 0, care: 0, dig: 0, explore: 0}, rk: {},
     th: {day: null, ev: [], warn: null, rep: [], unseen: 0, slow: 0, lay: 0, mites: 0, dmg: {}, next: null}, hib: {plan: null, res: 0, done: {}, on: false},
     best: {}, coll: {}, nq: [], exp: {cur: null, log: [], seen: {}, zones: {}}, ms: {cur: [], done: {}, lv: {}, n: 0},
-    brood: [], bseq: 0, care: careNew(),
+    brood: [], bseq: 0, care: careNew(), evt: evNew(),
     jobs: {forage: 50, nurse: 30, build: 10, guard: 10, tend: 0}, diet: 'normal', herds: {}, bpos: 'mid',
     b: {royal: 1, nursery: 0, gate: 0, store: 0, midden: 0, guard: 0, deep: 0},
     build: null, led: {}, eng: {}, lessons: {}, q: {done: {}}, boss: {}, hist: {}, log: [],
@@ -46,7 +46,7 @@ function rates(ctx, ts) {
   const mf = G.majorPost === 'forage' ? G.pop.major * 0.3 : 0;
   const t = ts || gNow(), wx = wxNow(t), hib = hibOn(t);
   const hf = helpers() > 0 && helpNeed() === 'forage' ? helpers() * 0.5 : 0;   // intelligence C et plus : les désœuvrées aident
-  const forage = hib ? 0 : ((jobForce('forage') + hf) * 0.4 * nanoF() + mf) * (typeof moving === 'function' && moving(t) ? 0.4 : 1) * (1 + 0.25 * G.b.gate * (G.th.dmg.gate ? 0.5 : 1)) * wx.act * siteOf().forage * rankB('forage') * (typeof antsB === 'function' ? antsB('forage') : 1) * trail * (G.th.mites > t ? 0.9 : 1);
+  const forage = hib ? 0 : ((jobForce('forage') + hf) * 0.4 * nanoF() + mf) * (typeof moving === 'function' && moving(t) ? 0.4 : 1) * (1 + 0.25 * G.b.gate * (G.th.dmg.gate ? 0.5 : 1)) * wx.act * siteOf().forage * rankB('forage') * (typeof antsB === 'function' ? antsB('forage') : 1) * trail * (G.th.mites > t ? 0.9 : 1) * evMod('forage', t);      // 2.9 : une décision peut freiner la récolte quelques heures
   const eat = (w * 0.02 + 0.05 + larvae() * 0.1 * (G.diet === 'rich' ? 1.8 : 1)) * (hib ? 0.1 : 1);
   const honey = typeof herdYield === 'function' ? herdYield(t, wx) : 0;     // miellat des troupeaux de pucerons (version 2.7)
   return {prod: forage + honey, eat, net: forage + honey - eat, honey};
@@ -57,7 +57,7 @@ function gTick(ts, ctx) {
   const r = rates(ctx, ts), fd = founding();
   G.res.F = Math.max(0, Math.min(foodCap(), G.res.F + r.net));
   const hungry = !fd && G.res.F <= 0.01 && r.net < 0;
-  if (hibOn(ts)) { G.res.F = Math.max(0, G.res.F); wTick(ts, ctx); if (G.build && ts >= G.build.end) gFinishBuild(ts); const d0 = gDay(ts); if (d0 !== G.day) { gSnap(G.day); G.day = d0; } return; }
+  if (hibOn(ts)) { G.res.F = Math.max(0, G.res.F); wTick(ts, ctx); evTick(ts, ctx); if (G.build && ts >= G.build.end) gFinishBuild(ts); const d0 = gDay(ts); if (d0 !== G.day) { gSnap(G.day); G.day = d0; } return; }
   const {dev, speed} = broodRates(ts);                         // température, eau, nourrices, rang de soins (game/care.js)
   const next = [];
   for (const b of G.brood) {
@@ -77,6 +77,7 @@ function gTick(ts, ctx) {
   wTick(ts, ctx);
   if (G.build && ts >= G.build.end) gFinishBuild(ts);
   if (typeof antsSync === 'function') antsSync(ts);
+  antsHeal(ts); evTick(ts, ctx);                                // blessées remises, décisions et leurs résultats (version 2.9)
   const d = gDay(ts);
   if (d !== G.day) { gSnap(G.day); G.day = d; }
 }

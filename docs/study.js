@@ -51,12 +51,12 @@ function fqAnswer(j) {
 function fqNext() {
   const P = S.over; if (!P || P.kind !== 'flash' || P.phase !== 'fb') return;
   P.i++; P.ans = null;
-  if (P.i < P.qs.length) { P.phase = 'q'; renderOver(); window.scrollTo(0, 0); return; }
+  if (P.i < P.qs.length) { P.phase = 'q'; renderOver(); overTop(); return; }
   P.phase = 'end';
   S.st.log.push({id: rid(), t: 'fq', k: P.slot, d: today(), ts: Date.now(), score: P.score, n: P.qs.length, en: lang() === 'en'});
   const keep = new Set(Object.entries(S.st.fqs || {}).sort((a, b) => b[1].localeCompare(a[1])).slice(0, 600).map(e => e[0]));
   for (const id in S.st.fqs) if (!keep.has(id)) delete S.st.fqs[id];
-  save(); gameUpdate(); renderOver(); window.scrollTo(0, 0);
+  save(); gameUpdate(); renderOver(); overTop();
 }
 function pageFlash() {
   const P = S.over, head = `<div class="pl">⚡ ${t('fq_t')}${P.slot === 'am' ? ' · ' + t('fq_am') : P.slot === 'pm' ? ' · ' + t('fq_pm') : ''}</div>`;

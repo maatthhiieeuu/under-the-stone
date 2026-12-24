@@ -18,7 +18,7 @@ function fCel(k) { G.celebrate = (G.celebrate || []).concat([k]); }
 /* une heure de fondation : appelée par gTick tant que la porte est fermée */
 function fTick(ts) {
   const F = G.f;
-  F.Q = Math.min(100, F.Q + 0.3);                       // ses réserves (graisses, muscles du vol) se convertissent lentement
+  F.Q = Math.min(100, F.Q + 0.3 * evMod('Q', ts));                       // ses réserves (graisses, muscles du vol) se convertissent lentement
   if (F.ph === 'tired') {
     if (F.tro < F_TRO && ts >= F.nt) {
       G.brood.push({st: 'egg', h: 999, tro: 1, at: ts}); F.tro++; F.nt = ts + HOUR; G.stats.eggs++;
@@ -115,7 +115,7 @@ function foundCard() {
   const lt = typeof lessonToday === 'function' ? lessonToday() : null, e = G.eng[gDay(gNow())];
   const q = Math.round(F.Q), low = F.ph !== 'tired' && q < F_LAYQ;
   /* quand arrive le prochain choix : l'heure du premier œuf bien formé, puis de chaque œuf suivant (demande de Matt du 21/12) */
-  const at = ts => { const d = new Date(ts), h = d.getHours(), m = String(d.getMinutes()).padStart(2, '0'); return lang() === 'fr' ? `${h} h ${m}` : `${String(h).padStart(2, '0')}:${m}`; };
+  const at = ts => { const d = new Date(ts), h = d.getHours(), m = String(d.getMinutes()).padStart(2, '0'); return lang() === 'fr' ? `${h}\u00a0h\u00a0${m}` : `${String(h).padStart(2, '0')}:${m}`; };
   const next = F.ph === 'tired' ? t('f_next1', at(F.tro < F_TRO ? F.nt + (F_TRO - F.tro + 2) * HOUR : F.nt + 2 * HOUR))
     : F.ph === 'lay' && !P.length ? (q >= F_LAYQ && G.brood.length < F_CAP ? t('f_next', at(Math.max(F.nt, gNow()))) : q < F_LAYQ ? '' : t('f_full'))
     : F.ph !== 'lay' && F.ph !== 'tired' ? t('f_auto') : '';
