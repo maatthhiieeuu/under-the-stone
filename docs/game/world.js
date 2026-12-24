@@ -111,6 +111,7 @@ function wMigrate() {
   if (G.jobs.tend == null) G.jobs.tend = 0;   // version 2.7 : éleveuses de pucerons, place du couvain
   if (!G.herds) G.herds = {};
   if (!G.bpos) G.bpos = 'mid';
+  careInit();                                 // version 2.8 : jauge de soin du couvain (game/care.js)
   /* partie commencée avant la fondation (2.4) : porte déjà ouverte ; une carte propose de recommencer avec la reine seule */
   if (!G.f) G.f = {ph: 'open', Q: 60, door: G.created, old: 1};
 }
@@ -172,8 +173,8 @@ function hibWake(ts) {
   G.res.F = Math.min(foodCap(), G.res.F + food);
   for (let i = 0; i < eggs; i++) G.brood.push({st: 'egg', h: 24});
   G.hib.done[winterOf(P.from)] = gDay(ts); G.hib.last = {from: P.from, days: P.days, res, lost, food, eggs}; G.hib.plan = null; G.hib.res = 0;
-  gLog('hib', `The colony wakes up after ${P.days} days of winter rest: +${food} food, ${eggs} eggs, ${lost} worker(s) lost in the cold.`,
-    `La colonie se réveille après ${P.days} jours de repos d’hiver : +${food} de nourriture, ${eggs} œufs, ${lost} ouvrière(s) perdue(s) dans le froid.`, ts);
+  gLog('hib', `The colony wakes up after ${P.days} days of winter rest: +${food} food, ${pl(eggs, 'egg', 'eggs', 'en')}, ${pl(lost, 'worker', 'workers', 'en')} lost in the cold.`,
+    `La colonie se réveille après ${P.days} jours de repos d’hiver : +${food} de nourriture, ${pl(eggs, 'œuf', 'œufs', 'fr')}, ${pl(lost, 'ouvrière perdue', 'ouvrières perdues', 'fr')} dans le froid.`, ts);
 }
 
 /* ---------- pertes : jamais la mort de la colonie (décision du 19/12 : pertes réelles, la reine survit toujours) ---------- */
@@ -193,8 +194,8 @@ function loseWorkers(n, who, cause) {     // les naines tombent d'abord chez les
 function loseBrood(n) {
   n = Math.max(0, Math.min(n, G.brood.length - 1));
   const order = ['egg', 'larva', 'pupa']; let lost = 0;
-  /* les nourrices sauvent d'abord les larves et nymphes de major (elles ont coûté cher en révisions) */
-  for (const keep of [false, true]) for (const st of order) { while (lost < n) { const i = G.brood.findIndex(b => b.st === st && !!b.maj === keep); if (i < 0) break; G.brood.splice(i, 1); lost++; } }
+  /* les nourrices sauvent d'abord les larves et nymphes de major (elles ont coûté cher en révisions), puis le couvain le mieux soigné */
+  for (const keep of [false, true]) for (const st of order) { while (lost < n) { let i = -1; G.brood.forEach((b, j) => { if (b.st === st && !!b.maj === keep && (i < 0 || careN(b) < careN(G.brood[i]))) i = j; }); if (i < 0) break; G.brood.splice(i, 1); lost++; } }
   return lost;
 }
 
@@ -252,7 +253,7 @@ function report(r, ts) {
 }
 function defenseNow(ts) {
   const mp = G.majorPost || 'guard:gate', majG = mp === 'forage' ? 0 : G.pop.major, majF = G.pop.major - majG;
-  const base = jobCount('guard') + 2.5 * majG + 1.2 * majF + 0.15 * Math.max(0, workers() - jobCount('guard') - G.pop.major);
+  const base = jobForce('guard') + 2.5 * majG + 1.2 * majF + 0.15 * Math.max(0, workers() - jobCount('guard') - G.pop.major);
   const dmg = G.th.dmg.guard ? 0.5 : 1, slow = G.th.slow > (ts || gNow()) ? 0.8 : 1;
   return base * (1 + 0.2 * G.b.guard * dmg) * rankB('fight') * (typeof antsB === 'function' ? antsB('guard') : 1) * slow * (G.th.dmg.gate ? 0.9 : 1);
 }
@@ -366,8 +367,8 @@ function reportLine(r, lg) {
     collapse: fr ? 'Petit éboulement creusé par des désœuvrées' : 'Small cave-in dug by idle workers'}[r.k];
   const out = {won: fr ? 'repoussée' : 'driven off', held: fr ? 'contenue' : 'held', lost: fr ? 'perdue' : 'lost', hit: fr ? 'subie' : 'suffered'}[r.out] || '';
   const ls = [];
-  if (r.loss.w) ls.push(fr ? `${r.loss.w} ouvrière(s)` : `${r.loss.w} worker(s)`);
-  if (r.loss.br) ls.push(fr ? `${r.loss.br} couvain(s)` : `${r.loss.br} brood`);
+  if (r.loss.w) ls.push(fr ? pl(r.loss.w, 'ouvrière', 'ouvrières', 'fr') : pl(r.loss.w, 'worker', 'workers', 'en'));
+  if (r.loss.br) ls.push(fr ? `${r.loss.br} de couvain` : `${r.loss.br} brood`);
   if (r.loss.F) ls.push(fr ? `${r.loss.F} de nourriture` : `${r.loss.F} food`);
   if (r.loss.W) ls.push(fr ? `${r.loss.W} d’eau` : `${r.loss.W} water`);
   const fall = r.fallen && r.fallen.length && typeof namesOf === 'function' ? (fr ? ` · tombées : ${namesOf(r.fallen)}` : ` · fallen: ${namesOf(r.fallen)}`) : '';

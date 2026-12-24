@@ -468,3 +468,37 @@ h1.antid .aidl { font-size: 1em; }
 .okc { color: var(--ok); }
 .herds .job .num { display: flex; align-items: center; gap: 8px; }
 .tendn { min-width: 2em; text-align: center; }
+
+/* version 2.8 : soin du couvain, naissances à venir */
+.qi2 { font: inherit; font-size: 14px; line-height: 1; width: 24px; height: 24px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: transparent; color: var(--ink2); vertical-align: 2px; margin-left: 4px; }
+.cgauge { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin: 8px 0 6px; }
+.cgauge i { height: 13px; border: 1px solid var(--ink2); border-radius: 3px; background: linear-gradient(90deg, var(--gold) var(--f), var(--soft) var(--f)); }
+.bgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 8px 0; }
+.bt { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px 7px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); color: var(--ink); font: inherit; min-height: 44px; }
+.bt b { font-size: 16px; font-weight: 600; font-variant-numeric: lining-nums; white-space: nowrap; }
+.bt em { font-style: normal; font-size: 13.5px; color: var(--muted); white-space: nowrap; }
+.bt.strong { border-color: var(--gold); } .bt.strong em, .brow.strong .bs em { color: var(--gold); }
+.bt.frail em, .brow.frail .bs em, .ko { color: var(--red); }
+.bring { position: relative; display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; background: conic-gradient(var(--gold) var(--p), var(--line) 0); flex: none; }
+.bring::before { content: ''; position: absolute; inset: 4px; border-radius: 50%; background: radial-gradient(circle at 50% 42%, #3a2a1c, #120c08); }
+.bring.big { width: 104px; height: 104px; } .bring.big::before { inset: 6px; }
+.bimg { position: relative; width: 62%; height: 62%; background: center / contain no-repeat; filter: drop-shadow(0 2px 3px rgba(0,0,0,.6)); }
+.bimg.b-egg { background-image: url(img/game/eggs.webp); } .bimg.b-larva { background-image: url(img/game/larva.webp); } .bimg.b-pupa { background-image: url(img/game/cocoon.webp); }
+.bhead { display: flex; gap: 14px; align-items: center; margin: 6px 0 8px; } .bhead p { margin: 0 0 6px; }
+.blife { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--muted); } .blife i { font-style: normal; }
+.blife .on { color: var(--gold); font-weight: 600; } .blife .done { color: var(--ink2); }
+.cbal .bar { position: relative; display: block; height: 10px; border-radius: 5px; background: linear-gradient(90deg, #b4553c 0 37.5%, #8f7d62 37.5% 54%, #c79a3f 54%, #ecc678 100%); }
+.cbal .bar i { position: absolute; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: var(--ink); border: 2px solid var(--paper); box-shadow: 0 0 0 1px var(--ink); }
+.cbal .lab { display: flex; justify-content: space-between; margin-top: 7px; font-size: 14px; color: var(--ink2); } .cbal .lab em { font-style: normal; }
+.cbal.mini { margin-top: 6px; } .cbal.mini .bar { height: 5px; } .cbal.mini .bar i { width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; border-width: 1px; }
+.cbtns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+.cbtn { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 11px 6px; text-align: center; } .cbtn b { font-size: 19px; } .cbtn span { font-size: 14.5px; line-height: 1.3; }
+.cbtn.c-h { border-color: var(--red); } .cbtn.c-h b { color: var(--red); } .cbtn.c-f { border-color: var(--gold); } .cbtn.c-f b { color: var(--gold); } .cbtn .ko { font-weight: 600; }
+.blist { display: grid; gap: 7px; margin: 10px 0; }
+.brow { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: inherit; font: inherit; text-align: left; }
+.brow .bring { width: 46px; height: 46px; } .brow .bm { flex: 1; min-width: 0; } .brow .bm b { display: block; font-size: 17px; font-weight: 600; } .brow .bm i, .brow .bs i { display: block; font-style: normal; font-size: 14px; color: var(--ink2); }
+.brow .bs { flex: none; text-align: right; } .brow .bs em { font-style: normal; font-size: 16px; }
+.card.care h3 { margin-top: 14px; } .card.care h3:first-child { margin-top: 0; }
+.cdata { list-style: none; margin: 4px 0 12px; padding: 0; } .cdata li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid var(--soft); font-size: 16px; } .cdata li span { color: var(--ink2); } .cdata li b { font-weight: 600; text-align: right; }
+.chart.births .b1 { fill: var(--gold); }
+.antchip.exc, .antrow.exc { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); } .antchip.frail b, .antrow.frail .aid b { color: var(--ink2); }

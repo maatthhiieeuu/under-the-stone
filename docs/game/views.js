@@ -67,10 +67,10 @@ function colonyKpis() {
     <div><span>${t('k_trail')}</span><b>${Math.round(S.ctx.trail * 100)}%</b></div><div><span>${t('k_combo')}</span><b>×${comboMult(S.ctx.streak).toFixed(2)}</b></div></section>`;
 }
 function colonyCards() {
-  if (founding()) return `${foundCard()}${msCard()}<section class="card">${wxHtml()}</section>
+  if (founding()) return `${foundCard()}${careCard()}${msCard()}<section class="card">${wxHtml()}</section>
     ${workers() ? `<div class="row3"><button class="btn" data-act="jobs">${t('ants_t')} (${workers()})</button></div>` : ''}
     <div class="row3"><button class="btn" data-act="guide">${t('guide')}</button><button class="btn" data-act="journal">${t('journal')}</button><button class="btn" data-act="best">${t('best_t')}</button></div>`;
-  return `${oldCard()}${siteCard()}${threatCard()}${questCard()}${buildCard()}${queenCard()}${typeof broodCard === 'function' ? broodCard() : ''}${majCard()}${hibCard()}${typeof expCard === 'function' ? expCard() : ''}${typeof herdCard === 'function' ? herdCard() : ''}${typeof msCard === 'function' ? msCard() : ''}${bossCard()}${colonyKpis()}${typeof tomorrowCard === 'function' ? tomorrowCard() : ''}
+  return `${oldCard()}${siteCard()}${threatCard()}${questCard()}${buildCard()}${queenCard()}${careCard()}${typeof broodCard === 'function' ? broodCard() : ''}${majCard()}${hibCard()}${typeof expCard === 'function' ? expCard() : ''}${typeof herdCard === 'function' ? herdCard() : ''}${typeof msCard === 'function' ? msCard() : ''}${bossCard()}${colonyKpis()}${typeof tomorrowCard === 'function' ? tomorrowCard() : ''}
     <div class="row3"><button class="btn" data-act="jobs">${t('jobs')}</button><button class="btn" data-act="guide">${t('guide')}</button><button class="btn" data-act="journal">${t('journal')}</button></div>
     <div class="row3"><button class="btn" data-act="best">${t('best_t')}</button>${typeof mapBtn === 'function' ? mapBtn() : ''}</div>
     ${season(gNow()) === 'winter' && !hibOn() ? `<p class="muted small center">${t('winter_note2')}</p>` : ''}`;
@@ -177,12 +177,12 @@ function sheetIdea() {
 const peekBtn = cls => `<button class="langb ${cls}${S.peek ? ' on' : ''}" data-act="peek" aria-label="${esc(t('peek_t'))}">${lang() === 'en' ? 'FR' : 'EN'}</button>`;
 function sheetBody() {
   const k = S.sheet.kind;
-  return k === 'bld' ? sheetBuilding(S.sheet.id) : k === 'jobs' ? sheetJobs() : k === 'boss' ? sheetBoss(S.sheet.id) : k === 'res' ? sheetRes() : k === 'idea' ? sheetIdea() : k === 'tile' ? sheetTile(S.sheet.k) : '';
+  return k === 'bld' ? sheetBuilding(S.sheet.id) : k === 'jobs' ? sheetJobs() : k === 'boss' ? sheetBoss(S.sheet.id) : k === 'res' ? sheetRes() : k === 'idea' ? sheetIdea() : k === 'tile' ? sheetTile(S.sheet.k) : k === 'brood' ? sheetBrood(S.sheet.id) : '';
 }
 function sheetInner() { return `<button class="x" data-act="closesheet" aria-label="Close">×</button>${peekBtn('shl')}${sheetBody()}`; }
 function overInner() {
   const k = S.over.kind;
-  const body = k === 'lesson' ? pageLesson() : k === 'guide' ? pageGuide() : k === 'journal' ? pageJournal() : k === 'prologue' ? pagePrologue() : k === 'battle' ? pageBattle() : k === 'sudden' ? pageSudden() : k === 'story' ? pageStory() : k === 'voc' ? pageVoc() : k === 'listen' ? pageListen() : k === 'flash' ? pageFlash() : k === 'best' ? pageBest() : k === 'major' ? pageMajor() : k === 'map' && typeof pageMap === 'function' ? pageMap() : k === 'coll' && typeof pageColl === 'function' ? pageColl() : k === 'ants' ? pageAnts() : k === 'ant' ? pageAnt() : k === 'memorial' ? pageMemorial() : '';
+  const body = k === 'lesson' ? pageLesson() : k === 'guide' ? pageGuide() : k === 'journal' ? pageJournal() : k === 'prologue' ? pagePrologue() : k === 'battle' ? pageBattle() : k === 'sudden' ? pageSudden() : k === 'story' ? pageStory() : k === 'voc' ? pageVoc() : k === 'listen' ? pageListen() : k === 'flash' ? pageFlash() : k === 'best' ? pageBest() : k === 'major' ? pageMajor() : k === 'map' && typeof pageMap === 'function' ? pageMap() : k === 'coll' && typeof pageColl === 'function' ? pageColl() : k === 'ants' ? pageAnts() : k === 'ant' ? pageAnt() : k === 'memorial' ? pageMemorial() : k === 'gift' ? pageGift() : '';
   return (k === 'prologue' || k === 'battle' ? '' : `<button class="back" data-act="closeover" aria-label="Back">←</button>`) + (k === 'prologue' || k === 'battle' ? '' : peekBtn('ovl')) + `<div class="page">${body}</div>`;
 }
 function openSheet(kind, o) { S.sheet = {kind, ...o}; renderSheet(); }
@@ -325,7 +325,7 @@ function reportsView() {
       ${tile('k_combo', C.streak + (lang() === 'fr' ? ' j' : ' d'), t('k_combo_d', comboMult(C.streak).toFixed(2), C.best))}
       ${tile('k_missions', `${C.rate7}%`, `7 ${lang() === 'fr' ? 'jours' : 'days'} · 30 : ${C.rate30}%`)}
       ${tile('k_onplan', allTot ? Math.round(100 * onTot / allTot) + '%' : '—', lang() === 'fr' ? '30 derniers jours' : 'last 30 days')}
-      ${tile('k_eng', engStreak(d0) + (lang() === 'fr' ? ' j' : ' d'), t('k_eng_d', engM, engM > 1 ? 's' : ''))}
+      ${tile('k_eng', engStreak(d0) + (lang() === 'fr' ? ' j' : ' d'), t('k_eng_d', engM))}
       ${tile('k_courses', `${nRead}/${S.idx.courses.length}`, '')}
       ${tile('k_exam', `${Math.round(100 * nRead / S.idx.courses.length)}%`, t('k_exam_d', diffDays(d0, S.idx.conj)))}</div>
       <section class="card"><h3>${t('c_minutes')}</h3>${bars(vals, days.map(d => parseD(d).getDate()), max)}
@@ -338,8 +338,8 @@ function reportsView() {
     const br = {egg: 0, larva: 0, pupa: 0}; for (const x of G.brood) br[x.st]++;
     const auto = r.net >= 0 ? '∞' : t('k_days', Math.floor(G.res.F / (-r.net * 24)));
     const def = Math.round((jobCount('guard') + 2 * (majorPost().forage ? 0 : G.pop.major)) * (1 + 0.2 * G.b.guard) * C.trail * 10) / 10;
-    body = `<div class="tiles">${tile('k_workers', workers(), `${G.pop.minor} minors · ${G.pop.major} majors · ${t('k_growth', workers() - w7)}`)}
-      ${tile('k_brood', G.brood.length, `${br.egg} ${lang() === 'fr' ? 'œufs' : 'eggs'} · ${br.larva} ${lang() === 'fr' ? 'larves' : 'larvae'} · ${br.pupa} cocons`)}
+    body = `${careBoard()}<div class="tiles">${tile('k_workers', workers(), `${G.pop.minor} minors · ${G.pop.major} majors · ${t('k_growth', workers() - w7)}`)}
+      ${tile('k_brood', G.brood.length, t('br_line', br.egg, br.larva, br.pupa))}
       ${tile('k_food', `${fmtN(G.res.F)}/${foodCap()}`, `${t('prod')} ${(r.prod * 24).toFixed(0)} · ${t('eat')} ${(r.eat * 24).toFixed(0)} ${lang() === 'fr' ? 'par jour' : 'per day'}`)}
       ${tile('k_net', `${r.net >= 0 ? '+' : ''}${(r.net * 24).toFixed(1)}`, `${t('k_autonomy')} : ${auto}`, r.net < 0 ? 'neg' : '')}
       ${tile('k_trail', Math.round(C.trail * 100) + '%', lang() === 'fr' ? 'selon tes 3 derniers jours de révision' : 'from your last 3 days of study')}
@@ -409,12 +409,12 @@ function sdSettle(e, total, perfect) {
   const early = !perfect && e.i < SD_PAL[0];
   const lost = early ? Math.max(0, Math.min(e.team, G.pop.minor, workers() - SD_FLOOR)) : 0;
   const gain = early ? 0 : e.bank + (perfect ? 5 * e.team : 0);
-  G.pop.minor -= lost; G.stats.lost += lost; G.res.P += gain; G.stats.P += gain;
+  G.pop.minor -= lost; G.stats.lost += lost; G.res.P += gain; G.stats.P += gain; careCharge(gain);
   const n = perfect ? total : e.i;
   Object.assign(e, {open: 0, n, gain, lost, perfect: !!perfect});
   const B = G.sd.best; B[e.k] = Math.max(B[e.k] || 0, n);
-  gLog('sudden', perfect ? `Sudden death on ${e.k}: perfect run, +${gain} pheromones.` : lost ? `Sudden death on ${e.k}: accident, ${lost} worker(s) lost.` : `Sudden death on ${e.k}: stopped at question ${e.i + 1}, +${gain} pheromones kept.`,
-    perfect ? `Mort subite sur ${e.k} : sans faute, +${gain} phéromones.` : lost ? `Mort subite sur ${e.k} : accident, ${lost} ouvrière(s) perdue(s).` : `Mort subite sur ${e.k} : arrêt à la question ${e.i + 1}, +${gain} phéromones gardées.`);
+  gLog('sudden', perfect ? `Sudden death on ${e.k}: perfect run, +${gain} pheromones.` : lost ? `Sudden death on ${e.k}: accident, ${pl(lost, 'worker', 'workers', 'en')} lost.` : `Sudden death on ${e.k}: stopped at question ${e.i + 1}, +${gain} pheromones kept.`,
+    perfect ? `Mort subite sur ${e.k} : sans faute, +${gain} phéromones.` : lost ? `Mort subite sur ${e.k} : accident, ${pl(lost, 'ouvrière perdue', 'ouvrières perdues', 'fr')}.` : `Mort subite sur ${e.k} : arrêt à la question ${e.i + 1}, +${gain} phéromones gardées.`);
   gSave();
   return {n, gain, lost, perfect: !!perfect, i: e.i};
 }

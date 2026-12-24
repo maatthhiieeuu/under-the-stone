@@ -41,16 +41,21 @@ function fTick(ts) {
     br.push({st: 'egg', h: 16, f: 1, at: ts, dec: w > 0 ? 1 : 0});    // après la première ouvrière, chaque œuf est élevé
     if (w > 0) F.raised++;
   }
-  if (F.Q <= 0) {                                        // à bout de force : elle mange un œuf, à défaut une larve
+  if (F.Q <= 0) {                                        // à bout de force : elle mange un œuf, à défaut une larve, le moins soigné d'abord
     let i = -1, best = -1;
-    for (let j = 0; j < br.length; j++) { const b = br[j], s = b.st === 'egg' ? 2 : b.st === 'larva' ? 1 : -1; if (s > best) { best = s; i = j; } }
-    if (best >= 1) {
+    for (let j = 0; j < br.length; j++) { const b = br[j], s = (b.st === 'egg' ? 2 : b.st === 'larva' ? 1 : -1) - 0.01 * careN(b); if (s > best) { best = s; i = j; } }
+    if (best > 0) {
       const b = br.splice(i, 1)[0]; fStrength(b.st === 'egg' ? F_EAT : 5); F.ate++; F.forced++;
       gLog('found', b.st === 'egg' ? 'Too weak, the queen ate one of her eggs.' : 'Too weak, the queen ate one of her larvae.',
         b.st === 'egg' ? 'À bout de force, la reine a mangé un de ses œufs.' : 'À bout de force, la reine a mangé une de ses larves.', ts);
     }
     F.Q = Math.max(0, F.Q);
   }
+  fPhase(ts);
+}
+/* première ouvrière, puis porte prête : vérifié à chaque heure, et dès qu'un soin fait éclore un cocon */
+function fPhase(ts) {
+  const F = G.f, w = workers();
   if (w >= 1 && F.ph === 'lay') {
     F.ph = 'care'; F.first = ts; fCel('f:first');
     gLog('found', 'Your first worker has emerged: a small nanitic. She takes over the brood.', 'Ta première ouvrière est sortie : une petite naine. Elle prend le couvain en charge.', ts);
@@ -144,8 +149,8 @@ function oldCard() {
 }
 const STORY = {
   'f:tro': {t: ['The first eggs', 'Les premiers œufs'],
-    p: ['Her first three eggs are soft and pale. They will never hatch: they are food eggs. {0} eats them, and a little strength comes back. From now on her eggs will be well formed, and you will decide which ones she raises.',
-      'Ses trois premiers œufs sont mous et pâles. Ils n’écloront jamais : ce sont des œufs alimentaires. {0} les mange, et un peu de force lui revient. Désormais, ses œufs seront bien formés, et c’est toi qui décideras lesquels elle élève.'],
+    p: ['Her first three eggs are soft and pale. They will never hatch: they are food eggs. {0} eats them, and a little strength comes back. The next eggs will be well formed: each one can be eaten or raised.',
+      'Ses trois premiers œufs sont mous et pâles. Ils n’écloront jamais : ce sont des œufs alimentaires. {0} les mange, et un peu de force lui revient. Les prochains seront bien formés : chacun pourra être mangé ou élevé.'],
     real: ['Many ant queens lay trophic eggs: eggs that will never hatch and serve as food. A founding queen also breaks down her big flight muscles, now useless, to feed herself and her first brood.',
       'Beaucoup de reines de fourmis pondent des œufs trophiques : des œufs qui n’écloront jamais et servent de nourriture. Une reine fondatrice dégrade aussi ses gros muscles du vol, devenus inutiles, pour se nourrir et nourrir son premier couvain.']},
   'f:first': {t: ['Your first daughter', 'Ta première fille'],

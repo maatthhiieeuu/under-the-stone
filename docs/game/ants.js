@@ -32,15 +32,23 @@ function antApt(id, c, nano) {
   }
   return a;
 }
-function antNew(c, ts, nano) {
+/* q : −1 chétive (couvain hâté), 0 normale, 1 exceptionnelle avec un don (game/care.js, version 2.8) */
+function antNew(c, ts, nano, q, gift) {
   antsInit();
   const id = antId(c), a = {id, c, n: nano ? 1 : 0, born: ts || gNow(), job: 'idle', xp: {}, apt: antApt(id, c, nano), f: {fight: 0, exp: 0, build: 0}};
   for (const d of ANT_DOMS) a.xp[d] = 0;
+  if (q < 0) { a.q = -1; for (const d of ANT_DOMS) a.apt[d] = r2(a.apt[d] * 0.75); }
+  else if (q > 0) { a.q = 1; a.gift = gift || 'care'; a.apt[a.gift] = r2(Math.max(1.8, a.apt[a.gift] * 1.5)); a.xp[a.gift] = ANT_RANKS[1][1]; }
   G.ants.push(a);
   return a;
 }
-/* naissance (gTick) : la fourmi reçoit le numéro suivant */
-function antBorn(b, ts) { return antNew(b.c === 'major' ? 'major' : 'minor', ts, !!b.n); }
+/* ce que vaut une fourmi dans un travail : une chétive compte pour 0,7, une exceptionnelle pour 2 dans son don et 1,2 ailleurs */
+const antW = (a, d) => a.q < 0 ? 0.7 : a.q > 0 ? (a.gift === d ? 2 : 1.2) : 1;
+const antWf = a => a.q < 0 ? 0.7 : a.q > 0 ? (a.gift === 'fight' ? 1.4 : 1.1) : 1;
+const meanW = (L, d) => L.length ? L.reduce((s, a) => s + antW(a, d), 0) / L.length : 1;
+/* bras utiles à un poste : le nombre de fourmis, pesé par ce qu'elles valent */
+function jobForce(j) { const n = jobCount(j); return n && G.ants ? n * meanW(G.ants.filter(a => a.job === j), JOB_DOM[j]) : n; }
+const antsForce = d => workers() * meanW(G.ants || [], d);
 
 /* ---------- rangs ---------- */
 function antRankIdx(a, d) { const x = (a.xp && a.xp[d]) || 0; let i = 0; for (let k = 0; k < ANT_RANKS.length; k++) if (x >= ANT_RANKS[k][1]) i = k; return i; }
@@ -148,7 +156,7 @@ function antsBattle(out, big, ts) {
 const CAUSE_DOM = {raid: 'fight', spider: 'fight', boss: 'fight', antlion: 'forage', flood: 'forage', heat: 'forage', thirst: 'forage', exp: 'explore', winter: 'smart'};
 function antVictims(pool, k, dom, salt) {
   /* les plus aguerries s'en sortent plus souvent : on tombe d'autant plus facilement qu'on a un rang bas, avec une part de hasard */
-  return pool.map(a => ({a, key: antRankIdx(a, dom) + 2.5 * h01(salt + a.id) - (a.n ? 0.8 : 0)})).sort((x, y) => x.key - y.key).slice(0, k).map(x => x.a);
+  return pool.map(a => ({a, key: antRankIdx(a, dom) + 2.5 * h01(salt + a.id) - (a.n ? 0.8 : 0) + (a.q < 0 ? -1.2 : a.q > 0 ? 0.8 : 0)})).sort((x, y) => x.key - y.key).slice(0, k).map(x => x.a);
 }
 function antsKill(nMin, nMaj, nNano, who, cause, ts) {
   ANTS_LAST = [];
@@ -169,7 +177,7 @@ function antsKill(nMin, nMaj, nNano, who, cause, ts) {
   const ids = new Set(out.map(a => a.id));
   for (const a of out) {
     const b = antBest(a);
-    G.fallen.unshift({id: a.id, c: a.c, n: a.n, born: a.born, died: t, cause: cause || 'other', r: b.r, d: b.d, f: a.f});
+    G.fallen.unshift({id: a.id, c: a.c, n: a.n, q: a.q || 0, born: a.born, died: t, cause: cause || 'other', r: b.r, d: b.d, f: a.f});
   }
   if (G.fallen.length > 400) G.fallen.length = 400;
   G.ants = G.ants.filter(a => !ids.has(a.id));
@@ -190,7 +198,7 @@ function antsAfterBoss(fighters, deadIds, win, cause, ts) {
   for (const a of fighters) if (!dead.has(a.id)) { a.f.fight = (a.f.fight || 0) + 1; antXp(a, 'fight', win ? 1 : 0.5, ts); }
   ANTS_LAST = [];
   const out = G.ants.filter(a => dead.has(a.id));
-  for (const a of out) { const b = antBest(a); G.fallen.unshift({id: a.id, c: a.c, n: a.n, born: a.born, died: ts || gNow(), cause, r: b.r, d: b.d, f: a.f}); }
+  for (const a of out) { const b = antBest(a); G.fallen.unshift({id: a.id, c: a.c, n: a.n, q: a.q || 0, born: a.born, died: ts || gNow(), cause, r: b.r, d: b.d, f: a.f}); }
   if (G.fallen.length > 400) G.fallen.length = 400;
   G.ants = G.ants.filter(a => !dead.has(a.id));
   ANTS_LAST = out.map(a => a.id);
@@ -209,12 +217,12 @@ const antLabel = id => `<span class="aidl"><span class="pfx">${id[0]}</span>${id
 const namesOf = (ids, n) => !ids || !ids.length ? '' : ids.slice(0, n || 4).join(', ') + (ids.length > (n || 4) ? ' …' : '');
 
 /* ---------- pages ---------- */
-const CASTE = a => a.c === 'major' ? t('caste_major') : a.n ? t('caste_nano') : t('caste_minor');
+const CASTE = a => (a.c === 'major' ? t('caste_major') : a.n ? t('caste_nano') : t('caste_minor')) + (a.q < 0 ? ', ' + t('q_frail') : a.q > 0 ? ', ' + t('q_gifted') : '');
 const ageDays = a => Math.max(0, Math.floor((gNow() - a.born) / (24 * HOUR)));
 const JOB_LABEL = j => j === 'idle' ? t('j_idle') : j === 'exp' ? t('ant_exp') : t('j_' + j);
 function antChip(a) {
   const b = antBest(a);
-  return `<button class="antchip${G.fav[a.id] ? ' fav' : ''}" data-act="ant" data-id="${a.id}"><b>${antLabel(a.id)}</b><span class="rl r${b.r}">${b.r}</span><i>${esc(t('dom_' + b.d))}</i></button>`;
+  return `<button class="antchip${G.fav[a.id] ? ' fav' : ''}${a.q > 0 ? ' exc' : a.q < 0 ? ' frail' : ''}" data-act="ant" data-id="${a.id}"><b>${antLabel(a.id)}</b><span class="rl r${b.r}">${b.r}</span><i>${esc(t('dom_' + b.d))}</i></button>`;
 }
 /* dans la fiche des postes : les fourmis de chaque poste, les meilleures d'abord */
 function antsSheetHtml() {
@@ -234,7 +242,7 @@ function pageAnts() {
   antsSync();
   const P = S.over, by = P.sort || 'rank';
   const L = G.ants.slice().sort((x, y) => (G.fav[y.id] ? 1 : 0) - (G.fav[x.id] ? 1 : 0) || (by === 'age' ? x.born - y.born : by === 'num' ? x.id.localeCompare(y.id) : (antBest(y).i - antBest(x).i) || (antScore(y, antBest(y).d) - antScore(x, antBest(x).d))));
-  const row = a => `<button class="antrow${G.fav[a.id] ? ' fav' : ''}" data-act="ant" data-id="${a.id}"><span class="aid"><b>${antLabel(a.id)}</b><i>${esc(CASTE(a))} · ${esc(JOB_LABEL(a.job))} · ${t('ant_age', ageDays(a))}</i></span><span class="aranks">${ANT_DOMS.map(d => `<em class="rl r${antRank(a, d)}" title="${esc(t('dom_' + d))}">${antRank(a, d)}</em>`).join('')}</span></button>`;
+  const row = a => `<button class="antrow${G.fav[a.id] ? ' fav' : ''}${a.q > 0 ? ' exc' : a.q < 0 ? ' frail' : ''}" data-act="ant" data-id="${a.id}"><span class="aid"><b>${antLabel(a.id)}</b><i>${esc(CASTE(a))} · ${esc(JOB_LABEL(a.job))} · ${t('ant_age', ageDays(a))}</i></span><span class="aranks">${ANT_DOMS.map(d => `<em class="rl r${antRank(a, d)}" title="${esc(t('dom_' + d))}">${antRank(a, d)}</em>`).join('')}</span></button>`;
   return `<div class="pl">${t('plate', '♛')}</div><h1>${t('ants_t')}</h1><p class="muted">${t('ants_page_d', L.length)}</p>
     <div class="seg">${[['rank', t('ants_by_rank')], ['age', t('ants_by_age')], ['num', t('ants_by_num')]].map(([v, l]) => `<button class="btn small ${by === v ? 'primary' : ''}" data-act="antsort" data-v="${v}">${l}</button>`).join('')}</div>
     <p class="muted small">${t('ants_cols')}</p><div class="antlist">${L.map(row).join('')}</div>
@@ -244,8 +252,8 @@ function pageAnt() {
   const a = (G.ants || []).find(x => x.id === S.over.id);
   if (!a) { const f = (G.fallen || []).find(x => x.id === S.over.id); return f ? pageMemorial() : `<p>${t('ant_gone')}</p>`; }
   const b = antBest(a), born = new Date(a.born).toLocaleDateString(lang() === 'fr' ? 'fr-FR' : 'en-GB');
-  const rk = ANT_DOMS.map(d => { const r = antRank(a, d), p = Math.round(antRankProg(a, d) * 100), gift = (a.apt[d] || 1) >= 1.3;
-    return `<div class="rank"><span class="rl r${r}">${r}</span><div><b>${t('dom_' + d)}${gift ? ` <span class="gift">${t('ant_gift')}</span>` : ''}</b><div class="prog thin"><i style="width:${p}%"></i></div></div></div>`; }).join('');
+  const rk = ANT_DOMS.map(d => { const r = antRank(a, d), p = Math.round(antRankProg(a, d) * 100), exc = a.q > 0 && a.gift === d, gift = exc || (a.apt[d] || 1) >= 1.3;
+    return `<div class="rank"><span class="rl r${r}">${r}</span><div><b>${t('dom_' + d)}${gift ? ` <span class="gift">${t(exc ? 'ant_exc' : 'ant_gift')}</span>` : ''}</b><div class="prog thin"><i style="width:${p}%"></i></div></div></div>`; }).join('');
   return `<div class="pl">${t('plate', a.id)}</div><h1 class="antid">${antLabel(a.id)}</h1>
     <p class="lead">${esc(CASTE(a))} · ${esc(JOB_LABEL(a.job))} · ${t('ant_age', ageDays(a))}</p>
     <p class="muted small">${t('ant_born', born)} · ${t('ant_best', b.r, esc(t('dom_' + b.d)))}</p>
@@ -257,7 +265,7 @@ function pageAnt() {
 }
 function pageMemorial() {
   const L = G.fallen || [], fmt = ts => new Date(ts).toLocaleDateString(lang() === 'fr' ? 'fr-FR' : 'en-GB');
-  const row = f => `<div class="memo"><b>${antLabel(f.id)}</b><span>${esc(f.c === 'major' ? t('caste_major') : f.n ? t('caste_nano') : t('caste_minor'))} · ${t('memo_rank', f.r, esc(t('dom_' + f.d)))}</span><i>${esc(t('cause_' + (f.cause || 'other')))} · ${fmt(f.died)} · ${t('ant_age', Math.max(0, Math.floor((f.died - f.born) / (24 * HOUR))))}</i></div>`;
+  const row = f => `<div class="memo"><b>${antLabel(f.id)}</b><span>${esc(CASTE(f))} · ${t('memo_rank', f.r, esc(t('dom_' + f.d)))}</span><i>${esc(t('cause_' + (f.cause || 'other')))} · ${fmt(f.died)} · ${t('ant_age', Math.max(0, Math.floor((f.died - f.born) / (24 * HOUR))))}</i></div>`;
   return `<div class="pl">${t('plate', '†')}</div><h1>${t('memo_t')}</h1><p class="muted">${t('memo_d')}</p>
     ${L.length ? `<div class="memolist">${L.map(row).join('')}</div>` : `<p>${t('memo_none')}</p>`}`;
 }

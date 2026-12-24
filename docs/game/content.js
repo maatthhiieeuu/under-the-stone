@@ -14,7 +14,7 @@ const BUILDINGS = {
   },
   nursery: {
     name: {en: 'Nursery', fr: 'Pouponnière'}, max: 3, cost: [30, 20], hours: 4,
-    effect: {en: lv => `Room for ${broodCap(lv)} brood. Larvae grow ${lv * 10}% faster.`, fr: lv => `Place pour ${broodCap(lv)} couvains. Les larves grandissent ${lv * 10} % plus vite.`},
+    effect: {en: lv => `Room for ${broodCap(lv)} eggs, larvae and cocoons. Larvae grow ${lv * 10}% faster.`, fr: lv => `Place pour ${broodCap(lv)} œufs, larves et cocons. Les larves grandissent ${lv * 10} % plus vite.`},
     note: {en: 'Nurses sort the brood by stage and carry it to the chambers with the best warmth and moisture.',
       fr: 'Les nourrices trient le couvain par stade et le portent dans les chambres où la chaleur et l’humidité conviennent le mieux.'}
   },
@@ -38,7 +38,7 @@ const BUILDINGS = {
   },
   guard: {
     name: {en: 'Guard Post', fr: 'Poste de garde'}, max: 3, cost: [35, 25], hours: 6,
-    effect: {en: lv => `Defence +${lv * 20}%. More larvae become majors.`, fr: lv => `Défense +${lv * 20} %. Plus de larves deviennent des majors.`},
+    effect: {en: lv => `Defence +${lv * 20}%.`, fr: lv => `Défense +${lv * 20} %.`},
     note: {en: 'Majors, with their large heads and strong mandibles, are often the ones defending the colony.',
       fr: 'Les majors, avec leur grosse tête et leurs mandibules puissantes, sont souvent celles qui défendent la colonie.'}
   }

@@ -112,7 +112,7 @@ function tomorrowCard() {
   const now = gNow(), d0 = gDay(now), d1 = addDays(d0, 1), lim = Date.parse(d1 + 'T00:00:00') + 24 * HOUR, wx1 = weather(d1), L1 = [];
   if (G.build && G.build.end <= lim) L1.push(['⛏', t('tm_build', esc(L(BUILDINGS[G.build.id].name)), roman(G.build.to), whenAt(G.build.end))]);
   if (!hibOn(now)) {
-    const dev = Math.max(0.3, nestDev(now)), out = G.brood.filter(b => b.st === 'pupa' && b.h / dev <= (lim - now) / HOUR).length;
+    const F = careForecast(), out = Object.values(F).filter(ts => ts <= lim).length;                  // même prévision que la carte de soin
     if (out) L1.push(['🐜', t('tm_born', out)]);
   }
   if (G.exp && G.exp.cur && G.exp.cur.end <= lim) L1.push(['🧭', t('tm_exp', whenAt(G.exp.cur.end))]);

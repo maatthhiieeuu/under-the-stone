@@ -19,7 +19,7 @@ function newGame(name, site, opt) {
     res: {P: 0, N: 0, F: 0, W: 30, A: 0}, pop: {minor: 0, major: 0, nano: 0}, f: fNew(now), xp: {smart: 0, fight: 0, forage: 0, care: 0, dig: 0, explore: 0}, rk: {},
     th: {day: null, ev: [], warn: null, rep: [], unseen: 0, slow: 0, lay: 0, mites: 0, dmg: {}, next: null}, hib: {plan: null, res: 0, done: {}, on: false},
     best: {}, coll: {}, nq: [], exp: {cur: null, log: [], seen: {}, zones: {}}, ms: {cur: [], done: {}, lv: {}, n: 0},
-    brood: [],
+    brood: [], bseq: 0, care: careNew(),
     jobs: {forage: 50, nurse: 30, build: 10, guard: 10, tend: 0}, diet: 'normal', herds: {}, bpos: 'mid',
     b: {royal: 1, nursery: 0, gate: 0, store: 0, midden: 0, guard: 0, deep: 0},
     build: null, led: {}, eng: {}, lessons: {}, q: {done: {}}, boss: {}, hist: {}, log: [],
@@ -46,7 +46,7 @@ function rates(ctx, ts) {
   const mf = G.majorPost === 'forage' ? G.pop.major * 0.3 : 0;
   const t = ts || gNow(), wx = wxNow(t), hib = hibOn(t);
   const hf = helpers() > 0 && helpNeed() === 'forage' ? helpers() * 0.5 : 0;   // intelligence C et plus : les désœuvrées aident
-  const forage = hib ? 0 : ((jobCount('forage') + hf) * 0.4 * nanoF() + mf) * (typeof moving === 'function' && moving(t) ? 0.4 : 1) * (1 + 0.25 * G.b.gate * (G.th.dmg.gate ? 0.5 : 1)) * wx.act * siteOf().forage * rankB('forage') * (typeof antsB === 'function' ? antsB('forage') : 1) * trail * (G.th.mites > t ? 0.9 : 1);
+  const forage = hib ? 0 : ((jobForce('forage') + hf) * 0.4 * nanoF() + mf) * (typeof moving === 'function' && moving(t) ? 0.4 : 1) * (1 + 0.25 * G.b.gate * (G.th.dmg.gate ? 0.5 : 1)) * wx.act * siteOf().forage * rankB('forage') * (typeof antsB === 'function' ? antsB('forage') : 1) * trail * (G.th.mites > t ? 0.9 : 1);
   const eat = (w * 0.02 + 0.05 + larvae() * 0.1 * (G.diet === 'rich' ? 1.8 : 1)) * (hib ? 0.1 : 1);
   const honey = typeof herdYield === 'function' ? herdYield(t, wx) : 0;     // miellat des troupeaux de pucerons (version 2.7)
   return {prod: forage + honey, eat, net: forage + honey - eat, honey};
@@ -57,34 +57,19 @@ function gTick(ts, ctx) {
   const r = rates(ctx, ts), fd = founding();
   G.res.F = Math.max(0, Math.min(foodCap(), G.res.F + r.net));
   const hungry = !fd && G.res.F <= 0.01 && r.net < 0;
-  const nurses = fd ? workers() + 1 : jobCount('nurse'), nl = Math.max(1, larvae()), wx = wxNow(ts);
   if (hibOn(ts)) { G.res.F = Math.max(0, G.res.F); wTick(ts, ctx); if (G.build && ts >= G.build.end) gFinishBuild(ts); const d0 = gDay(ts); if (d0 !== G.day) { gSnap(G.day); G.day = d0; } return; }
-  const dev = (fd ? Math.max(0.8, broodT(wx.nest)) : typeof nestDev === 'function' ? nestDev(ts, wx) : broodT(wx.nest)) * (G.res.W <= 0 ? 0.5 : 1);   // 2.7 : la place du couvain compte (game/nest.js)   // la reine garde son premier couvain au plus chaud
-  const hn = helpers() > 0 && helpNeed() === 'nurse' ? helpers() * 0.5 : 0;
-  const speed = (0.7 + 0.6 * Math.min(1, (nurses + hn) / nl)) * (1 + 0.1 * G.b.nursery) * dev * rankB('care') * (typeof antsB === 'function' ? antsB('nurse') : 1);
+  const {dev, speed} = broodRates(ts);                         // température, eau, nourrices, rang de soins (game/care.js)
   const next = [];
   for (const b of G.brood) {
     if (b.tro) { next.push(b); continue; }                     // œufs alimentaires : ils n'écloront jamais
-    if (b.st === 'egg') { if ((b.h -= dev) <= 0) { b.st = 'larva'; b.h = b.f ? 30 : 48; } next.push(b); continue; }
+    if (b.st === 'egg') { if ((b.h -= dev) <= 0) broodNext(b); next.push(b); continue; }
     if (b.st === 'larva') {
       if (hungry) { b.s = (b.s || 0) + 1; b.hs = (b.hs || 0) + 1; if (b.s >= 24 && Math.random() < 0.15) { G.stats.starve++; continue; } next.push(b); continue; }
       b.s = 0;
-      if ((b.h -= speed) <= 0) {
-        /* la taille dépend de la nourriture de la larve : affamée, ou élevée par une toute jeune colonie, elle donne une naine */
-        /* une major ne naît jamais par hasard (demandes de Matt du 20/12) : seule une larve commandée devient major (game/found.js) */
-        b.st = 'pupa'; b.c = b.maj ? 'major' : 'minor'; b.h = b.maj ? 60 : b.f ? 30 : 48;
-        if (b.c === 'minor' && ((b.hs || 0) >= 6 || workers() < 6)) b.n = 1;
-      }
+      if ((b.h -= speed) <= 0) broodNext(b);
       next.push(b); continue;
     }
-    if ((b.h -= dev) <= 0) {
-      G.pop[b.c === 'major' ? 'major' : 'minor']++; G.stats.born++; if (b.n) G.pop.nano = (G.pop.nano || 0) + 1;
-      if (b.c === 'major') { G.stats.majors = (G.stats.majors || 0) + 1; if (G.stats.majors === 1) { G.firstMajor = ts; G.celebrate = (G.celebrate || []).concat(['major']); } }
-      const nb = typeof antBorn === 'function' ? antBorn(b, ts) : null;
-      if (nb) gLog('born', `${nb.id} emerged from her cocoon${b.c === 'major' ? ': a major' : b.n ? ' (nanitic)' : ''}.`, `${nb.id} est sortie de son cocon${b.c === 'major' ? ' : une major' : b.n ? ' (naine)' : ''}.`, ts);
-      else gLog('born', b.c === 'major' ? 'A major emerged from her cocoon.' : 'A new worker emerged from her cocoon.', b.c === 'major' ? 'Une major est sortie de son cocon.' : 'Une nouvelle ouvrière est sortie de son cocon.', ts);
-      continue;
-    }
+    if ((b.h -= dev) <= 0) { broodHatch(b, ts); continue; }
     next.push(b);
   }
   G.brood = next;
@@ -118,7 +103,7 @@ function canBuild(id) {
   if (G.res.F < c.F) return {ok: false, why: 'F', c};
   return {ok: true, c};
 }
-function buildTime(id) { const to = G.b[id] + 1, hb = helpers() > 0 && helpNeed() === 'build' ? helpers() * 0.5 : 0; return buildHours(id, to) * HOUR / (1 + 0.08 * (jobCount('build') + hb)) / rankB('dig') / (typeof antsB === 'function' ? antsB('build') : 1); }
+function buildTime(id) { const to = G.b[id] + 1, hb = helpers() > 0 && helpNeed() === 'build' ? helpers() * 0.5 : 0; return buildHours(id, to) * HOUR / (1 + 0.08 * (jobForce('build') + hb)) / rankB('dig') / (typeof antsB === 'function' ? antsB('build') : 1); }
 function gStartBuild(id) {
   const k = canBuild(id); if (!k.ok) return k;
   G.res.P -= k.c.P; G.res.F -= k.c.F;
@@ -151,7 +136,7 @@ function gEnglish(kind, id, extra) {
   if (kind === 'fn') { if (e.fn.includes(id)) return null; e.fn.push(id); nec = (extra && extra.review ? 1 : 2) + (extra && extra.noFr ? 1 : 0); }
   else if (kind === 'ms') { nec = extra && extra.nec || 3; (e.ms = e.ms || []).push(id); }
   else { if (e.go) return null; e.go = true; nec = 2; }
-  G.stats.N += nec; e.nec = (e.nec || 0) + nec;
+  G.stats.N += nec; e.nec = (e.nec || 0) + nec; careCharge(nec * CARE.nec);
   if (founding()) { const q = fStrength(nec * F_NEC); return {nec, laid: 0, q}; }   // porte fermée : l'anglais rend des forces à la reine
   nectarIn(nec);
   return {nec, laid: 0};
@@ -177,7 +162,7 @@ function gCredit(events, streak) {
     if (G.led[e.id]) continue;
     const p = Math.max(1, Math.round(e.base * (e.planned ? 1 : OFFPLAN) * comboMult(streak) * (e.en ? EN_BONUS : 1)));
     G.led[e.id] = {p, d: e.d};
-    G.res.P += p; G.stats.P += p; wCredit(p);
+    G.res.P += p; G.stats.P += p; wCredit(p); careCharge(p);
     out.push({...e, p});
   }
   return out;
@@ -226,7 +211,8 @@ function gFight(id, tactic, n, opts) {
   const named = typeof antsFighters === 'function' ? antsFighters(maj, mins) : null;
   if (named && named.length === maj + mins) named.forEach((a, i) => {
     const k = antRankIdx(a, 'fight'), base = a.c === 'major' ? {hp: 5, atk: 3} : a.n ? {hp: 1.5, atk: 0.7} : {hp: 2, atk: 1};
-    ants.push({id: i, c: a.c === 'major' ? 'major' : 'minor', hp: base.hp * (1 + 0.05 * k), atk: base.atk * (1 + 0.08 * k), n: a.n ? 1 : 0, aid: a.id});
+    const w = antWf(a);
+    ants.push({id: i, c: a.c === 'major' ? 'major' : 'minor', hp: base.hp * (1 + 0.05 * k) * w, atk: base.atk * (1 + 0.08 * k) * w, n: a.n ? 1 : 0, aid: a.id});
   });
   else {
     for (let i = 0; i < maj; i++) ants.push({id: i, c: 'major', hp: 5, atk: 3});

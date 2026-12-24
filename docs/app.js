@@ -2,7 +2,7 @@
 /* Sous la pierre (Under the Stone) — l'appli de poche de Matt : ses cours du Master lisibles sans réseau,
    et la colonie de Camponotus cruentatus que ses révisions font vivre. Les cours sont chiffrés (AES-GCM) ;
    la clé reste dans le téléphone. Depuis la 2.2.7 (19/12/2026), Under the Stone est la seule appli : Sentinelles et l'univers d'Orsel sont supprimés. */
-const APP_V = '2.7.0';
+const APP_V = '2.8.0';
 
 /* ---------- outils ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -389,6 +389,7 @@ function gameUpdate() {
   if (G && gNow() - G.t > ABSENT_MAX) colonyDeath();
   if (!G) return;
   gSim(S.ctx);
+  if (G.care && (G.care.news || []).length) { const L = G.care.news.splice(0); pendingToasts.push(t('born_toast', L.length, namesOf(L, 6))); }   // naissances depuis la dernière ouverture
   const lay = gTryLay(false); if (lay) pendingToasts.push(t('laid_toast', G.name, lay));
   const cr = gCredit(S.ctx.events, S.ctx.streak);
   for (const e of cr.slice(-3)) pendingToasts.push(t('credit', e.p, e.t === 'hw' ? t('hw_label') : e.t === 'fq' ? t('fq_label') : e.t === 'ls' ? `${e.k}-CC · ${t('ls_n', e.n + 1)}` : e.k + (e.t === 'cc' || e.t === 'ccr' ? '-CC' : '-Rev')) + (e.planned ? '' : ' ' + t('off_plan_note')));
@@ -401,9 +402,11 @@ function gameUpdate() {
   for (const c of (G.celebrate || []).splice(0)) {
     if (c === 'major') S.showMajor = true;
     else if (c.startsWith('f:')) (S.story = S.story || []).push(c);          // fondation : premiers œufs, première ouvrière, porte
+    else if (c.startsWith('gift:')) (S.gifts = S.gifts || []).push(c.slice(5));   // une fourmi exceptionnelle est née (game/care.js)
     else if (c.startsWith('rank:')) { const [, dm, r] = c.split(':'); pendingToasts.push(t('rank_up', r, L(DOM_NAME[dm]))); }
     else if (c.startsWith('ant:')) { const [, id, dm, r] = c.split(':'); pendingToasts.push(t('ant_rank_up', id, r, L(DOM_NAME[dm]))); }
   }
+  const cr1 = careReady(); if (cr1 > (G.care.told || 0) && G.brood.length) pendingToasts.push(t('care_toast', cr1)); G.care.told = cr1;
   gSave();
   if (pendingToasts.length) { const m = pendingToasts.join('\n'); pendingToasts = []; setTimeout(() => toast(m), 150); }
 }
@@ -726,7 +729,7 @@ function trBuild() {
   TRMAP = new Map(); TRTPL = [];
   const add = (en, fr) => {
     if (typeof en !== 'string' || typeof fr !== 'string' || !en.trim() || en === fr) return;
-    if (/\{\d\}/.test(en)) { TRTPL.push([en, fr], [fr, en]); return; }
+    if (/\{\d/.test(en)) { for (const v of trVariants(en)) TRTPL.push([v, fr, 'fr']); for (const v of trVariants(fr)) TRTPL.push([v, en, 'en']); return; }
     TRMAP.set(trNorm(en), trClean(fr)); TRMAP.set(trNorm(fr), trClean(en));
   };
   for (const k in TX) { const [en, fr] = TX[k]; if (Array.isArray(en)) en.forEach((x, i) => add(x, fr[i])); else add(en, fr); }
@@ -742,13 +745,19 @@ function trBuild() {
    typeof TACTICS !== 'undefined' && TACTICS, typeof GUIDE !== 'undefined' && GUIDE, typeof PROLOGUE !== 'undefined' && PROLOGUE,
    typeof LESSONS !== 'undefined' && LESSONS].forEach(o => walk(o, 0));
 }
+/* un texte à pluriels ({0|œuf|œufs}) : toutes ses formes, singulier et pluriel */
+function trVariants(s) {
+  const m = s.match(/\{(\d)\|[^{}|]*\|[^{}|]*\}/); if (!m) return [s];
+  const f = k => s.replace(new RegExp('\\{' + m[1] + '\\|([^{}|]*)\\|([^{}|]*)\\}', 'g'), (_, x, y) => k ? y : x);
+  return [...trVariants(f(0)), ...trVariants(f(1))];
+}
 function trTpl(txt) {
   const n = trClean(txt);
-  for (const [src, dst] of TRTPL) {
+  for (const [src, dst, lg] of TRTPL) {
     const parts = trClean(src).split(/\{(\d)\}/), idx = []; let re = '^';
     parts.forEach((x, i) => { if (i % 2) { re += '(.+?)'; idx.push(Number(x)); } else re += x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); });
     const m = n.match(new RegExp(re + '$', 'i'));
-    if (m) { const val = {}; idx.forEach((k, i) => { val[k] = m[i + 1]; }); return trClean(dst).replace(/\{(\d)\}/g, (_, k) => val[k] != null ? val[k] : ''); }
+    if (m) { const val = {}; idx.forEach((k, i) => { val[k] = m[i + 1]; }); return tfill(trClean(dst), val, lg); }
   }
   return null;
 }
@@ -1109,6 +1118,7 @@ function render() {
   if (!G && !S.over) { openOver('prologue', {}); return; }
   if (G && S.showMajor && !S.over && S.view !== 'read') { S.showMajor = false; openOver('major', {}); }
   if (G && S.story && S.story.length && !S.over && S.view !== 'read') openOver('story', {k: S.story.shift()});
+  if (G && S.gifts && S.gifts.length && !S.over && S.view !== 'read') openOver('gift', {id: S.gifts.shift()});
   const v = S.view;
   if (v === 'colony' && G && $('#cv') && !S.forceFull) { refreshColony(); }
   else {
@@ -1120,7 +1130,7 @@ function render() {
   let nav = $('nav.tabs'); if (!nav) { nav = document.createElement('nav'); nav.className = 'tabs'; document.body.appendChild(nav); }
   const cur = v === 'read' ? S.prev : v;
   const hot = S.idx ? openItems().filter(h => remindOf(h)).length : 0;
-  nav.innerHTML = [['colony', 'nav_colony'], ['home', 'nav_today'], ['grad', 'nav_grad'], ['courses', 'nav_courses'], ['reports', 'nav_reports'], ['more', 'nav_more']].map(([k, l]) => `<button class="${cur === k ? 'on' : ''}" data-act="nav" data-v="${k}"><span class="${(k === 'grad' && hot) ? 'dot' : ''}">${NAVI[k]}</span>${t(l)}</button>`).join('');
+  nav.innerHTML = [['colony', 'nav_colony'], ['home', 'nav_today'], ['grad', 'nav_grad'], ['courses', 'nav_courses'], ['reports', 'nav_reports'], ['more', 'nav_more']].map(([k, l]) => `<button class="${cur === k ? 'on' : ''}" data-act="nav" data-v="${k}"><span class="${(k === 'grad' && hot) || (k === 'colony' && careWaiting()) ? 'dot' : ''}">${NAVI[k]}</span>${t(l)}</button>`).join('');
   nav.style.display = v === 'read' ? 'none' : '';
   if (v === 'courses' && S.focusSearch) { const i = $('.search'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } S.focusSearch = false; }
 }
@@ -1217,6 +1227,14 @@ document.addEventListener('click', async e => {
   else if (a === 'listen') openOver('listen', {});
   else if (a === 'map') openOver('map', {z: null, team: 2});
   else if (a === 'mapz') { S.over.z = el.dataset.id; renderOver(); }
+  else if (a === 'brood') { S.sheet = {kind: 'brood', id: Number(el.dataset.id)}; renderSheet(); }
+  else if (a === 'care') {
+    const r = careDo(Number(el.dataset.id), el.dataset.k);
+    if (!r.ok) { toast(t('care_why_' + r.why)); renderSheet(); return; }
+    pendingToasts.push(r.msg); if (r.born) closeSheet();
+    gSave(); gameUpdate(); render(); if (S.sheet) renderSheet();
+  }
+  else if (a === 'careall') { S.careAll = true; if (S.view === 'reports') render(); else { closeSheet(); S.view = 'reports'; S.rtab = 'colony'; S.reader = null; gameUpdate(); render(); window.scrollTo(0, 0); } }
   else if (a === 'bpos') { if (setBpos(el.dataset.v)) { gSave(); refreshColony(); } }
   else if (a === 'herdgo') { const r = herdStart(el.dataset.id); if (r.ok) { gSave(); toast(t('hd_started')); renderOver(); } else toast(t('hd_why_' + r.why, herdMax())); }
   else if (a === 'herdstop') { const k = 'herd:' + el.dataset.id; if (S.conf !== k) { S.conf = k; return renderOver(); } S.conf = ''; herdStop(el.dataset.id); gSave(); renderOver(); }
