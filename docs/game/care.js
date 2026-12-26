@@ -197,12 +197,12 @@ function sheetBrood(id) {
   const life = STAGES.map((s, i) => `<span class="${i < si ? 'done' : i === si ? 'on' : ''}">${t('st_' + s)}${i === si ? ' ' + t('pct', Math.round(stageProg(b) * 100)) : ''}</span>`).join('<i>→</i>') + `<i>→</i><span>${t('st_ant')}</span>`;
   const after = y => trendOf(y) === 'frail' ? `<span class="ko">${t('care_will_frail')}</span>` : t('care_will', chanceOf(y));
   const btn = (k, sub) => `<button class="btn cbtn c-${k}" data-act="care" data-id="${b.i}" data-k="${k}"${why ? ' disabled' : ''}><b>${t('care_' + k)}</b><span>${sub}</span></button>`;
-  return `<h2>${broodName(b)}${b.maj ? ` · ${t('caste_major')}` : ''}</h2><div class="bhead">${broodImg(b, 'big')}<div><p><b>${t('care_birth')}</b><br>${etaAt(F[b.i])}</p><p class="small">${careN(b) ? t('care_got', careN(b), b.hz || 0, b.fz || 0) : t('care_got0')}<br>${t('care_stage', used, CARE.stage)}</p></div></div>
-    <p class="blife small">${life}</p>
-    <h3>${t('care_trend', trendOf(x) === 'frail' ? `<span class="ko">${t('tr_frail')}</span>` : t('tr_normal'))}</h3>${balanceHtml(b)}
-    <p class="small">${trendOf(x) === 'frail' ? t('care_trend_frail') : t('care_trend_ok', careChance(b))}</p>
-    <div class="cbtns">${btn('h', `${t('care_gain', CARE.hours)}<br>${after(x - 1)}`)}${btn('f', `${t('care_nogain')}<br>${after(x + 1)}`)}</div>
-    ${why ? `<p class="warnbox small">${t('care_why_' + why)}</p>` : ''}${gaugeHtml()}
+  const head = `<h2>${broodName(b)}${b.maj ? ` · ${t('caste_major')}` : ''}</h2><div class="bhead">${broodImg(b, 'big')}<div><p><b>${t('care_birth')}</b><br>${etaAt(F[b.i])}</p><p class="small">${careN(b) ? t('care_got', careN(b), b.hz || 0, b.fz || 0) : t('care_got0')}<br>${t('care_stage', used, CARE.stage)}</p></div></div>`;
+  const acts = `<div class="cbtns">${btn('h', `${t('care_gain', CARE.hours)}<br>${after(x - 1)}`)}${btn('f', `${t('care_nogain')}<br>${after(x + 1)}`)}</div>${why ? `<p class="warnbox small">${t('care_why_' + why)}</p>` : ''}`;
+  const trend = `<p class="blife small">${life}</p><h3>${t('care_trend', trendOf(x) === 'frail' ? `<span class="ko">${t('tr_frail')}</span>` : t('tr_normal'))}</h3>${balanceHtml(b)}
+    <p class="small">${trendOf(x) === 'frail' ? t('care_trend_frail') : t('care_trend_ok', careChance(b))}</p>`;
+  /* ouverte depuis la scène, la fiche est plus basse : les deux soins passent devant */
+  return `${head}${typeof Scene !== 'undefined' && Scene.selected ? acts + trend : trend + acts}${gaugeHtml()}
     <h3>${t('best_real')}</h3><p class="small">${t('care_real')}</p><p class="muted small"><b>${t('sources')}</b> · ${t('care_src')}</p>`;
 }
 

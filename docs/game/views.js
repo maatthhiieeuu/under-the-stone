@@ -11,15 +11,19 @@ function dur(ms) { const m = Math.max(0, Math.round(ms / 6e4)); return m >= 60 ?
 function costHtml(c) { return `<span class="${G.res.P < c.P ? 'short' : ''}">${ICON.P}${c.P}</span> <span class="${G.res.F < c.F ? 'short' : ''}">${ICON.F}${c.F}</span>`; }
 
 /* ---------- modèle pour la scène ---------- */
+const SCENE_ROLE = {forage: 'forage', tend: 'forage', nurse: 'nurse', build: 'build', guard: 'guard'};
+/* chaque fourmi présente au nid, avec son poste (celles parties en expédition ne se voient pas) */
+function sceneAnts(hib) {
+  antsSync();
+  let help = hib || founding() ? 0 : Math.round(helpers()); const need = help ? helpNeed() : '', hr = need === 'water' ? 'forage' : need, post = String(G.majorPost || 'guard:gate').split(':')[1] || 'gate';
+  return G.ants.filter(a => a.job !== 'exp').map(a => { let r = hib ? 'sleep' : SCENE_ROLE[a.job] || 'idle'; if (r === 'idle' && help > 0) { help--; r = hr; } return {id: a.id, r, maj: a.c === 'major', n: a.n, q: a.q || 0, hurt: isHurt(a), fav: !!(G.fav && G.fav[a.id]), post}; });
+}
+const sceneBrood = () => G.brood.map((b, k) => b.tro ? {t: k + 1, st: 'egg', p: 0, cls: 'normal'} : {i: broodId(b).i, st: b.st, p: stageProg(b), cls: trendCls(b), maj: b.maj ? 1 : 0, wait: b.dec === 0});
 function sceneModel() {
-  const b = {...G.b}, un = {};
-  for (const id of BUILD_ORDER) un[id] = !founding() && unlocked(id);       // porte fermée : rien à creuser pour l'instant
-  const br = {egg: 0, larva: 0, pupa: 0}; for (const x of G.brood) br[x.st]++;
-  const h = new Date(gNow()).getHours();
-  const wx = wxNow();
-  const fd = founding();
-  return {b, unlocked: un, w: workers(), major: G.pop.major, jobs: fd ? {forage: 0, nurse: 100, build: 0, guard: 0} : {...G.jobs, forage: (G.jobs.forage || 0) + (G.jobs.tend || 0)}, sealed: fd, mpost: G.majorPost || 'guard:gate', brood: br, food: G.res.F, cap: foodCap(), trail: S.ctx.trail, night: h < 7 || h >= 20,
-    site: G.site, wx: wx.k, act: wx.act, hib: hibOn(), help: Math.round(helpers()), helpRole: helpNeed() === 'water' ? 'forage' : helpNeed(),
+  const b = {...G.b}, un = {}, fd = founding(), hib = hibOn(), wx = wxNow(), h = new Date(gNow()).getHours();
+  for (const id of BUILD_ORDER) un[id] = !fd && unlocked(id);       // porte fermée : rien à creuser pour l'instant
+  return {b, unlocked: un, w: workers(), ants: sceneAnts(hib), bl: sceneBrood(), name: G.name, sealed: fd, food: G.res.F, cap: foodCap(), trail: S.ctx.trail, night: h < 7 || h >= 20, ts: gNow(),
+    site: G.site, wx: wx.k, wxo: wx, act: wx.act, hib,
     build: G.build ? {id: G.build.id, pct: Math.min(1, (gNow() - G.build.start) / (G.build.end - G.build.start))} : null};
 }
 
@@ -76,11 +80,27 @@ function colonyCards() {
     ${season(gNow()) === 'winter' && !hibOn() ? `<p class="muted small center">${t('winter_note2')}</p>` : ''}`;
 }
 function colonyView() {
-  return gbar() + `<div class="scenewrap"><canvas id="cv"></canvas></div><main id="gcards">${colonyCards()}</main>`;
+  return gbar() + `<div class="scenewrap"><canvas id="cv"></canvas><button class="deepb" data-act="deep" hidden aria-label="${esc(t('deep_btn'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg></button></div><main id="gcards">${colonyCards()}</main>`;
 }
 function mountScene() {
   const el = $('#cv'); if (!el) return;
-  Scene.mount(el, sceneModel(), id => { if (id) { Scene.zoom(id); openSheet('bld', {id}); } else if (Scene.zoomed) { Scene.zoom(null); closeSheet(); } });
+  Scene.mount(el, sceneModel(), sceneTap);
+}
+/* toucher la scène : la caméra suit la fourmi, la reine ou le couvain touché, et sa fiche s'ouvre dessous ; une chambre s'ouvre en grand */
+function sceneTap(k, id) {
+  if (k === 'room') { Scene.zoom(id); openSheet('bld', {id}); }
+  else if (k === 'ant') { Scene.follow(id); openSheet('ant', {id}); }
+  else if (k === 'brood') { Scene.follow('b' + id); openSheet('brood', {id}); }
+  else if (k === 'queen') { Scene.follow('queen'); openSheet('queen', {}); }
+  else if (Scene.zoomed) closeSheet();
+  if (k && k !== 'room' && window.scrollY > 0) window.scrollTo({top: 0, behavior: 'smooth'});     // la scène entière au-dessus de la fiche
+}
+/* fiche ouverte depuis la scène : toucher une autre fourmi passe à elle ; toucher le vide ferme la fiche */
+function sceneRetap(e) {
+  const c = $('#cv'); if (!Scene.selected || !c || !e.clientY) return false;
+  const r = c.getBoundingClientRect(); if (e.clientY < r.top || e.clientY > r.bottom) return false;
+  const [k, id] = Scene.pick(e.clientX, e.clientY); if (!k || (S.sheet && id === (S.sheet.id || 'queen'))) return false;
+  sceneTap(k, id); return true;
 }
 function refreshColony() {
   const g = $('.gbar'); if (g) g.outerHTML = gbar();
@@ -177,7 +197,7 @@ function sheetIdea() {
 const peekBtn = cls => `<button class="langb ${cls}${S.peek ? ' on' : ''}" data-act="peek" aria-label="${esc(t('peek_t'))}">${lang() === 'en' ? 'FR' : 'EN'}</button>`;
 function sheetBody() {
   const k = S.sheet.kind;
-  return k === 'bld' ? sheetBuilding(S.sheet.id) : k === 'jobs' ? sheetJobs() : k === 'boss' ? sheetBoss(S.sheet.id) : k === 'res' ? sheetRes() : k === 'idea' ? sheetIdea() : k === 'tile' ? sheetTile(S.sheet.k) : k === 'brood' ? sheetBrood(S.sheet.id) : '';
+  return k === 'bld' ? sheetBuilding(S.sheet.id) : k === 'jobs' ? sheetJobs() : k === 'boss' ? sheetBoss(S.sheet.id) : k === 'res' ? sheetRes() : k === 'idea' ? sheetIdea() : k === 'tile' ? sheetTile(S.sheet.k) : k === 'brood' ? sheetBrood(S.sheet.id) : k === 'ant' ? sheetAnt(S.sheet.id) : k === 'queen' ? sheetQueen() : '';
 }
 function sheetInner() { return `<button class="x" data-act="closesheet" aria-label="Close">×</button>${peekBtn('shl')}${sheetBody()}`; }
 function overInner() {
@@ -191,6 +211,7 @@ function renderSheet() {
   let el = $('#sheet');
   if (!S.sheet) { if (el) el.remove(); return; }
   if (!el) { el = document.createElement('div'); el.id = 'sheet'; document.body.appendChild(el); }
+  el.className = Scene.selected ? 'see' : '';                        // fiche ouverte depuis la scène : le nid reste éclairé derrière
   el.innerHTML = `<div class="sheet-bg" data-act="closesheet"></div><div class="sheet">${sheetInner()}</div>`;
 }
 

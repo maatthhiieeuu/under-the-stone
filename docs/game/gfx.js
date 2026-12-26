@@ -4,7 +4,7 @@
 const GSRC = {
   nest: 'img/game/nest-base.webp', battle: 'img/game/battle.webp',
   minor: 'img/game/minor.webp', major: 'img/game/major.webp', queen: 'img/game/queen.webp', spider: 'img/game/spider.webp',
-  minor_b: 'img/game/minor-body.webp', major_b: 'img/game/major-body.webp',
+  minor_b: 'img/game/minor-body.webp', major_b: 'img/game/major-body.webp', queen_b: 'img/game/queen-body.webp', top: 'img/game/nest-top.webp',
   eggs: 'img/game/eggs.webp', larva: 'img/game/larva.webp', cocoon: 'img/game/cocoon.webp',
   seed: 'img/game/seed.webp', drop: 'img/game/drop.webp', fly: 'img/game/fly.webp'
 };
@@ -50,8 +50,9 @@ let gPending = 0;
 const gWait = [];
 function gfxLoad(k) {
   if (GIMG[k]) return GIMG[k];
-  const im = new Image(); im.decoding = 'async'; GIMG[k] = im; gPending++;
-  im.onload = im.onerror = () => { gPending--; if (!gPending) gWait.splice(0).forEach(f => f()); };
+  const im = new Image(); im.decoding = 'async'; GIMG[k] = im; gPending++; let tries = 0;
+  const end = () => { gPending--; if (!gPending) gWait.splice(0).forEach(f => f()); };
+  im.onload = end; im.onerror = () => { if (++tries < 3) setTimeout(() => { im.src = GSRC[k]; }, 700 * tries); else { im.bad = true; end(); } };   // réseau hésitant : deux nouveaux essais
   im.src = GSRC[k];
   return im;
 }
@@ -74,7 +75,8 @@ function gMini(k, im) {
   while (w > 200) { const cv = document.createElement('canvas'); cv.width = Math.round(w / 2); cv.height = Math.round(h / 2); const cx = cv.getContext('2d'); cx.imageSmoothingQuality = 'high'; cx.drawImage(src, 0, 0, cv.width, cv.height); src = cv; w = cv.width; h = cv.height; }
   return (GMINI[k] = src);
 }
-function gReady(keys, f) { keys.forEach(gfxLoad); if (keys.every(k => gImg(k))) f(); else gWait.push(() => gReady(keys, f)); }
+/* appelle f quand toutes les images sont là ; ko si l'une d'elles manque pour de bon */
+function gReady(keys, f, ko) { keys.forEach(gfxLoad); if (keys.every(k => gImg(k))) f(); else if (keys.some(k => GIMG[k].bad)) { if (ko) ko(); } else gWait.push(() => gReady(keys, f, ko)); }
 function gPreload() { Object.keys(GSRC).forEach(gfxLoad); }
 
 /* fourmi ou araignée en sprite. (x, y) : sous le milieu du corps, au niveau des pattes ; L : longueur du corps.

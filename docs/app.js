@@ -2,7 +2,7 @@
 /* Sous la pierre (Under the Stone) — l'appli de poche de Matt : ses cours du Master lisibles sans réseau,
    et la colonie de Camponotus cruentatus que ses révisions font vivre. Les cours sont chiffrés (AES-GCM) ;
    la clé reste dans le téléphone. Depuis la 2.2.7 (19/12/2026), Under the Stone est la seule appli : Sentinelles et l'univers d'Orsel sont supprimés. */
-const APP_V = '2.9.0';
+const APP_V = '3.0.0';
 
 /* ---------- outils ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -1056,6 +1056,7 @@ function moreView() {
       <p class="muted small">${t('lang_note')}</p>
       <p class="small">${t('text_size', fs)}</p><div class="seg"><button class="btn small" data-act="fs" data-d="-1">A−</button><button class="btn small" data-act="fs" data-d="1">A+</button></div>
       <p class="small" style="margin-top:14px">${t('theme')}</p><div class="seg">${[['auto', t('th_auto')], ['light', t('th_light')], ['dark', t('th_dark')]].map(([v, l]) => `<button class="btn small ${th === v ? 'primary' : ''}" data-act="settheme" data-v="${v}">${l}</button>`).join('')}</div>
+      <p class="small" style="margin-top:14px">${t('gfx_t')}</p><div class="seg">${[['auto', t('gfx_auto')], ['simple', t('gfx_simple')]].map(([v, l]) => `<button class="btn small ${(S.st.prefs.gfx || 'auto') === v ? 'primary' : ''}" data-act="setgfx" data-v="${v}">${l}</button>`).join('')}</div><p class="muted small">${t('gfx_d')}</p>
       ${G ? `<p class="small" style="margin-top:14px">${t('refound_s')}</p><p class="muted small">${t('refound_d')}</p><button class="btn small" data-act="refound">${S.conf === 'refound' ? t('old_conf') : t('refound_s')}</button>` : ''}
     </section>
     <section class="card"><h2>${t('my_courses')}</h2><p class="small muted">${t('courses_ver', esc(fmtD(S.idx.built.slice(0, 10))), S.idx.courses.length, allHere() ? t('all_phone') : t('dl_incomplete'))}</p>
@@ -1100,8 +1101,10 @@ function applyReset() {
   S.sheet = null; if (typeof renderSheet === 'function') renderSheet();
   if (had || S.st.archive.log.length) setTimeout(() => toast(t('reset_done')), 400);
 }
+/* moments où recharger l'appli gênerait : lecture, fenêtre ou fiche ouverte, texte en cours de saisie, cours écouté */
+const busyNow = () => S.view === 'read' || !!S.over || !!S.sheet || !!(typeof AU !== 'undefined' && AU.el && !AU.el.paused) || /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '');
 function render() {
-  if (S.updPending && S.view !== 'read' && !S.over) { S.updPending = false; location.reload(); return; }
+  if (S.updPending && !busyNow()) { S.updPending = false; location.reload(); return; }
   applyPrefs();
   const app = $('#app');
   if (!S.key || !S.idx) {
@@ -1183,7 +1186,9 @@ document.addEventListener('click', async e => {
     S.conf = ''; S.st.k = ''; save(); S.key = null; S.idx = null; S.lockErr = ''; render();
   }
   /* jeu */
-  else if (a === 'closesheet') closeSheet();
+  else if (a === 'closesheet') { if (!(el.classList.contains('sheet-bg') && sceneRetap(e))) closeSheet(); }
+  else if (a === 'deep') Scene.dive();
+  else if (a === 'setgfx') { S.st.prefs.gfx = el.dataset.v; save(); Scene.reset(); S.forceFull = true; render(); }
   else if (a === 'closeover' && S.over && S.over.kind === 'sudden' && (S.over.phase === 'q' || S.over.phase === 'fb') && S.conf !== 'sdquit') { S.conf = 'sdquit'; toast(t('sd_quit_c')); }
   else if (a === 'sudden') openSudden(el.dataset.id);
   else if (a === 'sdteam') { S.over.team = Number(el.dataset.n); renderOver(); }
@@ -1229,7 +1234,7 @@ document.addEventListener('click', async e => {
   else if (a === 'mapz') { S.over.z = el.dataset.id; renderOver(); }
   else if (a === 'brood') { S.sheet = {kind: 'brood', id: Number(el.dataset.id)}; renderSheet(); }
   else if (a === 'care') {
-    const r = careDo(Number(el.dataset.id), el.dataset.k);
+    const r = careDo(Number(el.dataset.id), el.dataset.k); if (r.ok && !r.born && S.view === 'colony') Scene.spark(Number(el.dataset.id), el.dataset.k === 'h');
     if (!r.ok) { toast(t('care_why_' + r.why)); renderSheet(); return; }
     pendingToasts.push(r.msg); if (r.born) closeSheet();
     gSave(); gameUpdate(); render(); if (S.sheet) renderSheet();
@@ -1250,7 +1255,7 @@ document.addEventListener('click', async e => {
   else if (a === 'coll') openOver('coll', {id: null});
   else if (a === 'ants') { closeSheet(); if (S.over) { S.over = {kind: 'ants', sort: (S.over.kind === 'ants' && S.over.sort) || 'rank'}; renderOver(); overTop(); } else openOver('ants', {sort: 'rank'}); }
   else if (a === 'ant') { closeSheet(); if (S.over) { S.over = {kind: 'ant', id: el.dataset.id}; renderOver(); overTop(); } else openOver('ant', {id: el.dataset.id}); }
-  else if (a === 'antfav') { G.fav = G.fav || {}; if (G.fav[el.dataset.id]) delete G.fav[el.dataset.id]; else G.fav[el.dataset.id] = 1; gSave(); renderOver(); }
+  else if (a === 'antfav') { G.fav = G.fav || {}; if (G.fav[el.dataset.id]) delete G.fav[el.dataset.id]; else G.fav[el.dataset.id] = 1; gSave(); renderOver(); if (S.sheet) renderSheet(); }
   else if (a === 'antsort') { S.over.sort = el.dataset.v; renderOver(); }
   else if (a === 'memorial') { closeSheet(); if (S.over) { S.over = {kind: 'memorial'}; renderOver(); overTop(); } else openOver('memorial', {}); }
   else if (a === 'collid') { S.over.id = el.dataset.id || null; renderOver(); overTop(); }
@@ -1373,9 +1378,22 @@ setInterval(() => { if (S.idx && G && !document.hidden) { gameUpdate(); if (S.vi
       // première installation : on met à jour l'écran du jour seulement (jamais l'écran de mot de passe en cours de saisie)
       if (!hadCtl) { if (S.key && S.idx && S.view === 'home' && !S.over) render(); return; }
       if (reloaded) return;
-      if (S.view !== 'read' && !S.over) { reloaded = true; location.reload(); } else S.updPending = true;
+      if (!busyNow()) { reloaded = true; location.reload(); } else S.updPending = true;
     });
-    try { await navigator.serviceWorker.register('sw.js'); } catch (e) {}
+    try {
+      /* on cherche soi-même une nouvelle version : à l'ouverture, au retour dans l'appli, au retour du réseau. Le navigateur
+         repousse sa vérification tant que la colonie est animée : la scène s'arrête donc le temps (court) de l'installer */
+      const r = await navigator.serviceWorker.register('sw.js'); let seen = hadCtl ? 0 : Date.now();
+      const seek = async () => {
+        if (navigator.onLine === false || Date.now() - seen < 18e5) return; seen = Date.now();
+        try {
+          const v = ((await (await fetch('sw.js?t=' + seen, {cache: 'no-store'})).text()).match(/sp-shell-[0-9a-f]+/) || [])[0];
+          if (!v || (await caches.keys()).includes(v)) return;
+          Scene.hold(true); try { await Promise.race([r.update(), new Promise(ok => setTimeout(ok, 9000))]); } finally { Scene.hold(false); }
+        } catch (e) { seen = 0; }
+      };
+      seek(); document.addEventListener('visibilitychange', () => { if (!document.hidden) seek(); }); window.addEventListener('online', seek);
+    } catch (e) {}
   }
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
   try { await document.fonts.load('16px "EB Garamond"'); await document.fonts.load('italic 16px "EB Garamond"'); await document.fonts.load('16px "IM Fell English"'); } catch (e) {}

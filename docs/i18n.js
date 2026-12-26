@@ -81,7 +81,7 @@ const TX = {
   maj_why_larva: ['No larva to set apart right now.', 'Aucune larve à mettre à part pour l’instant.'], maj_why_P: ['Not enough pheromones: French revision brings them.', 'Pas assez de phéromones : les révisions en français en rapportent.'],
   maj_why_N: ['Not enough nectar right now: English brings it.', 'Pas assez de nectar en ce moment : l’anglais en rapporte.'], maj_why_F: ['Not enough food.', 'Pas assez de nourriture.'], maj_why_found: ['Open the door first.', 'Ouvre d’abord la porte.'],
   // version 2.4 : le monde autour de la colonie
-  wx_sun: ['sunny', 'soleil'], wx_cloud: ['cloudy', 'nuageux'], wx_rain: ['rain', 'pluie'], wx_storm: ['storm', 'orage'], wx_heat: ['heatwave', 'canicule'], wx_frost: ['frost', 'gel'],
+  wx_sun: ['sunny', 'soleil'], wx_cloud: ['cloudy', 'nuageux'], wx_rain: ['rain', 'pluie'], wx_storm: ['storm', 'orage'], wx_heat: ['heatwave', 'canicule'], wx_frost: ['frost, light snow', 'gel, neige légère'],
   wx_nest: ['nest {0} °C', 'nid {0} °C'], wx_act: ['activity {0}%', 'activité {0} %'],
   W2: ['Water', 'Eau'], A2: ['Formic acid', 'Acide formique'], k_nano: ['Nanitics', 'Naines'],
   res_W2: ['Water: comes from the soil of the site, from rain, and from foragers. Workers and larvae drink more in the heat. Without water, the brood grows twice as slowly and workers can die of thirst.', 'Eau : vient du sol du site, de la pluie et des fourrageuses. Ouvrières et larves boivent plus quand il fait chaud. Sans eau, le couvain grandit deux fois moins vite et des ouvrières peuvent mourir de soif.'],
@@ -470,6 +470,10 @@ const TX = {
   sd_ok: ['Right answer.', 'Bonne réponse.'], sd_ko: ['Wrong answer: the challenge ends here.', 'Mauvaise réponse : le défi s’arrête ici.'], sd_good: ['The right answer was: {0}', 'La bonne réponse était : {0}'], sd_pal: ['Stage passed: {0} pheromones are safe.', 'Palier franchi : {0} phéromones à l’abri.'],
   sd_quit: ['Leaving now counts as a mistake.', 'Quitter maintenant compte comme une erreur.'], sd_quit_c: ['Leaving counts as a mistake. Tap again to give up.', 'Quitter compte comme une erreur. Touche encore pour abandonner.'],
   sd_res_win: ['Perfect run: {0} out of {1}. +{2} pheromones.', 'Sans faute : {0} sur {1}. +{2} phéromones.'], sd_res_acc: ['Accident at question {0}: {1} {1|worker|workers} lost.', 'Accident à la question {0} : {1} {1|ouvrière perdue|ouvrières perdues}.'], sd_res_stop: ['Stopped at question {0}: {1} {1|pheromone|pheromones} kept.', 'Arrêt à la question {0} : {1} {1|phéromone gardée|phéromones gardées}.'],
+  /* 3.0 : moteur de rendu */
+  deep_btn: ['See the rest of the nest', 'Voir le reste du nid'], ant_card: ['Full card', 'Fiche complète'],
+  queen_line: ['Founding queen · {0} {0|day|days} under the stone', 'Reine fondatrice · {0} {0|jour|jours} sous la pierre'], queen_eggs: ['eggs laid', 'œufs pondus'], queen_born: ['ants born', 'fourmis nées'], queen_brood: ['brood', 'couvain'],
+  gfx_t: ['Nest graphics', 'Graphismes du nid'], gfx_auto: ['Full', 'Complets'], gfx_simple: ['Simple', 'Simples'], gfx_d: ['Full: light, shadows, weather, day and night. Simple: a plainer drawing that saves battery.', 'Complets : lumière, ombres, météo, jour et nuit. Simples : un dessin plus sobre, qui économise la batterie.'],
   version: ['Under the Stone · version {0}', 'Sous la pierre · version {0}']
 };
 /* {0} : une valeur ; {0|œuf|œufs} : singulier ou pluriel selon la valeur (en français, pluriel à partir de 2) */

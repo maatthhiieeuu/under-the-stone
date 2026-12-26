@@ -76,8 +76,9 @@ a.btn { text-decoration: none; display: inline-block; }
 .prog i { display: block; height: 100%; background: var(--red); }
 
 /* colonie */
-.scenewrap { position: relative; border-bottom: 1px solid var(--line); background: #1b130c; }
-.scenewrap canvas { display: block; width: 100%; touch-action: manipulation; }
+.scenewrap { position: relative; border-bottom: 1px solid var(--line); background: #1b130c center / 100% 100% no-repeat; }
+.scenewrap { min-height: 111.1vw; } @media (min-width: 600px) { .scenewrap { max-width: min(600px, max(390px, 75vh)); min-height: calc(1.111 * min(600px, max(390px, 75vh))); margin: 0 auto; } }
+.scenewrap canvas { display: block; width: 100%; touch-action: manipulation; opacity: 0; transition: opacity .45s; } .scenewrap canvas.on { opacity: 1; }
 .queen.hungry { border-color: var(--gold); }
 .queen h3 { color: var(--gold); }
 .boss { border: 1.5px solid var(--red); }
@@ -373,11 +374,11 @@ nav.tabs button{font-size:12px}
 .ic2 { font-size: 20px; min-width: 28px; text-align: center; }
 .tac[disabled] { opacity: .45; }
 /* version 2.4 : fondation et majors */
-.found .fq { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; margin: 4px 0 8px; }
-.found .fq span { font-size: 13px; color: var(--ink2); }
-.found .fq .prog { margin: 0; height: 9px; }
-.found .fq .prog i { background: var(--gold, #b8862f); transition: width .4s; }
-.found .fq .prog.low i { background: var(--red); }
+.found .fq, .sheet .fq { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; margin: 4px 0 8px; }
+.found .fq span, .sheet .fq span { font-size: 13px; color: var(--ink2); }
+.found .fq .prog, .sheet .fq .prog { margin: 0; height: 9px; }
+.found .fq .prog i, .sheet .fq .prog i { background: var(--gold, #b8862f); transition: width .4s; }
+.found .fq .prog.low i, .sheet .fq .prog.low i { background: var(--red); }
 .found .fdec { border: 1.5px dashed var(--ink2); border-radius: 6px; padding: 8px 10px; margin: 8px 0; }
 .found .fdec p { margin: 0 0 8px; }
 .maj .chk { list-style: none; padding: 0; margin: 6px 0; }
@@ -522,3 +523,10 @@ h1.antid .aidl { font-size: 1em; }
 .sdpal i.ok { background: var(--gold); border-color: var(--gold); } .sdpal i.cur { border-color: var(--ink); }
 .sdpal i.pal::after { content: ''; position: absolute; right: -4px; top: -4px; width: 2px; height: 14px; background: var(--red); }
 .sdb { white-space: nowrap; } .lead { margin-top: 0; font-size: 1.05em; color: var(--ink2); }
+
+/* version 3.0 : moteur de rendu, fiches ouvertes depuis la scène */
+.deepb { position: absolute; right: 10px; bottom: 10px; width: 42px; height: 42px; padding: 0; border: 1px solid rgba(236,198,120,.6); border-radius: 50%; background: rgba(20,14,9,.72); color: #ecc678; display: grid; place-items: center; } .deepb[hidden] { display: none; }
+.deepb svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .35s; } .deepb.up svg { transform: rotate(180deg); }
+#sheet.see .sheet-bg { background: transparent; } #sheet.see .sheet { max-height: 52vh; box-shadow: 0 -10px 30px rgba(0,0,0,.35); }
+.rk6 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 10px; margin: 10px 0 14px; } .rk6 span { display: flex; align-items: center; gap: 7px; min-width: 0; } .rk6 .rl { flex: none; } .rk6 i { font-style: normal; font-size: 15px; color: var(--ink2); }
+#sheet.see .cbtns { margin-top: 4px; }

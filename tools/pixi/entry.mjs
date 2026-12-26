@@ -1,0 +1,21 @@
+/* PixiJS réduit à ce que la fourmilière utilise : rendu WebGL, conteneurs, images, maillages, textures de rendu. */
+import './node_modules/pixi.js/lib/rendering/init.mjs';
+import './node_modules/pixi.js/lib/scene/mesh/init.mjs';
+export { WebGLRenderer } from './node_modules/pixi.js/lib/rendering/renderers/gl/WebGLRenderer.mjs';
+export { Container } from './node_modules/pixi.js/lib/scene/container/Container.mjs';
+export { Sprite } from './node_modules/pixi.js/lib/scene/sprite/Sprite.mjs';
+export { Mesh } from './node_modules/pixi.js/lib/scene/mesh/shared/Mesh.mjs';
+export { Geometry } from './node_modules/pixi.js/lib/rendering/renderers/shared/geometry/Geometry.mjs';
+export { Buffer } from './node_modules/pixi.js/lib/rendering/renderers/shared/buffer/Buffer.mjs';
+export { BufferUsage } from './node_modules/pixi.js/lib/rendering/renderers/shared/buffer/const.mjs';
+export { Shader } from './node_modules/pixi.js/lib/rendering/renderers/shared/shader/Shader.mjs';
+export { UniformGroup } from './node_modules/pixi.js/lib/rendering/renderers/shared/shader/UniformGroup.mjs';
+export { GlProgram } from './node_modules/pixi.js/lib/rendering/renderers/gl/shader/GlProgram.mjs';
+export { State } from './node_modules/pixi.js/lib/rendering/renderers/shared/state/State.mjs';
+export { Texture } from './node_modules/pixi.js/lib/rendering/renderers/shared/texture/Texture.mjs';
+export { RenderTexture } from './node_modules/pixi.js/lib/rendering/renderers/shared/texture/RenderTexture.mjs';
+export { TextureStyle } from './node_modules/pixi.js/lib/rendering/renderers/shared/texture/TextureStyle.mjs';
+export { ImageSource } from './node_modules/pixi.js/lib/rendering/renderers/shared/texture/sources/ImageSource.mjs';
+export { CanvasSource } from './node_modules/pixi.js/lib/rendering/renderers/shared/texture/sources/CanvasSource.mjs';
+export { BufferImageSource } from './node_modules/pixi.js/lib/rendering/renderers/shared/texture/sources/BufferImageSource.mjs';
+export { VERSION } from './node_modules/pixi.js/lib/utils/const.mjs';

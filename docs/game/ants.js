@@ -294,6 +294,19 @@ function pageAnt() {
     <p class="muted small">${t('ant_d')}</p>
     <button class="btn wide" data-act="ants">${t('ants_all', G.ants.length)}</button>`;
 }
+/* ---------- fiches courtes, ouvertes en touchant la scène : la caméra suit la fourmi ou la reine au-dessus (version 3.0) ---------- */
+function sheetAnt(id) {
+  const a = (G.ants || []).find(x => x.id === id); if (!a) return `<h2>${t('ants_t')}</h2><p>${t('ant_gone')}</p>`;
+  return `<h2 class="antid">${antLabel(a.id)}</h2><p class="small">${esc(CASTE(a))} · ${esc(JOB_LABEL(a.job))} · ${t('ant_age', ageDays(a))}${a.leg ? ' · ' + t('ant_leg') : ''}</p>${isHurt(a) ? `<p class="warnbox small">${t('ant_hurt', dur(a.wd - gNow()))}</p>` : ''}
+    <div class="rk6">${ANT_DOMS.map(d => { const r = antRank(a, d); return `<span><em class="rl r${r}">${r}</em><i>${t('dom_' + d)}</i></span>`; }).join('')}</div>
+    <div class="row2"><button class="btn" data-act="antfav" data-id="${a.id}">${G.fav[a.id] ? t('ant_unfav') : t('ant_fav')}</button><button class="btn primary" data-act="ant" data-id="${a.id}">${t('ant_card')}</button></div>`;
+}
+function sheetQueen() {
+  const fd = founding(), d = gDay(gNow()), days = Math.max(0, Math.floor((gNow() - G.created) / (24 * HOUR))), q = fd ? Math.round(G.f.Q) : 0, nec = fd ? 0 : nectarLeft();
+  return `<h2>${esc(G.name)}</h2><p class="small">${t('queen_line', days)}</p>
+    ${fd ? `<div class="fq"><span>${t('f_Q')}</span><div class="prog ${G.f.ph !== 'tired' && q < F_LAYQ ? 'low' : ''}"><i style="width:${q}%"></i></div><b>${q}</b></div>` : `<p class="small">${t('k_eggs2', G.laidD && G.laidD.d === d ? G.laidD.n : 0, eggsToday())}${nec ? ' · ' + t('nec_left', nec) : ''}</p>`}
+    <div class="kpis"><div><span>${t('queen_eggs')}</span><b>${G.stats.eggs}</b></div><div><span>${t('queen_born')}</span><b>${G.stats.born}</b></div><div><span>${t('queen_brood')}</span><b>${G.brood.length}</b></div></div>`;
+}
 function pageMemorial() {
   const L = G.fallen || [], fmt = ts => new Date(ts).toLocaleDateString(lang() === 'fr' ? 'fr-FR' : 'en-GB');
   const row = f => `<div class="memo"><b>${antLabel(f.id)}</b><span>${esc(CASTE(f))} · ${t('memo_rank', f.r, esc(t('dom_' + f.d)))}</span><i>${esc(t('cause_' + (f.cause || 'other')))} · ${fmt(f.died)} · ${t('ant_age', Math.max(0, Math.floor((f.died - f.born) / (24 * HOUR))))}</i></div>`;

@@ -1,8 +1,9 @@
 # Under the Stone · Sous la pierre
 
-Appli web installable (PWA) de Matt : ses cours du Master lisibles sans réseau (mission du jour, recherche, code de synchronisation avec l'appli Sentinelles) et un jeu d'élevage de fourmilière, une colonie de Camponotus cruentatus que ses révisions font vivre. Le jeu est en anglais (bouton FR) ; l'anglais du jour nourrit la reine.
+Appli web installable (PWA) de Matt : ses cours du Master lisibles sans réseau (mission du jour, recherche, échéances, tableaux) et un jeu d'élevage de fourmilière, une colonie de Camponotus cruentatus que ses révisions font vivre. Le jeu est en anglais (bouton FR) ; l'anglais du jour nourrit la reine.
 
-- `docs/game/` : contenu (chapitres, boss, guide), leçons d'anglais, moteur (temps réel, économie, couvain), dessins naturalistes, scène de la colonie, combats, écrans.
+- `docs/game/` : contenu (chapitres, boss, guide), leçons d'anglais, moteur (temps réel, économie, couvain), dessins naturalistes, scène de la colonie, combats, écrans. `scene.js` fait vivre les fourmis, `gl.js` dessine le nid avec la carte graphique, `sky.js` calcule le soleil, la lune et la météo.
+- `docs/vendor/` : PixiJS réduit à ce qui sert ici (licence MIT, fournie à côté) ; `tools/pixi/` dit comment le refaire.
 - `docs/i18n.js` : textes de l'interface en anglais et en français.
 
 Le dépôt est public parce que GitHub Pages l'exige sur un compte gratuit : tout ce qui touche aux cours est chiffré (AES-GCM 256 bits, clé dérivée du mot de passe par PBKDF2-SHA256, 210 000 itérations). Sans le mot de passe, on ne voit que l'interface vide.
