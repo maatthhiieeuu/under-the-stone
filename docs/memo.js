@@ -59,6 +59,7 @@ function ltNext() {
   if (P.mode === 'skip' && P.pass && !S.st.log.some(a => a.t === 'ls' && a.k === P.key && a.n === P.i)) S.st.log.push({id: rid(), t: 'ls', k: P.key, n: P.i, d, ts: Date.now(), en, skip: 1});
   if (P.mode === 'rev' && P.pass && !actOn('rev', P.key, d)) S.st.log.push({id: rid(), t: 'rev', k: P.key, d, ts: Date.now(), en, test: 1});
   if (P.mode === 'after' && !ltDone(P.key, P.i)) S.st.log.push({id: rid(), t: 'lq', k: P.key, n: P.i, d, ts: Date.now(), en, score: P.score, of: P.qs.length});
+  if (P.mode !== 'rev' && P.pass) chestAdd(P.key, P.i, P.score === P.qs.length ? 2 : 1);
   RT.on = false; save(); gameUpdate(); renderOver(); overTop();
 }
 function pageLtest() {
@@ -71,7 +72,7 @@ function pageLtest() {
     const read = !P.pass && c ? `<button class="btn primary wide" data-act="open" data-id="${c.id}" data-k="${P.mode === 'rev' ? 'rev' : 'cc'}"${P.mode === 'rev' ? '' : ` data-ls="${P.i}"`}>${t('lt_read_' + P.mode)}</button>` : '';
     return head + `<h1>${P.score} / ${P.qs.length}</h1><p class="result ${P.pass ? 'ok' : 'ko'}">${msg}</p>
       ${P.bad.length ? `<h3>${t('df_review')}</h3><ul class="dfrev">${P.bad.map(q => `<li><b>${esc(q.q)}</b><span>${esc(q.opts[q.good])}</span>${q.ex ? `<i>${esc(q.ex)}</i>` : ''}</li>`).join('')}</ul>` : ''}
-      ${read}${next}<button class="btn ${read ? '' : 'primary'} wide" data-act="closeover">${t('continue')}</button>`;
+      ${P.mode === 'rev' ? '' : chestHtml(P.key, P.i, true)}${read}${next}<button class="btn ${read ? '' : 'primary'} wide" data-act="closeover">${t('continue')}</button>`;
   }
   const q = P.qs[P.k], fb = P.phase === 'fb';
   return head + `<div class="sdbar"><span>${t('sd_q', P.k + 1, P.qs.length)}</span><span>${P.need ? t('lt_need', P.need, P.qs.length) : '✓ ' + P.score}</span></div>
@@ -103,7 +104,7 @@ function avisSave() {
 /* ---------- relevé d'activité ---------- */
 const TEL = {last: Date.now(), save: 0};
 const TCATS = ['read', 'quiz', 'eng', 'audio', 'plan', 'game'], TSTUDY = ['read', 'quiz', 'eng', 'audio'];
-const TACT = {lsdone: 'lesson', done: 'sheet', ltans: 'ltest', fqans: 'flash', sdgo: 'sudden', auplay: 'audio', fncheck: 'field', voccheck: 'voc', wsdo: 'session', care: 'care', expgo: 'explore', dfgo: 'defend', evgo: 'event', dig: 'dig', jobs: 'jobs', herdgo: 'herd', avsave: 'opinion', idea_add: 'idea', recruit: 'recruit', regime: 'regime', reloc: 'move', guide: 'guide'};
+const TACT = {lsdone: 'lesson', done: 'sheet', ltans: 'ltest', fqans: 'flash', sdgo: 'sudden', auplay: 'audio', fncheck: 'field', voccheck: 'voc', wsdo: 'session', care: 'care', expgo: 'explore', dfgo: 'defend', evgo: 'event', dig: 'dig', jobs: 'jobs', herdgo: 'herd', avsave: 'opinion', idea_add: 'idea', recruit: 'recruit', chest: 'chest', regime: 'regime', reloc: 'move', guide: 'guide'};
 function telDay() { const T = S.st.tel || (S.st.tel = {from: today(), d: {}}), d = today(); return T.d[d] || (T.d[d] = {s: {}, a: {}}); }
 function telCat() {
   const k = S.over && S.over.kind;
@@ -157,7 +158,7 @@ function bilanText() {
     h('Fonctions, 14 jours'); o.push('Utilisées : ' + (TUSES.filter(f => M.a[f]).map(f => `${t('tu_' + f)} ${M.a[f]}`).join(', ') || 'aucune')); o.push('Jamais : ' + (TUSES.filter(f => !M.a[f]).map(f => t('tu_' + f)).join(', ') || 'aucune'));
     h('Questions'); o.push('Par niveau : ' + ([1, 2, 3, 4].filter(l => (S.st.qlv || {})[l]).map(l => `niveau ${l} ${rate(S.st.qlv[l])}`).join(' ; ') || 'aucune réponse')); for (const k in S.st.qk || {}) o.push(`- ${k} : ${rate(S.st.qk[k])}`);
     o.push(`En attente de répétition : ${Object.keys(S.st.box || {}).length}.`);
-    if (S.ctx) o.push(`Série ${S.ctx.streak} j, missions remplies ${S.ctx.rate7} % (7 j), ${S.ctx.rate30} % (30 j), cours lus ${S.idx.courses.filter(c => S.ctx.st.read[c.key]).length} sur ${S.idx.courses.length}, vitesse ${pace()} mots par minute.`);
+    if (S.ctx) o.push(`Série ${S.ctx.streak} j (jour pardonné cette semaine : ${S.ctx.joker ? 'non utilisé' : 'utilisé'}), missions remplies ${S.ctx.rate7} % (7 j), ${S.ctx.rate30} % (30 j), cours lus ${S.idx.courses.filter(c => S.ctx.st.read[c.key]).length} sur ${S.idx.courses.length}, vitesse ${pace()} mots par minute.`);
     if (G) { h('Colonie'); o.push(`${Math.round(G.res.P)} phéromones (${Math.round(G.stats.P)} gagnées en tout), ${G.res.N} nectar, ${Math.round(G.res.F)} nourriture sur ${foodCap()}, ${workers()} ouvrières dont ${G.pop.major} majors, ${G.brood.length} couvain.`);
       const r = rates(S.ctx); o.push(`Récolte ${(r.prod * 24).toFixed(0)} par jour, repas ${(r.eat * 24).toFixed(0)}. Ponte : ${t('rg_' + regime())}. Naissances : ${JSON.stringify(G.care ? G.care.born : {})}, pertes ${G.stats.lost}. Bâtiments : ${JSON.stringify(G.b)}.`);
       const L = (G.sd && G.sd.log || []).slice(-10); if (L.length) o.push('Morts subites : ' + L.map(e => `${e.d} ${e.k} ${e.n != null ? e.n : e.i} justes, +${e.gain || 0} P, +${e.food || 0} nourriture${e.lost ? `, ${e.lost} perdues` : ''}`).join(' ; ')); }

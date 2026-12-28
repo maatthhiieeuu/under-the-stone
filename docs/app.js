@@ -2,7 +2,7 @@
 /* Sous la pierre (Under the Stone) — l'appli de poche de Matt : ses cours du Master lisibles sans réseau,
    et la colonie de Camponotus cruentatus que ses révisions font vivre. Les cours sont chiffrés (AES-GCM) ;
    la clé reste dans le téléphone. Depuis la 2.2.7 (19/12/2026), Under the Stone est la seule appli : Sentinelles et l'univers d'Orsel sont supprimés. */
-const APP_V = '3.1.0';
+const APP_V = '3.2.0';
 
 /* ---------- outils ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -318,11 +318,12 @@ function studyCtx() {
     return ok / items.length;
   };
   /* série : jours de mission complète d'affilée (repos neutres) */
-  let streak = 0, d = d0;
+  let streak = 0, d = d0; const used = {};               // 3.2 : un jour manqué par semaine (lundi à dimanche) ne casse pas la série
   if (ratio(d0) !== 1) d = addDays(d0, -1);
-  for (let i = 0; i < 120; i++) { const r = ratio(d); if (r === null) { d = addDays(d, -1); continue; } if (r < 1) break; streak++; d = addDays(d, -1); }
-  let best = streak, cur = 0;
-  for (let i = 60; i >= 1; i--) { const r = ratio(addDays(d0, -i)); if (r === null) continue; cur = r === 1 ? cur + 1 : 0; best = Math.max(best, cur); }
+  for (let i = 0; i < 120; i++) { const r = ratio(d); if (r === null) { d = addDays(d, -1); continue; } if (r < 1) { const w = weekOf(d); if (used[w]) break; used[w] = 1; d = addDays(d, -1); continue; } streak++; d = addDays(d, -1); }
+  const joker = !(streak && used[weekOf(d0)]);
+  let best = streak, cur = 0; const us2 = {};
+  for (let i = 60; i >= 1; i--) { const r = ratio(addDays(d0, -i)); if (r === null) continue; if (r === 1) cur++; else { const w = weekOf(addDays(d0, -i)); if (us2[w]) cur = 0; else us2[w] = 1; } best = Math.max(best, cur); }
   /* force des pistes : les trois derniers jours de révision (hors repos) */
   let trail = 0.5, w = [0.3, 0.2, 0.1], k = 0; d = addDays(d0, -1);
   for (let i = 0; i < 14 && k < 3; i++) { const r = ratio(d); if (r !== null) { trail += w[k] * r; k++; } d = addDays(d, -1); }
@@ -355,7 +356,7 @@ function studyCtx() {
     if (e.t !== 'hw' && e.t !== 'fq' && e.t !== 'lq') e.en = !!S.st.log.find(a => a.k === e.k && a.d === e.d && a.en && (e.t === 'cc' || e.t === 'ccr' ? a.t === 'cc' : e.t === 'ls' ? a.t === 'ls' && a.n === e.n : a.t === 'rev'));
     const mm = minutes[e.d] || (minutes[e.d] = {on: 0, off: 0}); mm[e.planned ? 'on' : 'off'] += e.min != null ? e.min : e.base;
   }
-  return {st, events: ev, streak, best, trail: Math.max(0.5, Math.min(1.1, trail)), rate7: rate(7), rate30: rate(30), missionDays, minutes, missionOn};
+  return {st, events: ev, streak, best, joker, trail: Math.max(0.5, Math.min(1.1, trail)), rate7: rate(7), rate30: rate(30), missionDays, minutes, missionOn};
 }
 let pendingToasts = [];
 /* règle des 45 jours (EF-22, décision validée par Matt) : plus de 45 jours sans ouvrir l'appli, la colonie meurt et le jeu reprend
@@ -388,6 +389,7 @@ function colonyDeath() {
 function gameUpdate() {
   if (!S.idx) return;
   if (!S.ghTried && S.st.gh && S.st.gh.tok && typeof ghSave === 'function') { S.ghTried = true; setTimeout(() => ghSave(false), 5000); }   // sauvegarde GitHub du jour
+  if (!S.auTried && navigator.onLine) { S.auTried = true; setTimeout(() => getEnc('data/a/index.enc').catch(() => {}), 4000); }   // liste des audios, gardée pour le hors-ligne
   S.ctx = studyCtx();
   if (G && gNow() - G.t > ABSENT_MAX) colonyDeath();
   if (!G) return;
@@ -555,12 +557,12 @@ function lsDone() {
   if (RT.on && words && secs >= 30) { const wpm = words / (secs / 60); if (wpm >= 50 && wpm <= 600) { S.st.pace = (S.st.pace || []).concat([[words, secs]]).slice(-12); } }
   RT.on = false;
   S.st.log.push({id: rid(), t: 'ls', k: c.key, n: i, d, ts: Date.now(), en: lang() === 'en'});
-  save();
+  save(); chestAdd(c.key, i, 0);
   const st = effective();
   toast(st.read[c.key] ? t('ls_course_done', c.key) : t('ls_noted', i + 1, nLs(c)));
   gameUpdate(); render(); window.scrollTo(0, document.body.scrollHeight);
 }
-function closeDoc() { S.view = S.prev || 'home'; S.reader = null; render(); window.scrollTo(0, 0); }
+function closeDoc() { S.chestGot = null; S.view = S.prev || 'home'; S.reader = null; render(); window.scrollTo(0, 0); }
 const ACC = {a: '[aàâä]', e: '[eéèêë]', i: '[iîï]', o: '[oôö]', u: '[uùûü]', c: '[cç]'};
 function highlight(root, q) {
   const pat = norm(q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/[aeiouc]/g, ch => ACC[ch]);
@@ -655,7 +657,7 @@ function homeView() {
     <section class="card"><h2>${t('mission')}</h2><p class="muted small">${esc(capF(dateLong(today())))} · ${t('wk_' + (today() < V2_FROM ? weekType(today()) : dayKind(today()) === 'holiday' && weekType(today()) !== 'vacances' ? 'ferie' : weekType(today())))}${m.items.length ? ` · ${done} / ${m.items.length} · ${m.min} min` : ''}</p>
       ${m.items.length ? `<div class="prog"><i style="width:${Math.round(100 * done / m.items.length)}%"></i></div>` : ''}${items}${extra}${eng}
       ${m.items.length && done === m.items.length ? `<p class="small" style="margin:10px 0 0">${t('mission_done')}</p>` : ''}</section>
-    ${G ? attackLine() : ''}${tourCard()}${wsCard(false)}
+    ${goalCard()}${G ? attackLine() : ''}${tourCard()}${wsCard(false)}
     ${dayKind(today()) === 'sunday' ? '' : fqCard()}
     <section class="card"><h2>${t('next_days')}</h2><ul class="days">${days}</ul></section>
     <p class="muted small center">${t('courses_of', esc(fmtD(S.idx.built.slice(0, 10))), allOffline() ? t('all_offline') : allHere() ? t('sw_wait') : t('dl_incomplete'))}</p></main>`;
@@ -689,7 +691,7 @@ function readerView() {
   if (!R.busy && !R.err && lessonMode) {
     const i = R.ls, dn = lsDoneOf(st, c.key), mine = S.st.log.find(a => a.t === 'ls' && a.k === c.key && a.n === i);
     const nx = i + 1 < R.parts.length ? `<button class="btn ${dn[i] ? 'primary' : ''} wide" data-act="lsgo" data-i="${i + 1}">${t('ls_next', i + 2)}</button>` : '';
-    foot = dn[i] || st.read[c.key] ? `<p class="done">${dn[i] ? t('ls_done_on', esc(fmtD(dn[i]))) : t('cc_done', esc(fmtD(st.read[c.key])))}</p>${ltAfterBtn(c, i)}${mine && mine.d === td ? `<p class="center"><button class="link" data-act="lsundo" data-i="${i}">${t('undo')}</button></p>` : ''}${ltAfterBtn(c, i).startsWith('<button') ? nx.replace('btn primary', 'btn') : nx}`
+    foot = dn[i] || st.read[c.key] ? `<p class="done">${dn[i] ? t('ls_done_on', esc(fmtD(dn[i]))) : t('cc_done', esc(fmtD(st.read[c.key])))}</p>${ltAfterBtn(c, i)}${chestHtml(c.key, i)}${mine && mine.d === td ? `<p class="center"><button class="link" data-act="lsundo" data-i="${i}">${t('undo')}</button></p>` : ''}${ltAfterBtn(c, i).startsWith('<button') ? nx.replace('btn primary', 'btn') : nx}`
       : `<button class="btn primary wide" data-act="lsdone">${t('ls_did', i + 1)}</button>${nx && !mission().items.some(x => x.type === 'read' && x.key === c.key && x.ls && x.ls.includes(i + 1)) ? `<p class="center muted small">${t('ls_then')}</p>` : ''}`;
     if (st.read[c.key] || i + 1 >= R.parts.length) foot += `<p class="center"><button class="btn" data-act="open" data-id="${c.id}" data-k="rev">${t('to_sheet')}</button></p>`;
   } else if (!R.busy && !R.err) {
@@ -1126,9 +1128,7 @@ function render() {
   if (G && typeof sdResolveOpen === 'function') sdResolveOpen();
   if (!S.ctx) S.ctx = studyCtx();
   if (!G && !S.over) { openOver('prologue', {}); return; }
-  if (G && S.showMajor && !S.over && S.view !== 'read') { S.showMajor = false; openOver('major', {}); }
-  if (G && S.story && S.story.length && !S.over && S.view !== 'read') openOver('story', {k: S.story.shift()});
-  if (G && S.gifts && S.gifts.length && !S.over && S.view !== 'read') openOver('gift', {id: S.gifts.shift()});
+  newsNext();                                          // nouvelles de la colonie : un seul écran (game/reward.js)
   const v = S.view;
   if (v === 'colony' && G && $('#cv') && !S.forceFull) { refreshColony(); }
   else {
@@ -1175,6 +1175,7 @@ document.addEventListener('click', async e => {
   else if (a === 'ltest') ltOpen(el.dataset.id, Number(el.dataset.i), el.dataset.m);
   else if (a === 'ltans') ltAnswer(Number(el.dataset.j));
   else if (a === 'ltnext') ltNext();
+  else if (a === 'chest') { chestOpen(el.dataset.id); gameUpdate(); if (S.over) renderOver(); else render(); }
   else if (a === 'avtag') { if (S.avis) { S.avis.tag = S.avis.tag === el.dataset.v ? '' : el.dataset.v; el.parentNode.querySelectorAll('button').forEach(b => b.classList.toggle('primary', b.dataset.v === S.avis.tag)); } }
   else if (a === 'avsave') avisSave();
   else if (a === 'avdel') { S.st.avis = (S.st.avis || []).filter(x => x.id !== el.dataset.i); save(); render(); }
@@ -1283,7 +1284,7 @@ document.addEventListener('click', async e => {
     gameUpdate(); render();
   }
   else if (a === 'fopen') {
-    if (fOpen()) { gSave(); if (S.over && S.over.kind === 'story') { S.over = null; renderOver(); } toast(t('f_opened')); S.forceFull = true; gameUpdate(); render(); }
+    if (fOpen()) { gSave(); if (S.over && (S.over.kind === 'story' || S.over.kind === 'news')) { S.over = null; renderOver(); } toast(t('f_opened')); S.forceFull = true; gameUpdate(); render(); }
   }
   else if (a === 'majord') { const r = majOrder(); if (r.ok) { gSave(); toast(t('maj_ok')); } else toast(t('maj_why_' + r.why)); gameUpdate(); render(); }
   else if (a === 'refound') { if (S.conf !== 'refound') { S.conf = 'refound'; return render(); } S.conf = ''; refound(); }

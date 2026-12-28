@@ -202,7 +202,7 @@ function sheetBody() {
 function sheetInner() { return `<button class="x" data-act="closesheet" aria-label="Close">×</button>${peekBtn('shl')}${sheetBody()}`; }
 function overInner() {
   const k = S.over.kind;
-  const body = k === 'lesson' ? pageLesson() : k === 'guide' ? pageGuide() : k === 'journal' ? pageJournal() : k === 'prologue' ? pagePrologue() : k === 'battle' ? pageBattle() : k === 'sudden' ? pageSudden() : k === 'story' ? pageStory() : k === 'voc' ? pageVoc() : k === 'listen' ? pageListen() : k === 'flash' ? pageFlash() : k === 'best' ? pageBest() : k === 'major' ? pageMajor() : k === 'map' && typeof pageMap === 'function' ? pageMap() : k === 'coll' && typeof pageColl === 'function' ? pageColl() : k === 'ants' ? pageAnts() : k === 'ant' ? pageAnt() : k === 'memorial' ? pageMemorial() : k === 'gift' ? pageGift() : k === 'defend' ? pageDefend() : k === 'ltest' ? pageLtest() : '';
+  const body = k === 'lesson' ? pageLesson() : k === 'guide' ? pageGuide() : k === 'journal' ? pageJournal() : k === 'prologue' ? pagePrologue() : k === 'battle' ? pageBattle() : k === 'sudden' ? pageSudden() : k === 'story' ? pageStory() : k === 'voc' ? pageVoc() : k === 'listen' ? pageListen() : k === 'flash' ? pageFlash() : k === 'best' ? pageBest() : k === 'major' ? pageMajor() : k === 'map' && typeof pageMap === 'function' ? pageMap() : k === 'coll' && typeof pageColl === 'function' ? pageColl() : k === 'ants' ? pageAnts() : k === 'ant' ? pageAnt() : k === 'memorial' ? pageMemorial() : k === 'gift' ? pageGift() : k === 'defend' ? pageDefend() : k === 'ltest' ? pageLtest() : k === 'news' ? pageNews() : '';
   return (k === 'prologue' || k === 'battle' ? '' : `<button class="back" data-act="closeover" aria-label="Back">←</button>`) + (k === 'prologue' || k === 'battle' ? '' : peekBtn('ovl')) + `<div class="page">${body}</div>`;
 }
 function openSheet(kind, o) { S.sheet = {kind, ...o}; renderSheet(); }
@@ -346,7 +346,7 @@ function reportsView() {
     const month = d0.slice(0, 7), engM = Object.keys(G.eng).filter(d => d.startsWith(month)).length;
     const nRead = S.idx.courses.filter(c => C.st.read[c.key]).length;
     body = `<div class="tiles">${tile('k_time', hm(td.on + td.off), `${t('k_week')} : ${hm(wk)} · ${t('k_total')} : ${hm(tot)}`)}
-      ${tile('k_combo', C.streak + (lang() === 'fr' ? ' j' : ' d'), t('k_combo_d', comboMult(C.streak).toFixed(2), C.best))}
+      ${tile('k_combo', C.streak + (lang() === 'fr' ? ' j' : ' d'), t('k_combo_d', comboMult(C.streak).toFixed(2), C.best) + ' · ' + t(C.joker ? 'jk_ok' : 'jk_used'))}
       ${tile('k_missions', `${C.rate7}%`, `7 ${lang() === 'fr' ? 'jours' : 'days'} · 30 : ${C.rate30}%`)}
       ${tile('k_onplan', allTot ? Math.round(100 * onTot / allTot) + '%' : '—', lang() === 'fr' ? '30 derniers jours' : 'last 30 days')}
       ${tile('k_eng', engStreak(d0) + (lang() === 'fr' ? ' j' : ' d'), t('k_eng_d', engM))}
