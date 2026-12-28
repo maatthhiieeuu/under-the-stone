@@ -99,6 +99,7 @@ def lesson_texts(md):
     title, cc, lw, lt = render.cc_lessons(md)
     out = []
     for i, part in enumerate(cc.split('<!--lesson-->')):
+        part = part.split('<details class="extra">')[0]           # volets repliés : ni lus, ni écoutés
         m = re.search(r'<h[2-4][^>]*>\s*(Sources|Références|Réserves et sources)', part)
         if m:
             part = part[:m.start()]

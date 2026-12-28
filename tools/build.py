@@ -79,7 +79,7 @@ def build(key, meta):
     for c in sorted(src['courses'], key=order):
         k = c['key']
         title, cc, lw, lt = render.cc_lessons(c['md'])
-        body = {'key': k, 'cc': cc, 'rev': render.fiche_html(c['fiche']), 'quiz': c['fiche'].get('quiz') or []}
+        body = {'key': k, 'cc': cc, 'rev': render.fiche_html(c['fiche']), 'quiz': render.quiz_lessons(c['fiche'].get('quiz') or [], cc)}
         v = hashlib.sha256(json.dumps(body, ensure_ascii=False).encode()).hexdigest()[:12]
         cid = render.slug(k)
         assert cid not in seen, cid

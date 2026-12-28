@@ -36,7 +36,7 @@ OAEP = padding.OAEP(mgf=padding.MGF1(algorithm=hashes.SHA256()), algorithm=hashe
 def entry(key, md, fiche, t):
     """Mêmes données que build.py : entrée d'index et corps du cours."""
     title, cc, lw, lt = render.cc_lessons(md)
-    body = {'key': key, 'cc': cc, 'rev': render.fiche_html(fiche), 'quiz': fiche.get('quiz') or []}
+    body = {'key': key, 'cc': cc, 'rev': render.fiche_html(fiche), 'quiz': render.quiz_lessons(fiche.get('quiz') or [], cc)}
     v = 'd' + hashlib.sha256(json.dumps(body, ensure_ascii=False).encode()).hexdigest()[:11]
     m = render.mat(key)
     course = {'id': render.slug(key), 'key': key, 'mat': m, 'title': title.split(' · ', 1)[-1], 'color': render.COL.get(m, '#3b2a8f'), 'v': v,
@@ -79,7 +79,11 @@ def check_fiche(fiche):
         if not c.get('schema') and len(c.get('points') or []) < 2 and sum(1 for k in ('def', 'points', 'ex', 'trap', 'mem') if c.get(k)) < 2: bad.append(f'fiche {i} : un schéma, ou au moins deux éléments (définition, points-clés, exemple, piège)')
         if 'http' in json.dumps(c, ensure_ascii=False): bad.append(f'fiche {i} : lien interdit dans une fiche')
     lv = [q.get('lv') for q in quiz]
-    if len(quiz) != 12 or any(lv.count(k) != 4 for k in (1, 2, 3)): bad.append(f'questions de mort subite : {len(quiz)} (il en faut 12, 4 par niveau)')
+    if len(quiz) != 18 or any(lv.count(k) != 4 for k in (1, 2, 3)) or lv.count(4) != 6:
+        bad.append(f'questions : {len(quiz)} (il en faut 18 : 4 de niveau 1, 4 de niveau 2, 4 de niveau 3, et 6 de niveau 4 « partiel » : un cas concret à analyser, un calcul, une erreur à corriger ou un choix à justifier ; jamais une simple définition)')
+    longest = sum(1 for q in quiz if len(q.get('a') or []) == 4 and len(q['a'][0]) >= max(map(len, q['a'][1:])))
+    if quiz and longest > len(quiz) * 0.5:
+        bad.append(f'la bonne réponse est la plus longue dans {longest} questions sur {len(quiz)} : on la devine sans connaître le cours (une sur deux au plus) ; allonger des réponses fausses')
     for i, q in enumerate(quiz, 1):
         if not (q.get('q') and q.get('ex') and len(q.get('a') or []) == 4): bad.append(f'question {i} : énoncé, 4 réponses et explication attendus')
     return bad
@@ -92,7 +96,7 @@ def add(md_path, fiche_path, en_path=None, voices=None):
     key, fiche = fj['key'], fj['fiche']
     first = md.split('\n', 1)[0]
     assert first.startswith('# ') and key in first, f'la 1re ligne du cours doit être « # {key} · Titre »'
-    bad = check_fiche(fiche)
+    bad = check_fiche(fiche) + ['passage superflu dans le cours, à retirer (règle « lecture utile ») : ' + x for x in render.superflu(md)]
     if bad:
         sys.exit('Fiche hors du format court, rien n\'est déposé :\n- ' + '\n- '.join(bad) + '\nCorrige la fiche (règle 6 de la tâche du matin), puis relance.')
     en = open(en_path, encoding='utf-8').read().strip() if en_path else None

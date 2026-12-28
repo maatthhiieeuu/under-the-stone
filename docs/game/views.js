@@ -49,7 +49,7 @@ function queenCard() {
   return `<section class="card queen ${nec > 0 ? 'fed' : 'hungry'}"><h3>${ICON.N} ${esc(G.name)}</h3><p>${msg}</p>
     <div class="row2">${lt ? `<button class="btn ${nec > 0 ? '' : 'primary'}" data-act="fn">${lt.review ? t('fn_review') : t('field_note')}</button>` : `<span class="muted small">${t('fn_all')}</span>`}
     ${e && e.go ? '' : `<button class="btn" data-act="letsgo">${S.conf === 'letsgo' ? t('letsgo_conf') : t('letsgo')}</button>`}</div>
-    <p class="muted small">${t('eng_streak', st)} · ${t('k_eggs2', G.laidD && G.laidD.d === d ? G.laidD.n : 0, eggsToday())}${nec ? ' · ' + t('nec_left', nec) : ''}</p></section>`;
+    <p class="muted small">${t('eng_streak', st)} · ${t('k_eggs2', G.laidD && G.laidD.d === d ? G.laidD.n : 0, eggsToday())}${nec ? ' · ' + t('nec_left', nec) : ''}</p>${regHtml()}</section>`;
 }
 function buildCard() {
   if (!G.build) return '';
@@ -74,7 +74,7 @@ function colonyCards() {
   if (founding()) return `${evCard()}${foundCard()}${careCard()}${msCard()}<section class="card">${wxHtml()}</section>
     ${workers() ? `<div class="row3"><button class="btn" data-act="jobs">${t('ants_t')} (${workers()})</button></div>` : ''}
     <div class="row3"><button class="btn" data-act="guide">${t('guide')}</button><button class="btn" data-act="journal">${t('journal')}</button><button class="btn" data-act="best">${t('best_t')}</button></div>`;
-  return `${oldCard()}${siteCard()}${attackCard()}${evCard()}${threatCard()}${questCard()}${buildCard()}${queenCard()}${careCard()}${typeof broodCard === 'function' ? broodCard() : ''}${majCard()}${hibCard()}${typeof expCard === 'function' ? expCard() : ''}${typeof herdCard === 'function' ? herdCard() : ''}${typeof msCard === 'function' ? msCard() : ''}${bossCard()}${colonyKpis()}${typeof tomorrowCard === 'function' ? tomorrowCard() : ''}
+  return `${oldCard()}${siteCard()}${attackCard()}${evCard()}${threatCard()}${questCard()}${buildCard()}${queenCard()}${recCard()}${careCard()}${typeof broodCard === 'function' ? broodCard() : ''}${majCard()}${hibCard()}${typeof expCard === 'function' ? expCard() : ''}${typeof herdCard === 'function' ? herdCard() : ''}${typeof msCard === 'function' ? msCard() : ''}${bossCard()}${colonyKpis()}${typeof tomorrowCard === 'function' ? tomorrowCard() : ''}
     <div class="row3"><button class="btn" data-act="jobs">${t('jobs')}</button><button class="btn" data-act="guide">${t('guide')}</button><button class="btn" data-act="journal">${t('journal')}</button></div>
     <div class="row3"><button class="btn" data-act="best">${t('best_t')}</button>${typeof mapBtn === 'function' ? mapBtn() : ''}</div>
     ${season(gNow()) === 'winter' && !hibOn() ? `<p class="muted small center">${t('winter_note2')}</p>` : ''}`;
@@ -110,7 +110,7 @@ function refreshColony() {
 function liveTick() {
   if (!G) return;
   const rr = rates(S.ctx), dtH = (gNow() - G.t) / HOUR;
-  const f = Math.max(0, Math.min(foodCap(), G.res.F + rr.net * dtH));
+  const f = Math.max(0, Math.min(Math.max(foodCap(), G.res.F), G.res.F + rr.net * dtH));
   document.querySelectorAll('[data-live=F]').forEach(e => { e.textContent = fmtN(f); });
   if (G.build) {
     const B = G.build, pct = Math.min(1, (gNow() - B.start) / (B.end - B.start));
@@ -202,7 +202,7 @@ function sheetBody() {
 function sheetInner() { return `<button class="x" data-act="closesheet" aria-label="Close">×</button>${peekBtn('shl')}${sheetBody()}`; }
 function overInner() {
   const k = S.over.kind;
-  const body = k === 'lesson' ? pageLesson() : k === 'guide' ? pageGuide() : k === 'journal' ? pageJournal() : k === 'prologue' ? pagePrologue() : k === 'battle' ? pageBattle() : k === 'sudden' ? pageSudden() : k === 'story' ? pageStory() : k === 'voc' ? pageVoc() : k === 'listen' ? pageListen() : k === 'flash' ? pageFlash() : k === 'best' ? pageBest() : k === 'major' ? pageMajor() : k === 'map' && typeof pageMap === 'function' ? pageMap() : k === 'coll' && typeof pageColl === 'function' ? pageColl() : k === 'ants' ? pageAnts() : k === 'ant' ? pageAnt() : k === 'memorial' ? pageMemorial() : k === 'gift' ? pageGift() : k === 'defend' ? pageDefend() : '';
+  const body = k === 'lesson' ? pageLesson() : k === 'guide' ? pageGuide() : k === 'journal' ? pageJournal() : k === 'prologue' ? pagePrologue() : k === 'battle' ? pageBattle() : k === 'sudden' ? pageSudden() : k === 'story' ? pageStory() : k === 'voc' ? pageVoc() : k === 'listen' ? pageListen() : k === 'flash' ? pageFlash() : k === 'best' ? pageBest() : k === 'major' ? pageMajor() : k === 'map' && typeof pageMap === 'function' ? pageMap() : k === 'coll' && typeof pageColl === 'function' ? pageColl() : k === 'ants' ? pageAnts() : k === 'ant' ? pageAnt() : k === 'memorial' ? pageMemorial() : k === 'gift' ? pageGift() : k === 'defend' ? pageDefend() : k === 'ltest' ? pageLtest() : '';
   return (k === 'prologue' || k === 'battle' ? '' : `<button class="back" data-act="closeover" aria-label="Back">←</button>`) + (k === 'prologue' || k === 'battle' ? '' : peekBtn('ovl')) + `<div class="page">${body}</div>`;
 }
 function openSheet(kind, o) { S.sheet = {kind, ...o}; renderSheet(); }
@@ -353,7 +353,7 @@ function reportsView() {
       ${tile('k_courses', `${nRead}/${S.idx.courses.length}`, '')}
       ${tile('k_exam', `${Math.round(100 * nRead / S.idx.courses.length)}%`, t('k_exam_d', diffDays(d0, S.idx.conj)))}</div>
       <section class="card"><h3>${t('c_minutes')}</h3>${bars(vals, days.map(d => parseD(d).getDate()), max)}
-      <p class="legend"><i class="b1"></i>${t('c_onplan')} <i class="b2"></i>${t('c_offplan')}</p></section>`;
+      <p class="legend"><i class="b1"></i>${t('c_onplan')} <i class="b2"></i>${t('c_offplan')}</p></section>${telCard()}`;
   } else {
     const r = rates(C), hist = Object.keys(G.hist).sort().slice(-13);
     const pop = hist.map(d => G.hist[d].w).concat([workers()]), food = hist.map(d => G.hist[d].F).concat([Math.round(G.res.F)]);
@@ -384,7 +384,7 @@ function reportsView() {
    multiplie le gain (niveau × équipe par bonne réponse). Paliers après les questions 4 et 8 : le gain y est mis à l'abri.
    Une erreur arrête le défi ; avant le premier palier, c'est un accident et l'équipe meurt (la colonie garde au moins
    4 ouvrières, la reine ne meurt jamais). Un défi par cours et par jour ; quitter en cours de route compte comme une erreur. */
-const SD_PAL = [4, 8], SD_FLOOR = 4;
+const SD_PAL = [4, 8], SD_FLOOR = 4, SD_P = [0, 1, 2, 2, 3], SD_F = [5, 8, 12];      // phéromones par niveau ; nourriture : palier 4, palier 8, sans faute
 const sdTeamMax = () => Math.max(1, Math.min(3, Math.floor(workers() / 4)));
 const sdLog = () => (G.sd = G.sd || {log: [], best: {}}).log;
 const sdToday = key => sdLog().find(x => x.k === key && x.d === gDay(gNow()));
@@ -399,8 +399,10 @@ async function openSudden(id) {
   openOver('sudden', {id, key: c.key, phase: 'setup', team: Math.min(2, sdTeamMax()), busy: true});
   try {
     const body = await text(c), seed = c.key + gDay(gNow());
-    const qs = [1, 2, 3].flatMap(lv => shuffled((body.quiz || []).filter(q => q.lv === lv), seed + lv).map(o => o.a))
-      .map((q, i) => { const o = shuffled(q.a.map((x, j) => ({x, ok: j === 0})), seed + 'q' + i); return {q: q.q, lv: q.lv, ex: q.ex, opts: o.map(y => y.a.x), good: o.findIndex(y => y.a.ok)}; });
+    /* niveau partiel (version 3.1) : 2 questions de niveau 2, 4 de niveau 3, 6 cas de niveau 4 ; sans niveau 4, l'ancienne série */
+    const all = (body.quiz || []).map((q, n) => ({...q, id: c.key + '|' + n})), mix = all.filter(q => q.lv === 4).length >= 6 ? [[2, 2], [3, 4], [4, 6]] : [[1, 4], [2, 4], [3, 4]];
+    const qs = mix.flatMap(([lv, n]) => shuffled(all.filter(q => q.lv === lv), seed + lv).map(o => o.a).slice(0, n))
+      .map((q, i) => { const o = shuffled(q.a.map((x, j) => ({x, ok: j === 0})), seed + 'q' + i); return {id: q.id, q: q.q, lv: q.lv, ex: q.ex, opts: o.map(y => y.a.x), good: o.findIndex(y => y.a.ok)}; });
     if (S.over && S.over.kind === 'sudden' && S.over.id === id) { S.over.qs = qs; S.over.busy = false; renderOver(); }
   } catch (e) { if (S.over && S.over.kind === 'sudden') { S.over.busy = false; S.over.err = true; renderOver(); } }
 }
@@ -412,9 +414,9 @@ function sdStart() {
 }
 function sdAnswer(j) {
   const P = S.over; if (!P || P.phase !== 'q') return;
-  const q = P.qs[P.i], e = sdLog().find(x => x.id === P.run); P.ans = j; P.ok = j === q.good;
+  const q = P.qs[P.i], e = sdLog().find(x => x.id === P.run); P.ans = j; P.ok = j === q.good; qNote(q.id, P.key, q.lv, P.ok); (S.st.fqs = S.st.fqs || {})[q.id] = today(); save();
   if (P.ok) {
-    P.pot += q.lv * P.team;
+    P.pot += SD_P[q.lv] * P.team;
     const n = P.i + 1;
     if (SD_PAL.includes(n) || n === P.qs.length) { P.bank += P.pot; P.pot = 0; P.pal = n < P.qs.length ? n : 0; } else P.pal = 0;
   }
@@ -433,14 +435,14 @@ function sdSettle(e, total, perfect) {
   const early = !perfect && e.i < SD_PAL[0];
   const lost = early ? Math.max(0, Math.min(e.team, G.pop.minor, workers() - SD_FLOOR)) : 0;
   const gain = early ? 0 : e.bank + (perfect ? 5 * e.team : 0);
-  G.pop.minor -= lost; G.stats.lost += lost; G.res.P += gain; G.stats.P += gain; careCharge(gain);
-  const n = perfect ? total : e.i;
-  Object.assign(e, {open: 0, n, gain, lost, perfect: !!perfect});
+  const n = perfect ? total : e.i, food = early || founding() ? 0 : (n >= SD_PAL[0] ? SD_F[0] : 0) + (n >= SD_PAL[1] ? SD_F[1] : 0) + (perfect ? SD_F[2] : 0);
+  G.pop.minor -= lost; G.stats.lost += lost; G.res.P += gain; G.stats.P += gain; G.res.F += food; careCharge(gain);
+  Object.assign(e, {open: 0, n, gain, food, lost, perfect: !!perfect});
   const B = G.sd.best; B[e.k] = Math.max(B[e.k] || 0, n);
   gLog('sudden', perfect ? `Sudden death on ${e.k}: perfect run, +${gain} pheromones.` : lost ? `Sudden death on ${e.k}: accident, ${pl(lost, 'worker', 'workers', 'en')} lost.` : `Sudden death on ${e.k}: stopped at question ${e.i + 1}, +${gain} pheromones kept.`,
     perfect ? `Mort subite sur ${e.k} : sans faute, +${gain} phéromones.` : lost ? `Mort subite sur ${e.k} : accident, ${pl(lost, 'ouvrière perdue', 'ouvrières perdues', 'fr')}.` : `Mort subite sur ${e.k} : arrêt à la question ${e.i + 1}, +${gain} phéromones gardées.`);
   gSave();
-  return {n, gain, lost, perfect: !!perfect, i: e.i};
+  return {n, gain, food, lost, perfect: !!perfect, i: e.i};
 }
 function sdFinish(perfect) {
   const P = S.over, e = sdLog().find(x => x.id === P.run); if (!e) return;
@@ -473,10 +475,10 @@ function pageSudden() {
   if (P.phase === 'end') {
     const r = P.res;
     return head + `<h1>${r.perfect ? '🏆' : r.lost ? '☠' : '⚑'} ${t('sd_t')}</h1>
-      <p class="result ${r.lost ? 'ko' : 'ok'}">${r.perfect ? t('sd_res_win', r.n, P.qs.length, r.gain) : r.lost ? t('sd_res_acc', r.i + 1, r.lost) : t('sd_res_stop', r.i + 1, r.gain)}</p>
+      <p class="result ${r.lost ? 'ko' : 'ok'}">${r.perfect ? t('sd_res_win', r.n, P.qs.length, r.gain) : r.lost ? t('sd_res_acc', r.i + 1, r.lost) : t('sd_res_stop', r.i + 1, r.gain)}${r.food ? `<br>${ICON.F} ${t('sd_food', r.food)}` : ''}</p>
       <button class="btn wide" data-act="closeover">${t('continue')}</button>`;
   }
-  const q = P.qs[P.i], stars = '★'.repeat(q.lv) + '☆'.repeat(3 - q.lv), fb = P.phase === 'fb';
+  const q = P.qs[P.i], stars = '★'.repeat(q.lv) + '☆'.repeat(Math.max(0, (P.qs.some(x => x.lv > 3) ? 4 : 3) - q.lv)), fb = P.phase === 'fb';
   return head + `<div class="sdbar"><span>${t('sd_q', P.i + 1, P.qs.length)} · ${stars}</span><span>${t('sd_pot', P.pot, P.bank)}</span></div>
     <div class="sdpal">${P.qs.map((x, i) => `<i class="${i < P.i || (fb && P.ok && i === P.i) ? 'ok' : i === P.i ? 'cur' : ''}${SD_PAL.includes(i + 1) ? ' pal' : ''}"></i>`).join('')}</div>
     <div class="q"><p><b>${esc(q.q)}</b></p><div class="opts">${q.opts.map((o, j) => `<button class="opt ${fb ? (j === q.good ? 'ok' : j === P.ans ? 'ko' : '') : ''}" data-act="sdans" data-j="${j}" ${fb ? 'disabled' : ''}>${esc(o)}</button>`).join('')}</div></div>

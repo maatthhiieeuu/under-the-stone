@@ -7,20 +7,20 @@
 const FQ_N = 10, FQ_PM = 16;
 function fqSlotFree(k) { return !S.st.log.some(a => a.t === 'fq' && a.k === k && a.d === today()); }
 async function fqPool() {
-  const st = S.ctx ? S.ctx.st : effective(), seen = S.st.fqs || {}, pool = [];
-  for (const c of S.idx.courses.filter(x => x.nq && st.read[x.key])) {
+  const st = S.ctx ? S.ctx.st : effective(), seen = S.st.fqs || {}, pool = [], box = new Set(boxDue()), due = new Set([...box].map(id => id.split('|')[0]));
+  for (const c of S.idx.courses.filter(x => x.nq && (st.read[x.key] || due.has(x.key)))) {
     let body; try { body = await text(c); } catch (e) { continue; }
-    (body.quiz || []).forEach((q, i) => pool.push({id: c.key + '|' + i, key: c.key, ...q, last: seen[c.key + '|' + i] || ''}));
+    (body.quiz || []).forEach((q, i) => (st.read[c.key] || box.has(c.key + '|' + i)) && pool.push({id: c.key + '|' + i, key: c.key, ...q, box: box.has(c.key + '|' + i) ? 1 : 0, last: seen[c.key + '|' + i] || ''}));
   }
   return pool;
 }
 function fqPick(pool, seed) {
   const mix = shuffled(pool, seed).map(o => o.a);
-  mix.sort((a, b) => a.last.localeCompare(b.last));              // jamais vues d'abord, puis les plus anciennes
+  mix.sort((a, b) => (b.box || 0) - (a.box || 0) || a.last.localeCompare(b.last));      // ratées à reposer, puis jamais vues, puis les plus anciennes
   const out = [], per = {};
   for (const q of mix) {                                          // au plus 3 questions par cours dans une série
     if (out.length >= FQ_N) break;
-    if ((per[q.key] || 0) >= 3) continue;
+    if (!q.box && (per[q.key] || 0) >= 3) continue;
     per[q.key] = (per[q.key] || 0) + 1; out.push(q);
   }
   for (const q of mix) { if (out.length >= FQ_N) break; if (!out.includes(q)) out.push(q); }
@@ -45,7 +45,7 @@ async function fqOpen(slot) {
 function fqAnswer(j) {
   const P = S.over; if (!P || P.kind !== 'flash' || P.phase !== 'q') return;
   const q = P.qs[P.i]; P.ans = j; P.ok = j === q.good; if (P.ok) P.score++;
-  (S.st.fqs = S.st.fqs || {})[q.id] = today();
+  (S.st.fqs = S.st.fqs || {})[q.id] = today(); qNote(q.id, q.key, q.lv, P.ok); save();
   P.phase = 'fb'; renderOver();
 }
 function fqNext() {
@@ -75,9 +75,9 @@ function pageFlash() {
 }
 /* carte « en appoint » d'Aujourd'hui et entrée de Plus */
 function fqCard() {
-  const st = S.ctx ? S.ctx.st : effective();
-  if (!S.idx.courses.some(c => c.nq && st.read[c.key])) return '';
+  const st = S.ctx ? S.ctx.st : effective(), due = boxDue().length;
+  if (!due && !S.idx.courses.some(c => c.nq && st.read[c.key])) return '';
   const n = S.st.log.filter(a => a.t === 'fq' && a.d === today()).length;
-  return `<section class="card"><h3>⚡ ${t('fq_t')}</h3><p class="small">${t('fq_extra')}</p>
+  return `<section class="card"><h3>⚡ ${t('fq_t')}</h3><p class="small">${due ? `<b>${t('fq_due', due)}</b>` : t('fq_extra')}</p>
     <button class="btn wide" data-act="flash" data-k="x">${t('fq_go')}</button>${n ? `<p class="muted small center">${t('fq_today', n)}</p>` : ''}</section>`;
 }

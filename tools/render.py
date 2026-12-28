@@ -33,6 +33,64 @@ def _words(t):
     return len(re.findall(r'\w+', re.sub(r'[|*#>`_-]+', ' ', t)))
 
 
+# ---------- lecture utile (version 3.1, demande de Matt du 27/12/2026 : « optimiser mon temps de lecture ») ----------
+# Ce qui n'apprend rien sort de la lecture, pour tous les cours, sans toucher au texte source :
+# - les phrases de présentation (quelle séance, quel support, quel intervenant, « ce n'est qu'un exemple ») sont retirées de l'introduction ;
+# - les sources, le glossaire, les liens et les parties qui ne concernent qu'un devoir passent dans des volets repliés, à la fin.
+# Un cours qui parle de barème ou de notation est refusé au dépôt (superflu).
+META = re.compile(r'^(Ce cours (reprend|rassemble|s’appuie|suit|prépare|prolonge)\b|Il (reprend|s’appuie sur le support|transpose)\b|La fiche associée\b|Cette nouvelle version\b|C’est un exemple\b|Ce n’est qu’un exemple\b|Le cours suit l’ordre\b|Les sources sont regroupées\b|Deux usines reviennent\b)')
+HWK = re.compile(r'C’est (ton devoir|le contrôle continu)')
+NOISE = [(r'bar[èe]me', 'barème'), (r'notée? sur 20', 'note de l’exercice'), (r'vaut \d+ points?', 'points de l’exercice'), (r'(perd|perdre) des points|rapporte(nt)? des points|récompensent l’ensemble', 'points de l’exercice'),
+         (r'[Ll]a consigne (est la suivante|de la séance)', 'consigne d’exercice'), (r'à rendre (le|à|avant|pour)\b', 'date de remise'), (r'diapositives? \d', 'numéro de diapositive')]
+
+
+def lean_intro(t):
+    """introduction sans les phrases de présentation"""
+    out = []
+    for para in t.split('\n\n'):
+        if para.lstrip().startswith(('|', '-', '#', '>')):
+            out.append(para); continue
+        ss = re.split(r'(?<=[.?!]) (?=[A-ZÀÂÉÈÊÎÔ«])', para.strip())
+        keep = [x for x in ss if not META.match(x)]
+        if keep and len(keep) < len(ss):
+            keep[0] = re.sub(r'^(Il|Celui-ci) (?=[a-zé])', 'Ce cours ', keep[0])
+        if keep and keep != ['']: out.append(' '.join(keep))
+    return '\n\n'.join(out) + '\n\n' if out else ''
+
+
+def superflu(md):
+    """passages qui n'apprennent rien, dans la partie à lire : liste vide si le cours est propre"""
+    body = '\n'.join(md.split('\n')[1:]); parts = re.split(r'(?m)^(?=## )', body); bad = []
+    for x in [lean_intro(parts[0])] + parts[1:]:
+        if folded(x): continue
+        for rx, nom in NOISE:
+            for m in re.finditer(rx, x):
+                bad.append(f'{nom} : « …{x[max(0, m.start() - 50):m.end() + 30]}… »'.replace('\n', ' '))
+    return bad
+
+
+def folded(x):
+    """volet où ranger une partie, ou None si elle se lit"""
+    h = x.split('\n', 1)[0][3:].strip().lower().replace("'", '’') if x.startswith('## ') else ''
+    if h.startswith(('sources', 'références', 'réserves et sources')): return 'Sources et réserves'
+    if h.startswith('glossaire'): return 'Glossaire'
+    if h.startswith('liens avec les autres cours'): return 'Liens avec les autres cours'
+    if h and HWK.search(x[:500]): return 'Pour ton devoir'
+    return None
+
+
+def quiz_lessons(quiz, cc):
+    """rattache chaque question à la leçon qui en parle le plus (mots rares en commun) : champ « ls », pour le test de fin de leçon"""
+    plain = [re.sub(r'<[^>]+>', ' ', p.split('<details class="extra">')[0]).lower() for p in cc.split('<!--lesson-->')]
+    toks = lambda t: set(w for w in re.findall(r'[a-zà-ÿœ0-9]{4,}', t.lower()))
+    L = [toks(p) for p in plain]; n = len(L)
+    for q in quiz:
+        w = toks(q['q'] + ' ' + q['a'][0] + ' ' + (q.get('ex') or ''))
+        sc = [sum(1 / sum(x in M for M in L) for x in w if x in l) for l in L]
+        q['ls'] = max(range(n), key=lambda i: sc[i])
+    return quiz
+
+
 def cc_lessons(md):
     """Cours complet coupé en leçons d'environ 10 minutes (version 2.3).
     Les parties « ## » sont regroupées sans jamais être coupées ; l'introduction va avec la première leçon,
@@ -77,14 +135,24 @@ def cc_lessons(md):
     too_long = lambda gs: any(len(g) > 1 and sum(_words(x) for x in g) > 1650 for g in gs)
     while n < len(units) and too_long(groups) and total / (n + 1) >= 700:
         n += 1; groups = split(n)
-    words = [sum(_words(x) for x in g) for g in groups]
     titles = []
     for g in groups:
         m = re.search(r'(?m)^## (.+)$', ''.join(g))
         titles.append(m.group(1).strip() if m else title)
-    groups[-1] = groups[-1] + srcs
+    # les coupures restent celles du texte entier (les leçons déjà lues gardent leur numéro) ; on allège ensuite chaque leçon
+    if core and intro.strip():
+        groups[0] = [lean_intro(intro) + groups[0][0][len(intro):]] + groups[0][1:]
+    folds, light = [], []
+    for g in groups:
+        if any(not folded(x) for x in g):
+            folds += [x for x in g if folded(x)]; g = [x for x in g if not folded(x)]
+        light.append(g)
+    groups = light
+    words = [sum(_words(x) for x in g) for g in groups]
     conv = lambda t: markdown.markdown(re.sub(r'^## ', '### ', t, flags=re.M), extensions=['tables', 'sane_lists'])
     html = '<!--lesson-->'.join(conv(''.join(g)) for g in groups)
+    for x in folds + srcs:
+        html += f'\n<details class="extra"><summary>{e(folded(x) or "Sources et réserves")}</summary>{conv(x)}</details>'
     return title, html, words, titles
 
 

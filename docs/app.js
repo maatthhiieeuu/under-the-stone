@@ -2,7 +2,7 @@
 /* Sous la pierre (Under the Stone) — l'appli de poche de Matt : ses cours du Master lisibles sans réseau,
    et la colonie de Camponotus cruentatus que ses révisions font vivre. Les cours sont chiffrés (AES-GCM) ;
    la clé reste dans le téléphone. Depuis la 2.2.7 (19/12/2026), Under the Stone est la seule appli : Sentinelles et l'univers d'Orsel sont supprimés. */
-const APP_V = '3.0.0';
+const APP_V = '3.1.0';
 
 /* ---------- outils ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -343,13 +343,16 @@ function studyCtx() {
   for (const a of S.st.log) if (a.t === 'cc' && st.read[a.k] && a.d > st.read[a.k] && !ev.some(e => e.t === 'ccr' && e.k === a.k && e.d === a.d)) add(`cr|${a.k}|${a.d}`, 'ccr', a.k, a.d);
   for (const key in st.rem) { const R = st.rem[key] || {}; for (const s of ['3', '7', '14', '30', 'F']) if (R[s]) add(`rv|${key}|${s}`, 'rev', key, R[s], s); for (const x of R.x || []) add(`rv|${key}|x|${x}`, 'rev', key, x, 'x'); }
   for (const key in st.fiche) { const f = st.fiche[key]; for (const dd of new Set([f.d, f.last])) if (!ev.some(e => e.t === 'rev' && e.k === key && e.d === dd)) add(`fi|${key}|${dd}`, 'fiche', key, dd); }
+  /* test de fin de leçon : 2 phéromones par bonne réponse, une fois par leçon (version 3.1) */
+  const lqs = new Set();
+  for (const a of S.st.log) if (a.t === 'lq' && a.d >= GAME_START && a.d <= d0 && byKey(a.k) && !lqs.has(a.k + a.n)) { lqs.add(a.k + a.n); ev.push({id: `lq|${a.k}|${a.n}`, t: 'lq', k: a.k, n: a.n, d: a.d, base: Math.max(1, 2 * (+a.score || 0)), min: 2, en: !!a.en}); }
   for (const a of S.st.log) if (a.t === 'hw' && a.d >= GAME_START && a.d <= d0 && hwById(a.k)) ev.push({id: 'hw|' + a.id, t: 'hw', k: a.k, d: a.d, base: Math.max(HW_BASE, Math.round((+a.min || 0) / 2)), min: +a.min || 0, en: !!a.en, ws: !!a.ws});
   const minutes = {};
   for (const e of ev) {
     const m = missionOn(e.d);
-    e.planned = (e.t === 'hw' && (e.ws || e.d >= WS_FROM)) || (e.t === 'fq' ? m.items.some(it => it.type === 'flash' && it.key === e.k)
+    e.planned = e.t === 'lq' || (e.t === 'hw' && (e.ws || e.d >= WS_FROM)) || (e.t === 'fq' ? m.items.some(it => it.type === 'flash' && it.key === e.k)
       : m.items.some(it => it.key === e.k && (e.t === 'cc' ? it.type === 'read' : e.t === 'ls' ? it.type === 'read' && (!it.ls || it.ls.includes(e.n)) : e.t === 'hw' ? it.type === 'hw' : it.type === 'rev'))) || ((e.t === 'cc' || e.t === 'ls') && freshOn(byKey(e.k), e.d));
-    if (e.t !== 'hw' && e.t !== 'fq') e.en = !!S.st.log.find(a => a.k === e.k && a.d === e.d && a.en && (e.t === 'cc' || e.t === 'ccr' ? a.t === 'cc' : e.t === 'ls' ? a.t === 'ls' && a.n === e.n : a.t === 'rev'));
+    if (e.t !== 'hw' && e.t !== 'fq' && e.t !== 'lq') e.en = !!S.st.log.find(a => a.k === e.k && a.d === e.d && a.en && (e.t === 'cc' || e.t === 'ccr' ? a.t === 'cc' : e.t === 'ls' ? a.t === 'ls' && a.n === e.n : a.t === 'rev'));
     const mm = minutes[e.d] || (minutes[e.d] = {on: 0, off: 0}); mm[e.planned ? 'on' : 'off'] += e.min != null ? e.min : e.base;
   }
   return {st, events: ev, streak, best, trail: Math.max(0.5, Math.min(1.1, trail)), rate7: rate(7), rate30: rate(30), missionDays, minutes, missionOn};
@@ -392,10 +395,11 @@ function gameUpdate() {
   if (G.care && (G.care.news || []).length) { const L = G.care.news.splice(0); pendingToasts.push(t('born_toast', L.length, namesOf(L, 6))); }   // naissances depuis la dernière ouverture
   const lay = gTryLay(false); if (lay) pendingToasts.push(t('laid_toast', G.name, lay));
   const cr = gCredit(S.ctx.events, S.ctx.streak);
-  for (const e of cr.slice(-3)) pendingToasts.push(t('credit', e.p, e.t === 'hw' ? t('hw_label') : e.t === 'fq' ? t('fq_label') : e.t === 'ls' ? `${e.k}-CC · ${t('ls_n', e.n + 1)}` : e.k + (e.t === 'cc' || e.t === 'ccr' ? '-CC' : '-Rev')) + (e.planned ? '' : ' ' + t('off_plan_note')));
+  for (const e of cr.slice(-3)) pendingToasts.push(t('credit', e.p, e.t === 'hw' ? t('hw_label') : e.t === 'fq' ? t('fq_label') : e.t === 'lq' ? `${e.k} · ${t('lt_label')}` : e.t === 'ls' ? `${e.k}-CC · ${t('ls_n', e.n + 1)}` : e.k + (e.t === 'cc' || e.t === 'ccr' ? '-CC' : '-Rev')) + (e.planned ? '' : ' ' + t('off_plan_note')));
   const xr = expResolve(); if (xr) pendingToasts.push(t('exp_toast', L(zoneById(xr.z).name), xr.F) + (xr.find ? ' · ' + t('exp_find', L((COLL[xr.find] || BEST[xr.find]).name)) : ''));
   const c0 = Object.keys(G.coll).length; collWorld(); if (Object.keys(G.coll).length > c0) pendingToasts.push(t('coll_new'));
   for (const m of msCheck()) pendingToasts.push(founding() ? t('ms_done_q', t(m.k === 'read' ? 'ms_read' : 'ms_fq')) : t('ms_done_toast', MS_NEC, t(m.k === 'read' ? 'ms_read' : 'ms_fq')));
+  pendingToasts.push(...tourCheck());
   const qd = gQuests({...S.ctx, lang: lang()});
   for (const q of qd) pendingToasts.push(`${t('plate', q.plate)} · ${L(q.title)} ✓`);
   /* consécrations (demande de Matt du 20/12) : première major en plein écran, nouveaux rangs en message */
@@ -636,7 +640,7 @@ function homeView() {
     const c = byKey(it.key); if (!c) return '';
     const doc = it.type === 'read' ? c.key + '-CC' : c.key + '-Rev', what = it.type === 'read' ? (it.ls ? lsLabel(c, it.ls) : t(it.veille ? 'veille_read' : 'first_read')) + (it.veille ? ' · ' + t('veille_read') : '') : stageTxt(it.stage);
     return `<div class="item ${it.done ? 'done' : ''}"><div class="ico">${it.type === 'read' ? '❧' : '↻'}</div><div class="t"><b>${esc(doc)}</b><span>${esc(what)} · ${it.min} min${it.late ? `<span class="tag">${t('late')}</span>` : ''} ${it.done ? '' : gain(it)}</span></div>
-      ${it.done ? '<span class="okmark">✓</span>' : `<button class="btn small primary" data-act="open" data-id="${c.id}" data-k="${it.type === 'read' ? 'cc' : 'rev'}"${it.type === 'read' && it.ls ? ` data-ls="${(it.ls.find(i => !lsDoneOf(st, c.key)[i]) != null ? it.ls.find(i => !lsDoneOf(st, c.key)[i]) : it.ls[0])}"` : ''}>${t('read_btn')}</button>`}</div>`;
+      ${it.done || it.type === 'read' || !c.nq || ltTried(c.key, -1, 'rev') ? '' : `<button class="btn small" data-act="ltest" data-id="${c.id}" data-i="-1" data-m="rev">${t('lt_rev_b')}</button>`}${it.done ? '<span class="okmark">✓</span>' : `<button class="btn small primary" data-act="open" data-id="${c.id}" data-k="${it.type === 'read' ? 'cc' : 'rev'}"${it.type === 'read' && it.ls ? ` data-ls="${(it.ls.find(i => !lsDoneOf(st, c.key)[i]) != null ? it.ls.find(i => !lsDoneOf(st, c.key)[i]) : it.ls[0])}"` : ''}>${t('read_btn')}</button>`}</div>`;
   }).join('') : `<p class="muted">${t('nothing_today')}</p>`;
   // cours de la veille arrivé après le calcul de la mission : en plus, compté au planning
   const fr = !m.rest && dayKind(today()) !== 'sunday' && !m.items.some(it => it.type === 'read' && !it.done) ? S.idx.courses.filter(c => !st.read[c.key] && freshOn(c, today())).sort((a, b) => (a.t || '').localeCompare(b.t || ''))[0] : null;
@@ -651,7 +655,7 @@ function homeView() {
     <section class="card"><h2>${t('mission')}</h2><p class="muted small">${esc(capF(dateLong(today())))} · ${t('wk_' + (today() < V2_FROM ? weekType(today()) : dayKind(today()) === 'holiday' && weekType(today()) !== 'vacances' ? 'ferie' : weekType(today())))}${m.items.length ? ` · ${done} / ${m.items.length} · ${m.min} min` : ''}</p>
       ${m.items.length ? `<div class="prog"><i style="width:${Math.round(100 * done / m.items.length)}%"></i></div>` : ''}${items}${extra}${eng}
       ${m.items.length && done === m.items.length ? `<p class="small" style="margin:10px 0 0">${t('mission_done')}</p>` : ''}</section>
-    ${G ? attackLine() : ''}${wsCard(false)}
+    ${G ? attackLine() : ''}${tourCard()}${wsCard(false)}
     ${dayKind(today()) === 'sunday' ? '' : fqCard()}
     <section class="card"><h2>${t('next_days')}</h2><ul class="days">${days}</ul></section>
     <p class="muted small center">${t('courses_of', esc(fmtD(S.idx.built.slice(0, 10))), allOffline() ? t('all_offline') : allHere() ? t('sw_wait') : t('dl_incomplete'))}</p></main>`;
@@ -685,7 +689,7 @@ function readerView() {
   if (!R.busy && !R.err && lessonMode) {
     const i = R.ls, dn = lsDoneOf(st, c.key), mine = S.st.log.find(a => a.t === 'ls' && a.k === c.key && a.n === i);
     const nx = i + 1 < R.parts.length ? `<button class="btn ${dn[i] ? 'primary' : ''} wide" data-act="lsgo" data-i="${i + 1}">${t('ls_next', i + 2)}</button>` : '';
-    foot = dn[i] || st.read[c.key] ? `<p class="done">${dn[i] ? t('ls_done_on', esc(fmtD(dn[i]))) : t('cc_done', esc(fmtD(st.read[c.key])))}</p>${mine && mine.d === td ? `<p class="center"><button class="link" data-act="lsundo" data-i="${i}">${t('undo')}</button></p>` : ''}${nx}`
+    foot = dn[i] || st.read[c.key] ? `<p class="done">${dn[i] ? t('ls_done_on', esc(fmtD(dn[i]))) : t('cc_done', esc(fmtD(st.read[c.key])))}</p>${ltAfterBtn(c, i)}${mine && mine.d === td ? `<p class="center"><button class="link" data-act="lsundo" data-i="${i}">${t('undo')}</button></p>` : ''}${ltAfterBtn(c, i).startsWith('<button') ? nx.replace('btn primary', 'btn') : nx}`
       : `<button class="btn primary wide" data-act="lsdone">${t('ls_did', i + 1)}</button>${nx && !mission().items.some(x => x.type === 'read' && x.key === c.key && x.ls && x.ls.includes(i + 1)) ? `<p class="center muted small">${t('ls_then')}</p>` : ''}`;
     if (st.read[c.key] || i + 1 >= R.parts.length) foot += `<p class="center"><button class="btn" data-act="open" data-id="${c.id}" data-k="rev">${t('to_sheet')}</button></p>`;
   } else if (!R.busy && !R.err) {
@@ -703,10 +707,12 @@ function readerView() {
       foot += `<p class="center"><button class="btn" data-act="open" data-id="${c.id}" data-k="cc">${t('to_cc')}</button></p>`;
     }
   }
+  if (!R.busy && !R.err) foot += avisCard(c, R.kind === 'cc' ? (lessonMode ? R.ls : -1) : -2);
+  const skip = !R.busy && !R.err && lessonMode && !st.read[c.key] && !lsDoneOf(st, c.key)[R.ls] ? ltSkipBtn(c, R.ls) : '';
   return `<div class="rbar"><button data-act="back" aria-label="Back">←</button><div class="ttl">${esc(c.key)} · ${R.kind === 'cc' ? t('full_course') : t('sheet')}</div>
     <button data-act="fs" data-d="-1" aria-label="A-">A−</button><button data-act="fs" data-d="1" aria-label="A+">A+</button><button data-act="theme" aria-label="Theme"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg></button><i class="pbar"></i></div>
     <div class="rhead"><div class="k" style="--mc:${c.color}">${esc(c.mat)} · ${R.kind === 'cc' ? t('full_course') : t('rev_sheet')}</div><h2>${esc(R.kind === 'cc' ? c.title : c.key + '-Rev')}</h2></div>
-    ${nav}${!R.busy && !R.err && R.kind === 'cc' && typeof auReaderRow === 'function' ? auReaderRow(c, R) : ''}<article lang="fr">${R.busy ? `<p class="muted">${t('opening')}</p>` : R.err ? `<p>${esc(R.err)}</p>` : lessonMode ? R.parts[R.ls] : R.html}</article><div class="rfoot">${foot}</div>`;
+    ${nav}${!R.busy && !R.err && R.kind === 'cc' && typeof auReaderRow === 'function' ? auReaderRow(c, R) : ''}${skip}<article lang="fr">${R.busy ? `<p class="muted">${t('opening')}</p>` : R.err ? `<p>${esc(R.err)}</p>` : lessonMode ? R.parts[R.ls] : R.html}</article><div class="rfoot">${foot}</div>`;
 }
 function hwCard() {
   const list = hwList().slice().sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999') || (+a.ord || 0) - (+b.ord || 0));
@@ -1004,8 +1010,9 @@ function remindersCard() {
   const r = openItems().map(h => [h, remindOf(h)]).filter(x => x[1]), wd = parseD(today()).getDay();
   const P = wd === 5 || wd === 6 || wd === 0 ? wsPlan() : null, left = P && P.weeks[0] ? P.weeks[0].sessions.length : 0;
   const wl = left ? `<div class="rrow"><p><b>${t('ws_left_r', left)}</b></p></div>` : '';
-  if (!r.length && !wl) return '';
-  return `<section class="card remind"><h2>${t('g_remind')}</h2>${r.map(([h, k]) => `<div class="rrow"><p><b>${t('g_r_' + k, Math.abs(daysTo(h)))}</b> ${esc(h.title)}${h.mat ? ` · <span class="muted">${esc(h.mat)}</span>` : ''}</p>${k === 'late' || k === 'd0' ? '' : `<button class="btn small" data-act="seen" data-id="${esc(h.id)}">${t('g_seen')}</button>`}</div>`).join('')}${wl}
+  const bl = bilanDue() ? `<div class="rrow"><p><b>${t('bl_due')}</b></p><button class="btn small" data-act="bilan">${t('bl_copy_s')}</button></div>` : '';
+  if (!r.length && !wl && !bl) return '';
+  return `<section class="card remind"><h2>${t('g_remind')}</h2>${r.map(([h, k]) => `<div class="rrow"><p><b>${t('g_r_' + k, Math.abs(daysTo(h)))}</b> ${esc(h.title)}${h.mat ? ` · <span class="muted">${esc(h.mat)}</span>` : ''}</p>${k === 'late' || k === 'd0' ? '' : `<button class="btn small" data-act="seen" data-id="${esc(h.id)}">${t('g_seen')}</button>`}</div>`).join('')}${wl}${bl}
     <button class="btn small" data-act="nav" data-v="grad">${t('g_open')}</button></section>`;
 }
 /* agenda : un fichier .ics avec, pour chaque échéance, le jour J et deux rappels à 9 h, à J-7 et à J-2 (alarme comprise) */
@@ -1165,6 +1172,15 @@ document.addEventListener('click', async e => {
   else if (a === 'lsgo') lsGo(Number(el.dataset.i));
   else if (a === 'lsdone') lsDone();
   else if (a === 'lsundo') { const R = S.reader, c = R && course(R.id), i = S.st.log.findIndex(x => x.t === 'ls' && c && x.k === c.key && x.n === Number(el.dataset.i) && x.d === today()); if (i >= 0) { S.st.log.splice(i, 1); save(); toast(t('undone')); gameUpdate(); render(); } }
+  else if (a === 'ltest') ltOpen(el.dataset.id, Number(el.dataset.i), el.dataset.m);
+  else if (a === 'ltans') ltAnswer(Number(el.dataset.j));
+  else if (a === 'ltnext') ltNext();
+  else if (a === 'avtag') { if (S.avis) { S.avis.tag = S.avis.tag === el.dataset.v ? '' : el.dataset.v; el.parentNode.querySelectorAll('button').forEach(b => b.classList.toggle('primary', b.dataset.v === S.avis.tag)); } }
+  else if (a === 'avsave') avisSave();
+  else if (a === 'avdel') { S.st.avis = (S.st.avis || []).filter(x => x.id !== el.dataset.i); save(); render(); }
+  else if (a === 'bilan') bilanCopy(el.dataset.v === 'share');
+  else if (a === 'regime') { G.reg = el.dataset.v; gSave(); toast(t('rg_ok')); if (S.sheet) renderSheet(); refreshColony(); }
+  else if (a === 'recruit') { const w = recGo(); toast(w ? t('rc_no_' + w, '') : t('rc_ok')); gSave(); refreshColony(); }
   else if (a === 'flash') fqOpen(el.dataset.k);
   else if (a === 'fqans') fqAnswer(Number(el.dataset.j));
   else if (a === 'fqnext') fqNext();
@@ -1327,6 +1343,7 @@ document.addEventListener('input', e => {
     searchT = setTimeout(() => { S.focusSearch = true; search(q); }, 280);
   }
   if (e.target.dataset.in === 'idea') S.ideaDraft = e.target.value;
+  if (e.target.dataset.in === 'avis' && S.avis) S.avis.txt = e.target.value;
 });
 /* postes : on tape le nombre de fourmis. Une fourmi retirée d'un poste devient libre (réserve) ; une fourmi ajoutée
    vient d'abord des libres, puis du poste le plus garni : rien ne bloque. */

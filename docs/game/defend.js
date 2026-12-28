@@ -97,7 +97,8 @@ function defAnswer(j) {
   if (!G.th.def || P.e.done) return defClose();                 // l'heure est passée : les gardes ont fini sans toi
   const q = P.qs[T.i], now = gNow(); P.ans = j; P.ok = j === q.good; P.n = T.i;
   (S.st.fqs = S.st.fqs || {})[q.id] = today(); S.st.miss = S.st.miss || {};
-  if (P.ok) { delete S.st.miss[q.id]; defStrike(P.e, T, q, now); } else { S.st.miss[q.id] = today(); defHit(P.e, T, now); }
+  if (!q.id.startsWith('fn|')) qNote(q.id, q.key, q.lv, P.ok); else if (P.ok) delete S.st.miss[q.id]; else S.st.miss[q.id] = today();
+  if (P.ok) defStrike(P.e, T, q, now); else defHit(P.e, T, now);
   T.i++; P.phase = 'fb'; save(); gSave();
   renderOver(); DScene.play(T.log[T.log.length - 1], P.e, T);
 }

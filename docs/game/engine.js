@@ -47,15 +47,17 @@ function rates(ctx, ts) {
   const t = ts || gNow(), wx = wxNow(t), hib = hibOn(t);
   const hf = helpers() > 0 && helpNeed() === 'forage' ? helpers() * 0.5 : 0;   // intelligence C et plus : les désœuvrées aident
   const forage = hib ? 0 : ((jobForce('forage') + hf) * 0.4 * nanoF() + mf) * (typeof moving === 'function' && moving(t) ? 0.4 : 1) * (1 + 0.25 * G.b.gate * (G.th.dmg.gate ? 0.5 : 1)) * wx.act * siteOf().forage * rankB('forage') * (typeof antsB === 'function' ? antsB('forage') : 1) * trail * (G.th.mites > t ? 0.9 : 1) * evMod('forage', t);      // 2.9 : une décision peut freiner la récolte quelques heures
+  const rec = hib ? 0 : recBonus(t);                          // piste de recrutement (version 3.1)
   const eat = (w * 0.02 + 0.05 + larvae() * 0.1 * (G.diet === 'rich' ? 1.8 : 1)) * (hib ? 0.1 : 1);
   const honey = typeof herdYield === 'function' ? herdYield(t, wx) : 0;     // miellat des troupeaux de pucerons (version 2.7)
-  return {prod: forage + honey, eat, net: forage + honey - eat, honey};
+  return {prod: forage + honey + rec, eat, net: forage + honey + rec - eat, honey};
 }
 
 function gTick(ts, ctx) {
   if (!G.ants && typeof antsSync === 'function') antsSync(ts);     // chaque fourmi a son matricule (version 2.6)
   const r = rates(ctx, ts), fd = founding();
-  G.res.F = Math.max(0, Math.min(foodCap(), G.res.F + r.net));
+  /* une récompense peut dépasser la réserve : le surplus se mange, il ne disparaît plus en une heure (version 3.1) */
+  G.res.F = Math.max(0, Math.min(Math.max(foodCap(), G.res.F), G.res.F + r.net));
   const hungry = !fd && G.res.F <= 0.01 && r.net < 0;
   if (hibOn(ts)) { G.res.F = Math.max(0, G.res.F); wTick(ts, ctx); evTick(ts, ctx); if (G.build && ts >= G.build.end) gFinishBuild(ts); const d0 = gDay(ts); if (d0 !== G.day) { gSnap(G.day); G.day = d0; } return; }
   const {dev, speed} = broodRates(ts);                         // température, eau, nourrices, rang de soins (game/care.js)
@@ -79,7 +81,7 @@ function gTick(ts, ctx) {
   if (typeof antsSync === 'function') antsSync(ts);
   antsHeal(ts); evTick(ts, ctx);                                // blessées remises, décisions et leurs résultats (version 2.9)
   const d = gDay(ts);
-  if (d !== G.day) { gSnap(G.day); G.day = d; }
+  if (d !== G.day) { gSnap(G.day); G.day = d; ageTick(ts); }
 }
 function gSnap(day) { G.hist[day] = {w: workers(), maj: G.pop.major, br: G.brood.length, F: Math.round(G.res.F), P: Math.round(G.stats.P), N: G.stats.N, W: Math.round(G.res.W || 0), A: Math.round(G.res.A || 0)}; }
 

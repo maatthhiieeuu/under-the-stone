@@ -385,9 +385,9 @@ nav.tabs button{font-size:12px}
 .maj .chk li { font-size: 14px; padding: 2px 0; color: var(--ink2); }
 .maj .chk li.ok { color: var(--ink); font-weight: 600; }
 .btn[disabled] { opacity: .5; }
-.ms .mslist { list-style: none; padding: 0; margin: 6px 0 10px; }
-.ms .mslist li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 5px 0; font-size: 14px; color: var(--ink2); border-bottom: 1px solid var(--soft); }
-.ms .mslist li.ok { color: var(--ink); font-weight: 600; }
+.mslist { list-style: none; padding: 0; margin: 6px 0 10px; }
+.mslist li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 5px 0; font-size: 14px; color: var(--ink2); border-bottom: 1px solid var(--soft); }
+.mslist li.ok { color: var(--ink); font-weight: 600; }
 .ms .lvl { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 /* version 2.5 : carte du territoire et collection */
 .tmap { width: 100%; height: auto; display: block; margin: 6px 0 10px; }
@@ -530,3 +530,10 @@ h1.antid .aidl { font-size: 1em; }
 #sheet.see .sheet-bg { background: transparent; } #sheet.see .sheet { max-height: 52vh; box-shadow: 0 -10px 30px rgba(0,0,0,.35); }
 .rk6 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 10px; margin: 10px 0 14px; } .rk6 span { display: flex; align-items: center; gap: 7px; min-width: 0; } .rk6 .rl { flex: none; } .rk6 i { font-style: normal; font-size: 15px; color: var(--ink2); }
 #sheet.see .cbtns { margin-top: 4px; }
+
+/* 3.1 : volets, tests de leçon, avis, relevé */
+details.extra{border-top:1px solid var(--line);margin:14px 0 0;padding:8px 0}details.extra summary{cursor:pointer;color:var(--muted);padding:8px 0;min-height:28px}
+.ltskip{margin:8px 0}.avtags{flex-wrap:wrap;gap:6px}.card.avis{margin-top:22px;text-align:left}
+.avis textarea{width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);margin:10px 0}
+.tel .tbar{display:block;height:4px;border-radius:2px;background:currentColor;opacity:.45;margin-top:4px}
+.rhead ~ .aurow{padding:0 16px}.mslist li .btn{flex:none}

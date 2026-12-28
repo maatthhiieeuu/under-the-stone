@@ -134,15 +134,16 @@ function layRate(ts) {      // œufs par heure, au plus
   let r = (2 + G.b.royal + (s >= 14 ? 3 : s >= 7 ? 2 : s >= 3 ? 1 : 0)) / 12;
   if (G.th && G.th.lay > now) r *= 0.5;                                   // après une attaque violente
   if (noDiapausePenalty(now)) r *= 0.7;                                   // pas d'hibernation cet hiver
+  r *= REG[regime()].rate;                                                // ponte choisie (game/life.js)
   return r;
 }
 function layTick(ts) {
   if (hibOn(ts)) return;
   const free = broodCap(G.b.nursery) - G.brood.length; if (free <= 0) return;
   G.layAcc = (G.layAcc || 0) + layRate(ts);
-  let k = Math.min(free, Math.floor(G.layAcc), nectarLeft(ts)); if (k <= 0) return;
-  k = nectarUse(k, ts); G.layAcc -= k;
-  for (let i = 0; i < k; i++) G.brood.push({st: 'egg', h: 24});
+  const c = REG[regime()].cost, k = Math.min(free, Math.floor(G.layAcc), Math.floor(nectarLeft(ts) / c)); if (k <= 0) return;
+  nectarUse(k * c, ts); G.layAcc -= k;
+  for (let i = 0; i < k; i++) G.brood.push(newEgg(ts));
   G.stats.eggs += k;
   /* œufs du jour, comptés à part : G.eng ne note que les jours d'anglais (la série d'anglais en dépend) */
   const d = gDay(ts); if (!G.laidD || G.laidD.d !== d) G.laidD = {d, n: 0}; G.laidD.n += k;

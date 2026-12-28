@@ -40,7 +40,9 @@ const careN = b => (b.cs || [0, 0, 0]).reduce((x, y) => x + y, 0);
 const careTrend = b => (b.fz || 0) - (b.hz || 0);
 /* chance d'une fourmi exceptionnelle, en % : 2 sans soin, 3 de plus par « Fortifier », jamais si « Hâter » l'emporte */
 const chanceOf = x => x < 0 ? 0 : Math.min(CARE.top, CARE.base + CARE.step * x);
-const careChance = b => chanceOf(careTrend(b));
+/* rg : points gagnés ou perdus à la ponte (game/life.js) */
+const chanceB = (b, x) => x < 0 ? 0 : Math.max(0, Math.min(CARE.top + Math.max(0, b.rg || 0), CARE.base + CARE.step * x + (b.rg || 0)));
+const careChance = b => chanceB(b, careTrend(b));
 const trendOf = x => x <= CARE.frail ? 'frail' : 'normal';
 function careOutcome(b) {
   if (trendOf(careTrend(b)) === 'frail') return 'frail';
@@ -63,7 +65,7 @@ function broodRates(ts, o) {
   return {dev, speed: (0.7 + 0.6 * Math.min(1, nf / nl)) * (1 + 0.1 * G.b.nursery) * dev * rankB('care') * antsB('nurse') * (G.diet === 'rich' && !founding() ? 1.15 : 1)};
 }
 function broodNext(b) {
-  if (b.st === 'egg') { b.st = 'larva'; b.h = b.f ? 30 : 48; return; }
+  if (b.st === 'egg') { b.st = 'larva'; b.h = b.f ? 30 : 48; if (b.mj) { b.maj = 1; b.h += 36; } return; }
   /* la taille dépend de la nourriture de la larve : affamée, ou élevée par une toute jeune colonie, elle donne une naine.
      Une major ne naît jamais par hasard : seule une larve mise à part devient major (game/found.js). */
   b.st = 'pupa'; b.c = b.maj ? 'major' : 'minor'; b.h = b.maj ? 60 : b.f ? 30 : 48;
@@ -129,12 +131,12 @@ function careForecast() {
   const hungry = !fd && G.res.F <= 0.01 && rates(S.ctx).net < 0;
   const key = [G.t, G.bpos, G.bmove || 0, fd, hungry, G.res.W <= 0, G.b.nursery, Math.round(nf0 * 100), B.map(b => b.i + b.st[0] + Math.round(b.h * 100) + (b.maj ? 'M' : '')).join(',')].join('|');
   if (key === CF_KEY) return CF_VAL;
-  const out = {}; let nf = nf0, L = B.map(b => ({i: b.i, st: b.st, h: b.h, f: b.f, maj: b.maj, w: trendOf(careTrend(b)) === 'frail' ? 0.7 : 1}));
+  const out = {}; let nf = nf0, L = B.map(b => ({i: b.i, st: b.st, h: b.h, f: b.f, maj: b.maj, mj: b.mj, w: trendOf(careTrend(b)) === 'frail' ? 0.7 : 1}));
   for (let k = 1; k <= 24 * 45 && L.length; k++) {
     const ts = G.t + k * HOUR; if (hibOn(ts)) continue;
     const R = broodRates(ts, {nl: L.filter(b => b.st === 'larva').length, nurses: nf}), next = [];
     for (const b of L) {
-      if (b.st === 'egg') { if ((b.h -= R.dev) <= 0) { b.st = 'larva'; b.h = b.f ? 30 : 48; } }
+      if (b.st === 'egg') { if ((b.h -= R.dev) <= 0) { b.st = 'larva'; b.h = (b.f ? 30 : 48) + (b.mj ? 36 : 0); if (b.mj) b.maj = 1; } }
       else if (b.st === 'larva') { if (!hungry && (b.h -= R.speed) <= 0) { b.st = 'pupa'; b.h = b.maj ? 60 : b.f ? 30 : 48; } }
       else if ((b.h -= R.dev) <= 0) { out[b.i] = ts; if (fd) nf += b.w; continue; }
       next.push(b);
@@ -195,7 +197,7 @@ function sheetBrood(id) {
   const b = broodById(id); if (!b) return `<h2>${t('care_t')}</h2><p>${t('care_why_gone')}</p>`;
   const F = careForecast(), x = careTrend(b), si = careSi(b), used = (b.cs || [0, 0, 0])[si], why = careWhy(b);
   const life = STAGES.map((s, i) => `<span class="${i < si ? 'done' : i === si ? 'on' : ''}">${t('st_' + s)}${i === si ? ' ' + t('pct', Math.round(stageProg(b) * 100)) : ''}</span>`).join('<i>→</i>') + `<i>→</i><span>${t('st_ant')}</span>`;
-  const after = y => trendOf(y) === 'frail' ? `<span class="ko">${t('care_will_frail')}</span>` : t('care_will', chanceOf(y));
+  const after = y => trendOf(y) === 'frail' ? `<span class="ko">${t('care_will_frail')}</span>` : t('care_will', chanceB(b, y));
   const btn = (k, sub) => `<button class="btn cbtn c-${k}" data-act="care" data-id="${b.i}" data-k="${k}"${why ? ' disabled' : ''}><b>${t('care_' + k)}</b><span>${sub}</span></button>`;
   const head = `<h2>${broodName(b)}${b.maj ? ` · ${t('caste_major')}` : ''}</h2><div class="bhead">${broodImg(b, 'big')}<div><p><b>${t('care_birth')}</b><br>${etaAt(F[b.i])}</p><p class="small">${careN(b) ? t('care_got', careN(b), b.hz || 0, b.fz || 0) : t('care_got0')}<br>${t('care_stage', used, CARE.stage)}</p></div></div>`;
   const acts = `<div class="cbtns">${btn('h', `${t('care_gain', CARE.hours)}<br>${after(x - 1)}`)}${btn('f', `${t('care_nogain')}<br>${after(x + 1)}`)}</div>${why ? `<p class="warnbox small">${t('care_why_' + why)}</p>` : ''}`;
