@@ -257,9 +257,13 @@ def cmd_journal(key, meta, a):
         n4 = sum(q['lv'] == 4 for q in B.get(k, [])) + sum(q['lv'] == 4 for q in d['add'].get(k, []))
         if w == 4 and r[3] >= n4 - 1: todo.append(f'{k} : questions de niveau 4 presque toutes réussies, en ajouter')
     print('\n# À faire'); print('\n'.join('- ' + x for x in todo) or 'Rien d’indispensable.')
-    for x in J.get('avis', []): print(f"\nAvis [{x['d']}] {x['k']} leçon {x['ls'] + 1} : {x.get('tag', '')} {x['t']}")
+    vus = set(st.get('avis', []))
+    for x in J.get('avis', []):
+        if x['id'] in vus: continue
+        ou = 'fiche' if x['ls'] == -2 else 'cours entier' if x['ls'] < 0 else f"leçon {x['ls'] + 1}"
+        print(f"\nAvis nouveau [{x['d']}] {x['k']}, {ou} : {x.get('tag', '')} {x['t']}")
     for x in J.get('ideas', []): print(f"\nIdée [{x['d'][:10]}] {x['t']}")
-    if a: json.dump({'last': max([e[0] for e in J['jr']] + [since]), 'at': J['at']}, open(a[0], 'w'))
+    if a: json.dump({'last': max([e[0] for e in J['jr']] + [since]), 'at': J['at'], 'avis': sorted(vus | {x['id'] for x in J.get('avis', [])})}, open(a[0], 'w'))
     if len(a) > 1: json.dump(J, open(a[1], 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 
 

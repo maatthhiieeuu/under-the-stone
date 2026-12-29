@@ -23,7 +23,7 @@ function jrData(max) {
   for (const c of S.idx.courses) { const a = adStat(c.key); if (a.gaps.length || a.R.some(Boolean)) lv[c.key] = [a.pal, a.W, a.R.slice(1)]; }
   for (const id in S.st.box || {}) { const h = famOf(id) || {}, b = S.st.box[id]; gaps[id] = [b.due, b.n, h.x || 0, h.p == null ? null : h.p, h.pf || '', h.xd || '', Object.keys(h.u || {})]; }
   return {v: 1, at: new Date(jrNow()).toISOString(), app: APP_V, q: S.st.qv || null, jr: (S.st.jr || []).filter(e => e[0] >= from).slice(-max), lv, gaps,
-    read: S.ctx ? S.ctx.st.read : {}, avis: (S.st.avis || []).filter(a => !a.sent), ideas: (S.st.ideas || []).filter(x => !x.done), cards: S.st.cseen || {}, bil: bilanText()};
+    read: S.ctx ? S.ctx.st.read : {}, avis: (S.st.avis || []).filter(a => !a.sent || a.d >= new Date(jrNow() - JR.days * 864e5).toISOString().slice(0, 10)).slice(0, 40), ideas: (S.st.ideas || []).filter(x => !x.done), cards: S.st.cseen || {}, bil: bilanText()};
 }
 async function jrSeal(o) {
   let u = new TextEncoder().encode(JSON.stringify(o)), z = 0;
