@@ -81,11 +81,12 @@ async function jrAct(a) {
   else return false;
   return true;
 }
-/* proposé en tête d'Aujourd'hui dès qu'il y a des réponses ; « plus tard » : pas avant une semaine. Un envoi en panne se signale */
+/* proposé en tête d'Aujourd'hui dès qu'il a révisé ici ; « plus tard » : pas avant une semaine. Un envoi en panne se signale */
 function jrInvite() {
   const g = S.st.gj;
   if (g && g.tok) return [401, 403, 404, 410].includes(g.err) ? `<section class="card live"><p class="small">${jrErr(g.err)}</p><button class="btn wide" data-act="jrgo">${t('jr_fix')}</button></section>` : '';
-  if (!(S.st.jr || []).length || (S.st.jrLater && diffDays(S.st.jrLater, today()) < 7)) return '';
+  if (!S.st.log.some(x => x.t !== 'hw') && !(S.st.jr || []).length) return '';                       // rien appris ici : rien à envoyer
+  if (S.st.jrLater && diffDays(S.st.jrLater, today()) < 7) return '';
   return `<section class="card live"><h3>${t('jr_inv')}</h3><p class="small">${t('jr_inv_d')}</p><div class="row2"><button class="btn primary" data-act="jrgo">${t('jr_inv_go')}</button><button class="btn" data-act="jrlater">${t('jr_inv_no')}</button></div></section>`;
 }
 
