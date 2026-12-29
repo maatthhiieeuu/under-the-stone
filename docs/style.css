@@ -544,3 +544,19 @@ details.extra{border-top:1px solid var(--line);margin:14px 0 0;padding:8px 0}det
 @keyframes chpop{from{transform:scale(.92);opacity:0}to{transform:none;opacity:1}}
 @media (prefers-reduced-motion:reduce){.chgot{animation:none}}
 .btn.chest{margin-top:8px}
+
+/* 3.3 : questions réglées sur les réponses, niveaux par cours, journal des réponses */
+.again{margin:0 0 6px;font-size:15px;color:var(--gold)}
+.adnote,.admsg{margin:8px 0 12px;font-size:16px}.adnote{padding:8px 10px;border-left:3px solid var(--gold);background:var(--soft);border-radius:0 8px 8px 0}.admsg{color:var(--ink2)}
+.nvp{display:inline-block;flex:none;font-size:13.5px;line-height:1.3;padding:2px 9px;border-radius:999px;border:1px solid var(--line);color:var(--ink2);font-family:var(--serif);font-weight:400;white-space:nowrap}
+.nvp.p1{border-color:#6fa8dc;color:var(--ink)}.nvp.p2{border-color:#7fbf6a;color:var(--ink)}.nvp.p3{border-color:var(--gold);background:var(--gold);color:var(--paper)}
+.nvl{list-style:none;margin:14px 0;padding:0}.nvl li{border-top:1px solid var(--line);padding:10px 0}
+.nvh{display:flex;justify-content:space-between;align-items:center;gap:8px}.nvh b{font-family:var(--fell);font-weight:400;font-size:20px;min-width:0}
+.nvf{display:flex;justify-content:space-between;align-items:center;gap:10px}.nvf>span{color:var(--ink2)}.nvf .btn{flex:none}
+.nvbar{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:7px 0}.nvbar i{height:7px;border-radius:4px;background:var(--soft);border:1px solid var(--line);overflow:hidden}
+.nvbar b{display:block;height:100%}.nvbar .p1{background:#6fa8dc}.nvbar .p2{background:#7fbf6a}.nvbar .p3{background:var(--gold)}
+.card.live{border-left:5px solid var(--gold)}.card.live h3{margin-top:0}
+.jrst{padding-left:22px}.jrst li{margin:5px 0}a.btn.wide{text-align:center;box-sizing:border-box}
+#jrcard input,#bkcard input[type=password]{display:block;width:100%;box-sizing:border-box;margin:10px 0;padding:11px 12px;font:inherit;font-size:16px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px}
+.crs .t .nvp{display:inline-block;font-size:13.5px;color:var(--ink2);margin-left:4px;vertical-align:1px}.crs .t .nvp.p1,.crs .t .nvp.p2{color:var(--ink)}.crs .t .nvp.p3{color:var(--paper)}
+.dfrev em{display:block;font-style:normal;color:var(--red);margin-top:3px}

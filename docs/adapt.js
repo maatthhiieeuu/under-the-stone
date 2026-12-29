@@ -1,0 +1,196 @@
+'use strict';
+/* Under the Stone — adaptation des questions (version 3.3, demande de Matt du 29/12/2026).
+   Une notion = une question de la banque, avec plusieurs formulations. Une seule mémoire (S.st.fam) sert à la défense, aux
+   tests de leçon, aux rappels, aux questions éclair et à la mort subite :
+   1. une erreur ouvre un écart : la notion revient le lendemain, puis 3 et 7 jours plus tard (memo.js), jamais avec les mêmes mots ;
+   2. trois questions différentes réussies à un niveau : les suivantes sont plus dures ;
+   3. chaque cours a un niveau (fragile, moyen, bon, exceptionnel) et les questions vont d'abord aux cours les plus faibles :
+      moyen partout, puis bon partout, puis exceptionnel partout.
+   Les formulations viennent de data/live (tools/live.py) : « base », écrite pour toute la banque, et « day », refaite chaque
+   matin d'après le journal des réponses (journal.js). */
+const AD_NEED = [0, 3, 3, 3, 5], AD_PTS = [0, 1, 1, 2, 2], AD_GAIN = [0, 10, 15, 25];
+const LIVE = {o: {}, alt: {}, ex: {}, off: {}, note: {}, add: {}, cards: [], msg: null, v: null};
+const famOf = id => (S.st.fam || {})[id] || null;
+const adBox = id => (S.st.box || {})[id] || null;
+
+/* ---------- formulations : chargées une fois par version, gardées hors ligne ---------- */
+let LIVE_P = Promise.resolve(false), AD_P = null;
+function liveSync(meta) { return LIVE_P = LIVE_P.then(() => liveGet((meta && meta.q) || S.st.qv)).catch(() => false); }
+async function liveGet(w) {
+  if (!w || !S.key || (LIVE.v && LIVE.v.base === w.base && LIVE.v.day === w.day)) return false;
+  const d = {};
+  for (const f of ['base', 'day']) if (w[f]) d[f] = await getEnc(`data/live/${f}.enc?v=${w[f]}`);
+  for (const k of ['o', 'alt', 'ex', 'off', 'note', 'add']) LIVE[k] = {};
+  LIVE.cards = []; LIVE.msg = null;
+  for (const f of ['base', 'day']) {
+    const x = d[f]; if (!x) continue;
+    for (const k of ['o', 'ex', 'off', 'note']) Object.assign(LIVE[k], x[k] || {});
+    for (const k of ['alt', 'add']) for (const id in x[k] || {}) LIVE[k][id] = (LIVE[k][id] || []).concat(x[k][id]);
+    LIVE.cards = LIVE.cards.concat(x.cards || []); if (x.msg) LIVE.msg = x.msg;
+  }
+  LIVE.v = w; S.st.qv = w; save();
+  try {
+    const cache = await caches.open('sp-data'), keep = ['base', 'day'].map(f => `/data/live/${f}.enc?v=${w[f]}`);
+    for (const r of await cache.keys()) { const u = new URL(r.url); if (u.pathname.includes('/data/live/') && !keep.some(k => (u.pathname + u.search).endsWith(k))) await cache.delete(r); }
+  } catch (e) {}
+  return true;
+}
+/* avant toute question : l'ancien historique repris une fois, et les formulations gardées dans le téléphone */
+const adReady = () => AD_P || (AD_P = (async () => {
+  await adMigrate(); await liveSync();
+  /* tout premier lancement en ligne : la première série attend les formulations, 4 secondes au plus */
+  if (!LIVE.v && navigator.onLine !== false) await Promise.race([getJSON('data/meta.json').then(liveSync).catch(() => 0), sleep(4000)]);
+})());
+/* jusqu'à la 3.2, seule la date était gardée par question. Résultats connus depuis la 3.1 (28/12/2026) : avant, on ne sait pas (−1) */
+async function adMigrate() {
+  if (S.st.fam) return;
+  const F = {}, miss = S.st.miss || {}, box = S.st.box || {}, seen = S.st.fqs || {}, by = {};
+  for (const id of new Set([...Object.keys(seen), ...Object.keys(miss), ...Object.keys(box)])) { const k = id.split('|')[0]; if (byKey(k)) (by[k] = by[k] || []).push(id); }
+  for (const k in by) {
+    let body; try { body = await text(byKey(k)); } catch (e) { continue; }
+    for (const id of by[k]) {
+      const q = (body.quiz || [])[+id.split('|')[1]], b = box[id]; if (!q) continue;
+      const d = seen[id] || miss[id] || addDays(today(), -1), bad = !!miss[id] || !!(b && !b.n);
+      F[id] = {r: bad ? 0 : b || d >= '2026-12-28' ? 1 : -1, s: 0, x: bad || b ? 1 : 0, l: q.lv, o: qSig(q.q), d, f: 'o', u: {o: d}, ...(bad || b ? {xd: miss[id] || d, pf: 'o'} : {})};
+    }
+  }
+  S.st.fam = F; delete S.st.fqs; delete S.st.miss; save();
+}
+
+/* ---------- la banque d'un cours et les formulations d'une notion ---------- */
+const qSig = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
+function bank(c, body) {
+  const Q0 = (body && body.quiz) || [], Q = Q0.map((q, n) => ({...q, id: c.key + '|' + n, key: c.key})).concat((LIVE.add[c.key] || []).map(q => ({...q, id: c.key + '|' + q.i, key: c.key})));
+  const F = S.st.fam || {}, B = S.st.box || {}, pre = c.key + '|', drop = id => { delete F[id]; delete B[id]; };
+  /* cours réécrit : l'historique des anciennes questions ne compte plus */
+  for (const q of Q) { const h = F[q.id]; if (h && h.o && h.o !== qSig(q.q)) drop(q.id); }
+  if (Q0.length) for (const id of Object.keys(F).concat(Object.keys(B))) if (id.startsWith(pre) && /^\d+$/.test(id.slice(pre.length)) && +id.slice(pre.length) >= Q0.length) drop(id);
+  return Q;
+}
+/* une formulation est liée au début de la question d'origine : si le cours a été réécrit, elle ne sert plus */
+const liveOk = q => !LIVE.o[q.id] || q.q.startsWith(LIVE.o[q.id]);
+function adForms(q) {
+  const on = liveOk(q), o = {k: 'o', q: q.q, a: q.a, ex: (on && LIVE.ex[q.id]) || q.ex};
+  const A = (q.alt || []).map((v, i) => ({k: 'c' + i, ...v})).concat(on ? LIVE.alt[q.id] || [] : []);
+  return on && LIVE.off[q.id] && A.length ? A : q.lv > 3 ? [o].concat(A) : A.concat([o]);
+}
+/* jamais deux fois de suite la même : d'abord une formulation jamais vue (la plus récente), sinon la plus ancienne */
+function adForm(q, force) {
+  const F = adForms(q), h = famOf(q.id), f = force && F.find(x => x.k === force); if (f) return f;
+  if (!h || !h.d || F.length < 2) return F[0];
+  const u = h.u || {};
+  return F.filter(x => x.k !== h.f).sort((a, b) => (u[a.k] || '').localeCompare(u[b.k] || '') || (b.t || '').localeCompare(a.t || ''))[0];
+}
+/* la question prête à poser : réponses mélangées, ord = place de chaque réponse dans la banque (0 : la bonne) */
+function adAsk(q, seed, force) {
+  const f = adForm(q, force), h = famOf(q.id), o = shuffled(f.a.map((x, j) => ({x, j})), seed + q.id + f.k).map(y => y.a), b = q.key && adBox(q.id);
+  return {id: q.id, key: q.key, lv: q.lv, ls: q.ls, o: qSig(q.q), f: f.k, q: f.q, ex: f.ex || q.ex || '', note: LIVE.note[q.id] && liveOk(q) ? LIVE.note[q.id] : '',
+    opts: o.map(y => y.x), ord: o.map(y => y.j), good: o.findIndex(y => y.j === 0), re: b && h && h.xd ? {d: h.xd, w: h.pf !== f.k} : null};
+}
+
+/* ---------- niveau d'un cours ---------- */
+function adStat(key) {
+  const R = [0, 0, 0, 0, 0], F = S.st.fam || {}, B = S.st.box || {}, pre = key + '|', gaps = Object.keys(B).filter(id => id.startsWith(pre)); let n = 0, ko = 0;
+  for (const id in F) if (F[id].r >= 0 && id.startsWith(pre)) { n++; if (F[id].r) R[F[id].l]++; else ko++; }
+  /* exceptionnel : cinq cas difficiles réussis, et aucune notion du cours ratée la dernière fois */
+  const pal = R[4] >= AD_NEED[4] && !ko ? 3 : R[4] >= AD_NEED[4] || R[3] >= AD_NEED[3] ? 2 : R[2] >= AD_NEED[2] ? 1 : 0;
+  const low = gaps.filter(id => F[id] && F[id].l <= 2 && F[id].r !== 1).length;
+  return {n, ko, R, pal, gaps, W: pal ? Math.min(4, pal + 2) : low >= 2 ? 1 : 2};      // deux écarts sur les bases : on y revient un moment
+}
+const adPal = key => adStat(key).pal;
+const adRead = () => { const st = S.ctx ? S.ctx.st : effective(); return S.idx.courses.filter(c => c.nq && st.read[c.key]); };
+/* palier visé partout : 1 moyen, 2 bon, 3 exceptionnel */
+const adTarget = (R = adRead()) => R.length ? Math.min(3, Math.min(...R.map(c => adPal(c.key))) + 1) : 1;
+const lvStars = n => '★'.repeat(n) + '☆'.repeat(Math.max(0, 4 - n));
+
+/* ---------- choix des questions : la plus petite note passe d'abord ---------- */
+function adRank(q, W) {
+  const h = famOf(q.id), d = today(), b = adBox(q.id); let s = 3 * Math.abs(q.lv - W) + (q.lv < W ? 0.5 : 0);
+  if (h && h.d === d) s += 100;                                      // déjà posée aujourd'hui : en dernier recours
+  if (b) s += b.due <= d ? -20 + 5 * b.n : 8;                        // écart à refaire aujourd'hui, jamais corrigé d'abord ; sinon, attendre sa date
+  if (!h || !h.d) s -= 5;                                            // jamais posée : pour couvrir tout le cours
+  else if (h.r === 1) s += Math.max(0, 3 - diffDays(h.d, d) / 4);
+  return s;
+}
+function adSort(L, W, seed) {
+  const w = typeof W === 'function' ? W : () => W;
+  return shuffled(L, seed).map(o => ({q: o.a, s: adRank(o.a, w(o.a))})).sort((a, b) => a.s - b.s).map(x => x.q);
+}
+
+/* les n premières, avec au plus g écarts (les autres écarts seulement s'il manque des questions) */
+function adTake(L, n, g) {
+  const out = []; let k = 0;
+  for (const q of L) { if (out.length >= n) break; if (adBox(q.id)) { if (k >= g) continue; k++; } out.push(q); }
+  for (const q of L) { if (out.length >= n) break; if (!out.includes(q)) out.push(q); }
+  return out;
+}
+
+/* ---------- une réponse, d'où qu'elle vienne ---------- */
+function qDone(q, j, ctx) {
+  const ok = j === q.good, d = today(), key = q.key || '', F = S.st.fam || (S.st.fam = {}), A = key ? adStat(key) : null, b0 = adBox(q.id);
+  const h = F[q.id] || (F[q.id] = {s: 0, x: 0, u: {}});
+  h.r = ok ? 1 : 0; h.s = ok ? h.s + 1 : 0; h.l = q.lv; h.o = q.o; h.d = d; h.f = q.f || 'o'; (h.u = h.u || {})[h.f] = d;
+  if (!ok) { h.x++; h.p = q.ord ? q.ord[j] : j; h.pf = h.f; h.xd = d; }
+  if (key) qNote(q.id, key, q.lv, ok);
+  jrAdd(q, j, ctx);
+  const b1 = adBox(q.id), m = [];
+  if (key) {
+    if (!ok) m.push(t('ad_back', fmtD(b1.due))); else if (b0 && !b1) m.push(t('ad_closed')); else if (b1 && b1.n) m.push(t('ad_step', b1.n, BOX_GAP.length, fmtD(b1.due)));
+    const B = adStat(key);
+    if (B.pal > A.pal) {
+      m.push(`<b>${t('ad_pal', esc(key), t('ad_p' + B.pal))}</b>`);
+      for (let n = A.pal + 1; n <= B.pal; n++) if (!S.st.log.some(a => a.t === 'pal' && a.k === key && a.n === n)) S.st.log.push({id: rid(), t: 'pal', k: key, n, d, ts: Date.now(), en: lang() === 'en'});
+    }
+    if (B.W > A.W) m.push(t('ad_harder')); else if (B.W < A.W && B.W === 1) m.push(t('ad_easier'));
+  }
+  q.msg = m.join(' '); S.qId = null; save(); return ok;
+}
+/* chronomètre d'une question : du premier affichage à la réponse */
+function qSeen(id) { if (S.qId !== id) { S.qId = id; S.qAt = Date.now(); } }
+const adHead = q => q.re ? `<p class="again">↻ ${t(q.re.w ? 'ad_again' : 'ad_same', fmtD(q.re.d))}</p>` : '';
+const adFoot = q => (q.note ? `<p class="adnote"><b>${t('ad_note')}</b> ${esc(q.note)}</p>` : '') + (q.msg ? `<p class="admsg">${q.msg}</p>` : '');
+const lsBtn = q => { const c = byKey(q.key); return c && q.ls >= 0 && q.ls < nLs(c) ? `<button class="btn small" data-act="open" data-id="${c.id}" data-k="cc" data-ls="${q.ls}">${t('nv_read', q.ls + 1)}</button>` : ''; };
+const badList = L => L.length ? `<h3>${t('df_review')}</h3><ul class="dfrev">${L.map(q => `<li><b>${esc(q.q)}</b><span>${esc(q.opts[q.good])}</span>${q.ex ? `<i>${esc(q.ex)}</i>` : ''}${lsBtn(q)}</li>`).join('')}</ul>` : '';
+
+/* ---------- écran « Mes niveaux » ---------- */
+async function openLevels() {
+  openOver('levels', {busy: true}); await adReady();
+  const P = S.over, G0 = Object.keys(S.st.box || {}).filter(id => byKey(id.split('|')[0]) && !S.st.box[id].n).sort((a, b) => S.st.box[a].due.localeCompare(S.st.box[b].due)), out = [];
+  for (const id of G0) {
+    const c = byKey(id.split('|')[0]), h = famOf(id) || {}; let q; try { q = bank(c, await text(c)).find(x => x.id === id); } catch (e) { continue; } if (!q) continue;
+    const F = adForms(q), f = F.find(x => x.k === h.pf) || F[F.length - 1];
+    out.push({key: c.key, ls: q.ls, q: f.q, good: f.a[0], mine: h.p > 0 && f.k === h.pf ? f.a[h.p] : '', ex: f.ex || q.ex || '', due: S.st.box[id].due});
+  }
+  if (S.over !== P) return;
+  P.gaps = out; P.more = Object.values(S.st.box || {}).filter(b => b.n).length; P.busy = false; renderOver();
+}
+const palChip = a => `<span class="nvp p${a.pal}">${a.n ? t('ad_p' + a.pal) : t('ad_new')}</span>`;
+const lvBar = R => `<span class="nvbar">${[2, 3, 4].map(l => `<i><b class="p${l - 1}" style="width:${Math.min(100, Math.round(100 * R[l] / AD_NEED[l]))}%"></b></i>`).join('')}</span>`;
+function pageLevels() {
+  const P = S.over, R = adRead(), T = adTarget(R), rows = R.map(c => ({c, a: adStat(c.key)})).sort((x, y) => x.a.pal - y.a.pal || y.a.ko - x.a.ko || x.a.R[x.a.pal + 2] - y.a.R[y.a.pal + 2] || x.c.key.localeCompare(y.c.key, 'fr')), n = rows.filter(x => x.a.pal >= T).length;
+  const cards = LIVE.cards.slice().reverse();
+  return `<h1>${t('nv_t')}</h1>${!R.length ? `<p>${t('nv_none')}</p>` : `<h3>${t('nv_goal_' + T)} · ${n}/${R.length}</h3><div class="prog"><i style="width:${Math.round(100 * n / R.length)}%"></i></div>
+    <p class="muted small">${t('nv_d')}</p><button class="btn primary wide" data-act="flash" data-k="x">${t('nv_go')}</button>
+    <ul class="nvl">${rows.map(({c, a}) => `<li><div class="nvh"><b>${esc(c.key)}</b>${palChip(a)}</div><span class="muted small">${esc(c.title)}</span>${lvBar(a.R)}
+      <div class="nvf"><span class="small">${a.pal < 3 ? t('nv_next', t('ad_p' + (a.pal + 1)), Math.min(AD_NEED[a.pal + 2], a.R[a.pal + 2]), AD_NEED[a.pal + 2]) : t('nv_top')}${a.ko ? ' · ' + t('nv_gap', a.ko) : ''}</span><button class="btn small" data-act="flash" data-k="c:${esc(c.key)}">${t('nv_work')}</button></div></li>`).join('')}</ul>`}
+    ${P.busy ? `<p class="muted">${t('opening')}</p>` : P.gaps.length ? `<h3>${t('nv_gaps')} (${P.gaps.length})</h3><p class="muted small">${t('nv_gaps_d')}</p><ul class="dfrev">${P.gaps.map(g => `<li><b>${esc(g.q)}</b>${g.mine ? `<em>${t('nv_mine', esc(g.mine))}</em>` : ''}<span>${esc(g.good)}</span>${g.ex ? `<i>${esc(g.ex)}</i>` : ''}<i>${esc(g.key)} · ${g.due <= today() ? t('nv_now') : t('nv_due', fmtD(g.due))}</i>${lsBtn(g)}</li>`).join('')}</ul>` : ''}${P.more ? `<p class="small">${t('nv_more', P.more)}</p>` : ''}
+    ${cards.length ? `<h3>${t('nv_cards')}</h3>${cards.map(k => `<button class="entry" data-act="mycard" data-id="${esc(k.i)}"><span class="pl">${esc(k.k)} · ${esc(fmtD(k.d))}</span><b>${esc(k.t)}</b></button>`).join('')}` : ''}
+    <button class="btn wide" data-act="closeover">${t('continue')}</button>`;
+}
+
+/* ---------- ce qui a été préparé ce matin : un mot, et parfois une fiche écrite pour lui ---------- */
+const cardNew = () => LIVE.cards.filter(k => !(S.st.cseen || {})[k.i]).pop() || null;
+function liveCard() {
+  const m = LIVE.msg && LIVE.msg.d === today() ? LIVE.msg : null, k = cardNew(); if (!m && !k) return '';
+  return `<section class="card live"><h3>${t('lc_t')}</h3>${m ? `<p class="small">${esc(m[lang()] || m.fr)}</p>` : ''}${k ? `<button class="btn primary wide" data-act="mycard" data-id="${esc(k.i)}">${t('lc_card', esc(k.t))}</button>` : ''}</section>`;
+}
+function openMycard(id) { const k = LIVE.cards.find(x => x.i === id); if (!k) return; if (S.over) { S.over = {kind: 'mycard', id}; renderOver(); overTop(); } else openOver('mycard', {id}); (S.st.cseen = S.st.cseen || {})[id] = today(); save(); }
+function pageMycard() {
+  const k = LIVE.cards.find(x => x.i === S.over.id); if (!k) return '';
+  return `<div class="pl">${t('lc_for')} · ${esc(k.k)}</div><div class="fiche">${k.h}</div><button class="btn primary wide" data-act="closeover">${t('lc_ok')}</button>`;
+}
+/* les questions éclair disent où il en est, et mènent à ses niveaux */
+function levelLine() {
+  const R = adRead(); if (!R.length) return ''; const T = adTarget(R), n = R.filter(c => adPal(c.key) >= T).length;
+  return `<p class="small"><b>${t('nv_goal_' + T)} · ${n}/${R.length}</b></p><div class="prog"><i style="width:${Math.round(100 * n / R.length)}%"></i></div>`;
+}

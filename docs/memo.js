@@ -1,7 +1,8 @@
 'use strict';
 /* Under the Stone — mémoire, avis sur les cours et relevé d'activité (version 3.1, demandes de Matt des 27 et 28/12/2026).
    1. Se tester au lieu de relire : test de fin de leçon, « je connais déjà » (leçon validée sans la lire), rappel validé par un test.
-   2. Une question ratée revient le lendemain, puis 3 et 7 jours plus tard, quel que soit l'endroit où elle a été ratée.
+   2. Une question ratée revient le lendemain, puis 3 et 7 jours plus tard, quel que soit l'endroit où elle a été ratée ;
+      depuis la 3.3, jamais avec les mêmes mots (adapt.js).
    3. Avis de Matt sur chaque leçon et chaque fiche.
    4. Relevé : temps réellement passé, fonctions utilisées, réussite aux questions. Tout reste dans le téléphone ;
       Matt copie lui-même le bilan pour Claude. */
@@ -10,35 +11,29 @@ const BOX_GAP = [1, 3, 7], LT_N = 3, LT_SKIP = 4, LT_REV = 5;
 /* ---------- questions ratées : boîte de répétition ---------- */
 function qNote(id, key, lv, ok) {
   if (!id) return;
-  const B = S.st.box || (S.st.box = {}), M = S.st.miss || (S.st.miss = {}), K = S.st.qk || (S.st.qk = {}), V = S.st.qlv || (S.st.qlv = {}), d = today(), b = B[id];
+  const B = S.st.box || (S.st.box = {}), K = S.st.qk || (S.st.qk = {}), V = S.st.qlv || (S.st.qlv = {}), d = today(), b = B[id];
   if (key) { const e = K[key] || (K[key] = [0, 0]); e[ok ? 0 : 1]++; }
   const v = V[lv] || (V[lv] = [0, 0]); v[ok ? 0 : 1]++;
-  if (!ok) { B[id] = {n: 0, due: addDays(d, BOX_GAP[0])}; M[id] = d; return; }
-  delete M[id];
+  if (!ok) { B[id] = {n: 0, due: addDays(d, BOX_GAP[0])}; return; }
   if (b && b.due <= d) { if (b.n + 1 >= BOX_GAP.length) delete B[id]; else B[id] = {n: b.n + 1, due: addDays(d, BOX_GAP[b.n + 1])}; }
 }
 const boxDue = () => { const d = today(); return Object.keys(S.st.box || {}).filter(id => S.st.box[id].due <= d && byKey(id.split('|')[0])); };
 
 /* ---------- tests courts : fin de leçon (after), « je connais déjà » (skip), rappel (rev) ---------- */
-const ltQs = (body, i) => (body.quiz || []).map((q, n) => ({...q, n})).filter(q => q.ls === i);
-const ltCount = (c, i) => { const b = S.texts[c.id]; return b ? ltQs(b, i).length : 0; };
+const ltQs = (c, body, i) => bank(c, body).filter(q => q.ls === i);
+const ltCount = (c, i) => { const b = S.texts[c.id]; return b ? ltQs(c, b, i).length : 0; };
 const ltDone = (k, i) => S.st.log.find(a => a.t === 'lq' && a.k === k && a.n === i);
 const ltTried = (k, i, mode) => (S.st.lt || {})[mode + '|' + k + '|' + i] === today();
 async function ltOpen(id, i, mode) {
   const c = course(id); if (!c) return;
   if (mode !== 'after' && ltTried(c.key, i, mode)) { toast(t('lt_once')); return; }
   openOver('ltest', {id, key: c.key, i, mode, busy: true, k: 0, score: 0, bad: []});
-  const P = S.over; let body; try { body = await text(c); } catch (e) { body = null; }
+  const P = S.over; let body; try { body = await text(c); await adReady(); } catch (e) { body = null; }
   if (S.over !== P) return;
-  const seen = S.st.fqs || {}, seed = c.key + i + mode + today();
-  let L = shuffled(mode === 'rev' ? (body && body.quiz || []).map((q, n) => ({...q, n})) : body ? ltQs(body, i) : [], seed).map(o => o.a);
-  const last = q => seen[c.key + '|' + q.n] || '';
-  /* fin de leçon : d'abord l'essentiel ; pour sauter une lecture ou un rappel : d'abord le plus difficile */
-  if (mode === 'after') L.sort((a, b) => last(a).localeCompare(last(b)) || a.lv - b.lv);
-  else if (mode === 'skip') L.sort((a, b) => b.lv - a.lv);
-  else L.sort((a, b) => ((S.st.box || {})[c.key + '|' + b.n] ? 1 : 0) - ((S.st.box || {})[c.key + '|' + a.n] ? 1 : 0) || last(a).localeCompare(last(b)) || b.lv - a.lv);
-  L = L.slice(0, mode === 'after' ? LT_N : mode === 'skip' ? LT_SKIP : LT_REV).sort((a, b) => a.lv - b.lv);
-  P.qs = L.map((q, n) => { const o = shuffled(q.a.map((x, j) => ({x, ok: j === 0})), seed + 'o' + n); return {id: c.key + '|' + q.n, q: q.q, lv: q.lv, ex: q.ex, opts: o.map(y => y.a.x), good: o.findIndex(y => y.a.ok)}; });
+  /* fin de leçon et rappel : au niveau du cours, écarts d'abord ; pour sauter une lecture : le plus difficile de la leçon */
+  const seed = c.key + i + mode + today(), all = !body ? [] : mode === 'rev' ? bank(c, body) : ltQs(c, body, i), W = adStat(c.key).W;
+  const L = adTake(mode === 'skip' ? adSort(all, 4, seed).sort((a, b) => b.lv - a.lv) : adSort(all, W, seed), mode === 'after' ? LT_N : mode === 'skip' ? LT_SKIP : LT_REV, 3);
+  P.qs = L.sort((a, b) => a.lv - b.lv).map(q => adAsk(q, seed));
   P.need = mode === 'skip' ? P.qs.length : mode === 'rev' ? Math.ceil(P.qs.length * 0.8) : 0;
   P.busy = false; P.phase = P.qs.length ? 'q' : 'none';
   if (mode !== 'after' && P.qs.length) { const T = S.st.lt || (S.st.lt = {}); for (const x in T) if (T[x] !== today()) delete T[x]; T[mode + '|' + c.key + '|' + i] = today(); save(); }
@@ -46,8 +41,7 @@ async function ltOpen(id, i, mode) {
 }
 function ltAnswer(j) {
   const P = S.over; if (!P || P.kind !== 'ltest' || P.phase !== 'q') return;
-  const q = P.qs[P.k]; P.ans = j; P.ok = j === q.good; if (P.ok) P.score++; else P.bad.push(q);
-  (S.st.fqs = S.st.fqs || {})[q.id] = today(); qNote(q.id, P.key, q.lv, P.ok); save();
+  const q = P.qs[P.k]; P.ans = j; P.ok = qDone(q, j, P.mode === 'after' ? 'a' : P.mode === 'skip' ? 'k' : 'r'); if (P.ok) P.score++; else P.bad.push(q);
   P.phase = 'fb'; renderOver();
 }
 function ltNext() {
@@ -60,7 +54,7 @@ function ltNext() {
   if (P.mode === 'rev' && P.pass && !actOn('rev', P.key, d)) S.st.log.push({id: rid(), t: 'rev', k: P.key, d, ts: Date.now(), en, test: 1});
   if (P.mode === 'after' && !ltDone(P.key, P.i)) S.st.log.push({id: rid(), t: 'lq', k: P.key, n: P.i, d, ts: Date.now(), en, score: P.score, of: P.qs.length});
   if (P.mode !== 'rev' && P.pass) chestAdd(P.key, P.i, P.score === P.qs.length ? 2 : 1);
-  RT.on = false; save(); gameUpdate(); renderOver(); overTop();
+  RT.on = false; save(); gameUpdate(); renderOver(); overTop(); jrSend();
 }
 function pageLtest() {
   const P = S.over, c = course(P.id), head = `<div class="pl">${t('lt_' + P.mode)} · ${esc(P.key)}${P.mode === 'rev' ? '' : ' · ' + t('ls_n', P.i + 1)}</div>`;
@@ -71,13 +65,13 @@ function pageLtest() {
     const next = P.mode !== 'rev' && P.pass && c && P.i + 1 < nLs(c) ? `<button class="btn wide" data-act="open" data-id="${c.id}" data-k="cc" data-ls="${P.i + 1}">${t('ls_next', P.i + 2)}</button>` : '';
     const read = !P.pass && c ? `<button class="btn primary wide" data-act="open" data-id="${c.id}" data-k="${P.mode === 'rev' ? 'rev' : 'cc'}"${P.mode === 'rev' ? '' : ` data-ls="${P.i}"`}>${t('lt_read_' + P.mode)}</button>` : '';
     return head + `<h1>${P.score} / ${P.qs.length}</h1><p class="result ${P.pass ? 'ok' : 'ko'}">${msg}</p>
-      ${P.bad.length ? `<h3>${t('df_review')}</h3><ul class="dfrev">${P.bad.map(q => `<li><b>${esc(q.q)}</b><span>${esc(q.opts[q.good])}</span>${q.ex ? `<i>${esc(q.ex)}</i>` : ''}</li>`).join('')}</ul>` : ''}
+      ${badList(P.bad)}
       ${P.mode === 'rev' ? '' : chestHtml(P.key, P.i, true)}${read}${next}<button class="btn ${read ? '' : 'primary'} wide" data-act="closeover">${t('continue')}</button>`;
   }
-  const q = P.qs[P.k], fb = P.phase === 'fb';
+  const q = P.qs[P.k], fb = P.phase === 'fb'; if (!fb) qSeen(q.id);
   return head + `<div class="sdbar"><span>${t('sd_q', P.k + 1, P.qs.length)}</span><span>${P.need ? t('lt_need', P.need, P.qs.length) : '✓ ' + P.score}</span></div>
-    <div class="q"><p><b>${esc(q.q)}</b></p><div class="opts">${q.opts.map((o, j) => `<button class="opt ${fb ? (j === q.good ? 'ok' : j === P.ans ? 'ko' : '') : ''}" data-act="ltans" data-j="${j}" ${fb ? 'disabled' : ''}>${esc(o)}</button>`).join('')}</div></div>
-    ${fb ? `<p class="result ${P.ok ? 'ok' : 'ko'}">${P.ok ? t('sd_ok') : t('sd_good', esc(q.opts[q.good]))}${q.ex ? '<br><span class="small">' + esc(q.ex) + '</span>' : ''}</p><button class="btn primary wide" data-act="ltnext">${P.k + 1 < P.qs.length ? t('sd_next') : t('fq_finish')}</button>` : ''}`;
+    <div class="q">${adHead(q)}<p><b>${esc(q.q)}</b></p><div class="opts">${q.opts.map((o, j) => `<button class="opt ${fb ? (j === q.good ? 'ok' : j === P.ans ? 'ko' : '') : ''}" data-act="ltans" data-j="${j}" ${fb ? 'disabled' : ''}>${esc(o)}</button>`).join('')}</div></div>
+    ${fb ? `<p class="result ${P.ok ? 'ok' : 'ko'}">${P.ok ? t('sd_ok') : t('sd_good', esc(q.opts[q.good]))}${q.ex ? '<br><span class="small">' + esc(q.ex) + '</span>' : ''}</p>${adFoot(q)}<button class="btn primary wide" data-act="ltnext">${P.k + 1 < P.qs.length ? t('sd_next') : t('fq_finish')}</button>` : ''}`;
 }
 /* boutons de la liseuse */
 const ltSkipBtn = (c, i) => ltCount(c, i) >= 3 && !ltTried(c.key, i, 'skip') ? `<p class="center ltskip"><button class="btn small" data-act="ltest" data-id="${c.id}" data-i="${i}" data-m="skip">${t('lt_skip_b', Math.min(LT_SKIP, ltCount(c, i)))}</button></p>` : '';
@@ -104,11 +98,11 @@ function avisSave() {
 /* ---------- relevé d'activité ---------- */
 const TEL = {last: Date.now(), save: 0};
 const TCATS = ['read', 'quiz', 'eng', 'audio', 'plan', 'game'], TSTUDY = ['read', 'quiz', 'eng', 'audio'];
-const TACT = {lsdone: 'lesson', done: 'sheet', ltans: 'ltest', fqans: 'flash', sdgo: 'sudden', auplay: 'audio', fncheck: 'field', voccheck: 'voc', wsdo: 'session', care: 'care', expgo: 'explore', dfgo: 'defend', evgo: 'event', dig: 'dig', jobs: 'jobs', herdgo: 'herd', avsave: 'opinion', idea_add: 'idea', recruit: 'recruit', chest: 'chest', regime: 'regime', reloc: 'move', guide: 'guide'};
+const TACT = {lsdone: 'lesson', done: 'sheet', ltans: 'ltest', fqans: 'flash', sdgo: 'sudden', auplay: 'audio', fncheck: 'field', voccheck: 'voc', wsdo: 'session', care: 'care', expgo: 'explore', dfgo: 'defend', evgo: 'event', dig: 'dig', jobs: 'jobs', herdgo: 'herd', avsave: 'opinion', idea_add: 'idea', recruit: 'recruit', chest: 'chest', levels: 'levels', regime: 'regime', reloc: 'move', guide: 'guide'};
 function telDay() { const T = S.st.tel || (S.st.tel = {from: today(), d: {}}), d = today(); return T.d[d] || (T.d[d] = {s: {}, a: {}}); }
 function telCat() {
   const k = S.over && S.over.kind;
-  if (k) return ['sudden', 'flash', 'ltest', 'defend'].includes(k) ? 'quiz' : k === 'lesson' || k === 'voc' ? 'eng' : k === 'listen' ? 'audio' : 'game';
+  if (k) return ['sudden', 'flash', 'ltest', 'defend', 'levels'].includes(k) ? 'quiz' : k === 'mycard' ? 'read' : k === 'lesson' || k === 'voc' ? 'eng' : k === 'listen' ? 'audio' : 'game';
   return S.view === 'read' ? 'read' : ['home', 'grad', 'courses', 'more'].includes(S.view) ? 'plan' : 'game';
 }
 /* toutes les 10 secondes : compté seulement si l'écran est allumé et touché récemment (2 min 30 en lecture, 1 min ailleurs), ou si un cours s'écoute */
@@ -142,12 +136,12 @@ function telCard() {
     <div class="kpis"><div><span>${t('tl_today')}</span><b>${hmS(d.study)}</b></div><div><span>${t('tl_week')}</span><b>${hmS(W.study)}</b></div><div><span>${t('tl_all')}</span><b>${hmS(A.study)}</b></div></div>
     <ul class="cdata">${TCATS.map(c => `<li><span>${t('tc_' + c)}<i class="tbar" style="width:${Math.round(60 * (W.s[c] || 0) / mx)}%"></i></span><b>${hmS(W.s[c] || 0)}</b></li>`).join('')}</ul>
     ${K.length ? `<h3>${t('tl_weak')}</h3><ul class="cdata">${K.map(([k, p]) => `<li><span>${esc(k)}</span><b>${qRate(p)} %</b></li>`).join('')}</ul>` : ''}
-    ${boxDue().length || Object.keys(S.st.box || {}).length ? `<p class="small">${t('tl_box', Object.keys(S.st.box || {}).length, boxDue().length)}</p>` : ''}
+    <button class="btn wide" data-act="levels">${t('nv_open')}</button>${boxDue().length || Object.keys(S.st.box || {}).length ? `<p class="small">${t('tl_box', Object.keys(S.st.box || {}).length, boxDue().length)}</p>` : ''}
     ${un.length ? `<p class="small">${t('tl_unused')} ${un.map(f => t('tu_' + f)).join(', ')}.</p>` : ''}
     <button class="btn primary wide" data-act="bilan">${t('bl_copy')}</button>${navigator.share ? `<button class="btn wide" data-act="bilan" data-v="share">${t('idea_share')}</button>` : ''}<p class="muted small">${t('bl_d')}</p></section>`;
 }
 /* le bilan que Matt colle dans sa conversation : assez pour régler les récompenses, la difficulté et les cours */
-function bilanText() {
+function bilanText(full) {
   const keep = S.st.prefs.lang; S.st.prefs.lang = 'fr';
   try {
     const W = telSum(7), M = telSum(14), T = (S.st.tel || {d: {}}).d, o = [], h = x => o.push('', '## ' + x), rate = p => `${p[0]} sur ${p[0] + p[1]} (${qRate(p)} %)`;
@@ -165,16 +159,17 @@ function bilanText() {
     const A = (S.st.avis || []).filter(a => !a.sent), I = (S.st.ideas || []).filter(x => !x.done);
     h('Avis sur les cours'); if (!A.length) o.push('Aucun nouvel avis.'); for (const a of A) o.push(`- [${a.d}] ${a.k}, ${a.ls === -2 ? 'fiche' : a.ls < 0 ? 'cours entier' : 'leçon ' + (a.ls + 1)} : ${a.tag ? t('av_' + a.tag) + '. ' : ''}${a.t}`);
     if (I.length) { h('Idées'); I.forEach((x, i) => o.push(`${i + 1}. [${x.d.slice(0, 10)}] ${x.t}`)); }
+    if (full) o.push(...jrText());
     return o.join('\n');
   } finally { S.st.prefs.lang = keep; }
 }
 async function bilanCopy(share) {
-  const txt = bilanText(); let ok = false;
+  const txt = bilanText(true); let ok = false;
   if (share && navigator.share) { try { await navigator.share({title: 'Under the Stone : bilan', text: txt}); ok = true; } catch (e) { return; } }
   else { try { await navigator.clipboard.writeText(txt); ok = true; } catch (e) { const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); try { ok = document.execCommand('copy'); } catch (e2) {} ta.remove(); } }
   if (!ok) { toast(t('bl_ko')); return; }
   for (const a of S.st.avis || []) a.sent = 1;
-  S.st.bilan = today(); save(); toast(t('bl_ok')); render();
+  S.st.bilan = today(); S.st.jrc = S.st.jn || 0; save(); toast(t('bl_ok')); render();
 }
 /* une fois par semaine, le bilan est proposé en tête d'Aujourd'hui */
 const bilanDue = () => !!(S.st.tel && diffDays(S.st.bilan || S.st.tel.from, today()) >= 7);

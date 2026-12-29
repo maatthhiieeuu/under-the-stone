@@ -5,7 +5,7 @@
    téléphone). Le mot de passe n'est jamais sauvegardé : la sauvegarde ne s'ouvre qu'avec lui. */
 const BK_FILE = 'under-the-stone.enc', BK_DAY = 24 * 36e5;
 async function bkKey() { return crypto.subtle.importKey('raw', unb64(S.st.k), 'AES-GCM', false, ['encrypt', 'decrypt']); }
-function bkData() { const st = {...S.st}; delete st.k; delete st.gh; return {v: 1, at: new Date().toISOString(), app: APP_V, st, g: G}; }
+function bkData() { const st = {...S.st}; delete st.k; delete st.gh; delete st.gj; return {v: 1, at: new Date().toISOString(), app: APP_V, st, g: G}; }
 async function bkSeal() {
   const iv = crypto.getRandomValues(new Uint8Array(12)), pt = new TextEncoder().encode(JSON.stringify(bkData()));
   const ct = new Uint8Array(await crypto.subtle.encrypt({name: 'AES-GCM', iv}, await bkKey(), pt));
@@ -30,8 +30,8 @@ async function bkPick(file) {
   render();
 }
 function bkApply(d) {
-  const k = S.st.k, gh = S.st.gh;
-  S.st = {...d.st, k, gh}; save();
+  const k = S.st.k, gh = S.st.gh, gj = S.st.gj;
+  S.st = {...d.st, k, gh, gj}; if (gj) gj.sent = 0; save();                                       // les jetons ne sont jamais dans la sauvegarde
   try { if (d.g) localStorage.setItem(GK, JSON.stringify(d.g)); else localStorage.removeItem(GK); } catch (e) {}
   location.reload();
 }

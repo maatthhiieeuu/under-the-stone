@@ -202,7 +202,7 @@ function sheetBody() {
 function sheetInner() { return `<button class="x" data-act="closesheet" aria-label="Close">×</button>${peekBtn('shl')}${sheetBody()}`; }
 function overInner() {
   const k = S.over.kind;
-  const body = k === 'lesson' ? pageLesson() : k === 'guide' ? pageGuide() : k === 'journal' ? pageJournal() : k === 'prologue' ? pagePrologue() : k === 'battle' ? pageBattle() : k === 'sudden' ? pageSudden() : k === 'story' ? pageStory() : k === 'voc' ? pageVoc() : k === 'listen' ? pageListen() : k === 'flash' ? pageFlash() : k === 'best' ? pageBest() : k === 'major' ? pageMajor() : k === 'map' && typeof pageMap === 'function' ? pageMap() : k === 'coll' && typeof pageColl === 'function' ? pageColl() : k === 'ants' ? pageAnts() : k === 'ant' ? pageAnt() : k === 'memorial' ? pageMemorial() : k === 'gift' ? pageGift() : k === 'defend' ? pageDefend() : k === 'ltest' ? pageLtest() : k === 'news' ? pageNews() : '';
+  const body = k === 'lesson' ? pageLesson() : k === 'guide' ? pageGuide() : k === 'journal' ? pageJournal() : k === 'prologue' ? pagePrologue() : k === 'battle' ? pageBattle() : k === 'sudden' ? pageSudden() : k === 'story' ? pageStory() : k === 'voc' ? pageVoc() : k === 'listen' ? pageListen() : k === 'flash' ? pageFlash() : k === 'best' ? pageBest() : k === 'major' ? pageMajor() : k === 'map' && typeof pageMap === 'function' ? pageMap() : k === 'coll' && typeof pageColl === 'function' ? pageColl() : k === 'ants' ? pageAnts() : k === 'ant' ? pageAnt() : k === 'memorial' ? pageMemorial() : k === 'gift' ? pageGift() : k === 'defend' ? pageDefend() : k === 'ltest' ? pageLtest() : k === 'news' ? pageNews() : k === 'levels' ? pageLevels() : k === 'mycard' ? pageMycard() : '';
   return (k === 'prologue' || k === 'battle' ? '' : `<button class="back" data-act="closeover" aria-label="Back">←</button>`) + (k === 'prologue' || k === 'battle' ? '' : peekBtn('ovl')) + `<div class="page">${body}</div>`;
 }
 function openSheet(kind, o) { S.sheet = {kind, ...o}; renderSheet(); }
@@ -398,11 +398,10 @@ async function openSudden(id) {
   if (!c) { openOver('sudden', {phase: 'pick'}); return; }
   openOver('sudden', {id, key: c.key, phase: 'setup', team: Math.min(2, sdTeamMax()), busy: true});
   try {
-    const body = await text(c), seed = c.key + gDay(gNow());
+    const body = await text(c), seed = c.key + gDay(gNow()); await adReady();
     /* niveau partiel (version 3.1) : 2 questions de niveau 2, 4 de niveau 3, 6 cas de niveau 4 ; sans niveau 4, l'ancienne série */
-    const all = (body.quiz || []).map((q, n) => ({...q, id: c.key + '|' + n})), mix = all.filter(q => q.lv === 4).length >= 6 ? [[2, 2], [3, 4], [4, 6]] : [[1, 4], [2, 4], [3, 4]];
-    const qs = mix.flatMap(([lv, n]) => shuffled(all.filter(q => q.lv === lv), seed + lv).map(o => o.a).slice(0, n))
-      .map((q, i) => { const o = shuffled(q.a.map((x, j) => ({x, ok: j === 0})), seed + 'q' + i); return {id: q.id, q: q.q, lv: q.lv, ex: q.ex, opts: o.map(y => y.a.x), good: o.findIndex(y => y.a.ok)}; });
+    const all = bank(c, body), mix = all.filter(q => q.lv === 4).length >= 6 ? [[2, 2], [3, 4], [4, 6]] : [[1, 4], [2, 4], [3, 4]];
+    const qs = mix.flatMap(([lv, n]) => adSort(all.filter(q => q.lv === lv), lv, seed + lv).slice(0, n)).map(q => adAsk(q, seed));
     if (S.over && S.over.kind === 'sudden' && S.over.id === id) { S.over.qs = qs; S.over.busy = false; renderOver(); }
   } catch (e) { if (S.over && S.over.kind === 'sudden') { S.over.busy = false; S.over.err = true; renderOver(); } }
 }
@@ -414,7 +413,7 @@ function sdStart() {
 }
 function sdAnswer(j) {
   const P = S.over; if (!P || P.phase !== 'q') return;
-  const q = P.qs[P.i], e = sdLog().find(x => x.id === P.run); P.ans = j; P.ok = j === q.good; qNote(q.id, P.key, q.lv, P.ok); (S.st.fqs = S.st.fqs || {})[q.id] = today(); save();
+  const q = P.qs[P.i], e = sdLog().find(x => x.id === P.run); P.ans = j; P.ok = qDone(q, j, 's');
   if (P.ok) {
     P.pot += SD_P[q.lv] * P.team;
     const n = P.i + 1;
@@ -446,7 +445,7 @@ function sdSettle(e, total, perfect) {
 }
 function sdFinish(perfect) {
   const P = S.over, e = sdLog().find(x => x.id === P.run); if (!e) return;
-  P.res = sdSettle(e, P.qs.length, perfect); P.phase = 'end'; P.run = null;
+  P.res = sdSettle(e, P.qs.length, perfect); P.phase = 'end'; P.run = null; jrSend();
   renderOver(); overTop(); if (typeof refreshColony === 'function' && $('#cv')) refreshColony();
 }
 /* un défi resté ouvert (fenêtre fermée, appli quittée) compte comme une erreur à la question en cours */
@@ -478,10 +477,10 @@ function pageSudden() {
       <p class="result ${r.lost ? 'ko' : 'ok'}">${r.perfect ? t('sd_res_win', r.n, P.qs.length, r.gain) : r.lost ? t('sd_res_acc', r.i + 1, r.lost) : t('sd_res_stop', r.i + 1, r.gain)}${r.food ? `<br>${ICON.F} ${t('sd_food', r.food)}` : ''}</p>
       <button class="btn wide" data-act="closeover">${t('continue')}</button>`;
   }
-  const q = P.qs[P.i], stars = '★'.repeat(q.lv) + '☆'.repeat(Math.max(0, (P.qs.some(x => x.lv > 3) ? 4 : 3) - q.lv)), fb = P.phase === 'fb';
+  const q = P.qs[P.i], stars = lvStars(q.lv), fb = P.phase === 'fb'; if (!fb) qSeen(q.id);
   return head + `<div class="sdbar"><span>${t('sd_q', P.i + 1, P.qs.length)} · ${stars}</span><span>${t('sd_pot', P.pot, P.bank)}</span></div>
     <div class="sdpal">${P.qs.map((x, i) => `<i class="${i < P.i || (fb && P.ok && i === P.i) ? 'ok' : i === P.i ? 'cur' : ''}${SD_PAL.includes(i + 1) ? ' pal' : ''}"></i>`).join('')}</div>
-    <div class="q"><p><b>${esc(q.q)}</b></p><div class="opts">${q.opts.map((o, j) => `<button class="opt ${fb ? (j === q.good ? 'ok' : j === P.ans ? 'ko' : '') : ''}" data-act="sdans" data-j="${j}" ${fb ? 'disabled' : ''}>${esc(o)}</button>`).join('')}</div></div>
-    ${fb ? `<p class="result ${P.ok ? 'ok' : 'ko'}">${P.ok ? t('sd_ok') : t('sd_ko')}${P.ok ? '' : '<br>' + t('sd_good', esc(q.opts[q.good]))}${q.ex ? '<br><span class="small">' + esc(q.ex) + '</span>' : ''}${P.ok && P.pal ? '<br><b>' + t('sd_pal', P.bank) + '</b>' : ''}</p>
+    <div class="q">${adHead(q)}<p><b>${esc(q.q)}</b></p><div class="opts">${q.opts.map((o, j) => `<button class="opt ${fb ? (j === q.good ? 'ok' : j === P.ans ? 'ko' : '') : ''}" data-act="sdans" data-j="${j}" ${fb ? 'disabled' : ''}>${esc(o)}</button>`).join('')}</div></div>
+    ${fb ? `<p class="result ${P.ok ? 'ok' : 'ko'}">${P.ok ? t('sd_ok') : t('sd_ko')}${P.ok ? '' : '<br>' + t('sd_good', esc(q.opts[q.good]))}${q.ex ? '<br><span class="small">' + esc(q.ex) + '</span>' : ''}${P.ok && P.pal ? '<br><b>' + t('sd_pal', P.bank) + '</b>' : ''}</p>${adFoot(q)}
       <button class="btn primary wide" data-act="sdnext">${P.ok && P.i + 1 < P.qs.length ? t('sd_next') : t('sd_end')}</button>` : `<p class="muted small center">${t('sd_quit')}</p>`}`;
 }

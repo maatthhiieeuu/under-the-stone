@@ -2,7 +2,7 @@
 /* Sous la pierre (Under the Stone) — l'appli de poche de Matt : ses cours du Master lisibles sans réseau,
    et la colonie de Camponotus cruentatus que ses révisions font vivre. Les cours sont chiffrés (AES-GCM) ;
    la clé reste dans le téléphone. Depuis la 2.2.7 (19/12/2026), Under the Stone est la seule appli : Sentinelles et l'univers d'Orsel sont supprimés. */
-const APP_V = '3.2.0';
+const APP_V = '3.3.0';
 
 /* ---------- outils ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -339,7 +339,10 @@ function studyCtx() {
   for (const key in st.ls) { const c = byKey(key); for (const n in st.ls[key]) add(`ls|${key}|${n}`, 'ls', key, st.ls[key][n], undefined, {n: +n, min: lsMin(c, +n)}); }
   /* questions éclair : 1 phéromone par bonne réponse, trois séries comptées par jour au plus */
   const fqDay = {};
-  for (const a of S.st.log) if (a.t === 'fq' && a.d >= GAME_START && a.d <= d0) { fqDay[a.d] = (fqDay[a.d] || 0) + 1; if (fqDay[a.d] <= 3) ev.push({id: 'fq|' + a.id, t: 'fq', k: a.k, d: a.d, base: Math.max(1, +a.score || 0), min: 10, en: !!a.en}); }
+  for (const a of S.st.log) if (a.t === 'fq' && a.d >= GAME_START && a.d <= d0) { fqDay[a.d] = (fqDay[a.d] || 0) + 1; if (fqDay[a.d] <= 3) ev.push({id: 'fq|' + a.id, t: 'fq', k: a.k, d: a.d, base: Math.max(1, a.p != null ? +a.p : +a.score || 0), min: 10, en: !!a.en}); }
+  /* un cours atteint moyen, bon ou exceptionnel pour la première fois (version 3.3) */
+  const pals = new Set();
+  for (const a of S.st.log) if (a.t === 'pal' && a.d <= d0 && byKey(a.k) && !pals.has(a.k + a.n)) { pals.add(a.k + a.n); ev.push({id: `pal|${a.k}|${a.n}`, t: 'pal', k: a.k, n: a.n, d: a.d, base: AD_GAIN[a.n] || 0, min: 0, en: !!a.en}); }
   /* relecture d'un cours complet un autre jour : l'effort d'un cours entier, pas celui d'une fiche (une fois par cours et par jour) */
   for (const a of S.st.log) if (a.t === 'cc' && st.read[a.k] && a.d > st.read[a.k] && !ev.some(e => e.t === 'ccr' && e.k === a.k && e.d === a.d)) add(`cr|${a.k}|${a.d}`, 'ccr', a.k, a.d);
   for (const key in st.rem) { const R = st.rem[key] || {}; for (const s of ['3', '7', '14', '30', 'F']) if (R[s]) add(`rv|${key}|${s}`, 'rev', key, R[s], s); for (const x of R.x || []) add(`rv|${key}|x|${x}`, 'rev', key, x, 'x'); }
@@ -351,9 +354,9 @@ function studyCtx() {
   const minutes = {};
   for (const e of ev) {
     const m = missionOn(e.d);
-    e.planned = e.t === 'lq' || (e.t === 'hw' && (e.ws || e.d >= WS_FROM)) || (e.t === 'fq' ? m.items.some(it => it.type === 'flash' && it.key === e.k)
+    e.planned = e.t === 'lq' || e.t === 'pal' || (e.t === 'hw' && (e.ws || e.d >= WS_FROM)) || (e.t === 'fq' ? m.items.some(it => it.type === 'flash' && it.key === e.k)
       : m.items.some(it => it.key === e.k && (e.t === 'cc' ? it.type === 'read' : e.t === 'ls' ? it.type === 'read' && (!it.ls || it.ls.includes(e.n)) : e.t === 'hw' ? it.type === 'hw' : it.type === 'rev'))) || ((e.t === 'cc' || e.t === 'ls') && freshOn(byKey(e.k), e.d));
-    if (e.t !== 'hw' && e.t !== 'fq' && e.t !== 'lq') e.en = !!S.st.log.find(a => a.k === e.k && a.d === e.d && a.en && (e.t === 'cc' || e.t === 'ccr' ? a.t === 'cc' : e.t === 'ls' ? a.t === 'ls' && a.n === e.n : a.t === 'rev'));
+    if (e.t !== 'hw' && e.t !== 'fq' && e.t !== 'lq' && e.t !== 'pal') e.en = !!S.st.log.find(a => a.k === e.k && a.d === e.d && a.en && (e.t === 'cc' || e.t === 'ccr' ? a.t === 'cc' : e.t === 'ls' ? a.t === 'ls' && a.n === e.n : a.t === 'rev'));
     const mm = minutes[e.d] || (minutes[e.d] = {on: 0, off: 0}); mm[e.planned ? 'on' : 'off'] += e.min != null ? e.min : e.base;
   }
   return {st, events: ev, streak, best, joker, trail: Math.max(0.5, Math.min(1.1, trail)), rate7: rate(7), rate30: rate(30), missionDays, minutes, missionOn};
@@ -397,7 +400,7 @@ function gameUpdate() {
   if (G.care && (G.care.news || []).length) { const L = G.care.news.splice(0); pendingToasts.push(t('born_toast', L.length, namesOf(L, 6))); }   // naissances depuis la dernière ouverture
   const lay = gTryLay(false); if (lay) pendingToasts.push(t('laid_toast', G.name, lay));
   const cr = gCredit(S.ctx.events, S.ctx.streak);
-  for (const e of cr.slice(-3)) pendingToasts.push(t('credit', e.p, e.t === 'hw' ? t('hw_label') : e.t === 'fq' ? t('fq_label') : e.t === 'lq' ? `${e.k} · ${t('lt_label')}` : e.t === 'ls' ? `${e.k}-CC · ${t('ls_n', e.n + 1)}` : e.k + (e.t === 'cc' || e.t === 'ccr' ? '-CC' : '-Rev')) + (e.planned ? '' : ' ' + t('off_plan_note')));
+  for (const e of cr.slice(-3)) pendingToasts.push(t('credit', e.p, e.t === 'hw' ? t('hw_label') : e.t === 'fq' ? t('fq_label') : e.t === 'lq' ? `${e.k} · ${t('lt_label')}` : e.t === 'pal' ? `${e.k} · ${t('ad_p' + e.n)}` : e.t === 'ls' ? `${e.k}-CC · ${t('ls_n', e.n + 1)}` : e.k + (e.t === 'cc' || e.t === 'ccr' ? '-CC' : '-Rev')) + (e.planned ? '' : ' ' + t('off_plan_note')));
   const xr = expResolve(); if (xr) pendingToasts.push(t('exp_toast', L(zoneById(xr.z).name), xr.F) + (xr.find ? ' · ' + t('exp_find', L((COLL[xr.find] || BEST[xr.find]).name)) : ''));
   const c0 = Object.keys(G.coll).length; collWorld(); if (Object.keys(G.coll).length > c0) pendingToasts.push(t('coll_new'));
   for (const m of msCheck()) pendingToasts.push(founding() ? t('ms_done_q', t(m.k === 'read' ? 'ms_read' : 'ms_fq')) : t('ms_done_toast', MS_NEC, t(m.k === 'read' ? 'ms_read' : 'ms_fq')));
@@ -460,7 +463,7 @@ async function unlock(pass) {
     S.key = key; S.idx = idx;
     S.st.k = b64(new Uint8Array(await crypto.subtle.exportKey('raw', key))); S.st.built = meta.built; save();
     if (typeof dropMerge === 'function') await dropMerge();          // cours déposés par la tâche du matin
-    S.busy = false; S.view = 'colony'; render(); fetchAll();
+    S.busy = false; S.view = 'colony'; render(); fetchAll(); liveSync(meta).then(() => adReady()).then(() => render());
   } catch (e) {
     S.busy = false;
     S.lockErr = e.message === 'pass' ? t('bad_pass') : navigator.onLine ? t('cant_open') : t('first_net');
@@ -477,12 +480,14 @@ async function openIndex() {
     else S.err = t('not_here');
   }
   render();
-  if (S.idx) { checkUpdate(); fetchAll(); }
+  if (S.idx) { checkUpdate(); fetchAll(); adReady().then(() => { if (S.view !== 'read') render(); jrSend(); }); }
 }
 async function checkUpdate(manual) {
   if (!navigator.onLine || !S.key) { if (manual) toast(t('no_net')); return; }
+  S.chkAt = Date.now();
   try {
     const meta = await getJSON('data/meta.json');
+    liveSync(meta).then(ch => { if (ch && S.view !== 'read') render(); });                            // formulations et mot du matin (adapt.js)
     if (meta.built !== S.st.built || manual) {
       const idx = await getEnc('data/index.enc');
       const changed = meta.built !== S.st.built;
@@ -653,7 +658,7 @@ function homeView() {
   const inst = S.inst && !matchMedia('(display-mode: standalone)').matches ? `<div class="banner"><b>${t('install')}</b><button class="btn small primary" data-act="install">${t('install_btn')}</button></div>` : '';
   const dl = S.dl ? `<div class="banner"><b>${t('dl_prog')}<span id="dl">${S.dl.n} / ${S.dl.of}</span></b></div>`
     : !allHere() ? `<div class="banner"><b>${navigator.onLine ? t('dl_miss') : t('dl_miss_off')}</b>${navigator.onLine ? `<button class="btn small" data-act="fetch">${t('dl_btn')}</button>` : ''}</div>` : '';
-  return hdr(t('nav_today'), j > 0 ? `<p class="sub">${t('countdown', j)}</p>` : '') + `<main>${remindersCard()}${inst}${dl}
+  return hdr(t('nav_today'), j > 0 ? `<p class="sub">${t('countdown', j)}</p>` : '') + `<main>${liveCard()}${remindersCard()}${jrInvite()}${inst}${dl}
     <section class="card"><h2>${t('mission')}</h2><p class="muted small">${esc(capF(dateLong(today())))} · ${t('wk_' + (today() < V2_FROM ? weekType(today()) : dayKind(today()) === 'holiday' && weekType(today()) !== 'vacances' ? 'ferie' : weekType(today())))}${m.items.length ? ` · ${done} / ${m.items.length} · ${m.min} min` : ''}</p>
       ${m.items.length ? `<div class="prog"><i style="width:${Math.round(100 * done / m.items.length)}%"></i></div>` : ''}${items}${extra}${eng}
       ${m.items.length && done === m.items.length ? `<p class="small" style="margin:10px 0 0">${t('mission_done')}</p>` : ''}</section>
@@ -673,11 +678,12 @@ function coursesView() {
   } else {
     body = S.idx.mats.map(mt => {
       const cs = S.idx.courses.filter(c => c.mat === mt); if (!cs.length) return '';
-      return `<div class="mat"><i style="background:${cs[0].color}"></i>${esc(mt)}</div>` + cs.map(c => `<div class="card crs"><div class="t"><b>${esc(c.key)}</b><span>${esc(c.title)}</span><span>${esc(statusLine(c, st))}</span></div>
+      return `<div class="mat"><i style="background:${cs[0].color}"></i>${esc(mt)}</div>` + cs.map(c => `<div class="card crs"><div class="t"><b>${esc(c.key)}${c.nq && st.read[c.key] ? ' ' + palChip(adStat(c.key)) : ''}</b><span>${esc(c.title)}</span><span>${esc(statusLine(c, st))}</span></div>
         <div class="acts"><button class="btn small" data-act="open" data-id="${c.id}" data-k="cc">${t('btn_course')}</button><button class="btn small" data-act="open" data-id="${c.id}" data-k="rev">${t('btn_sheet')}</button>${sdBtn(c, st)}</div></div>`).join('');
     }).join('');
   }
-  return hdr(t('nav_courses'), `<p class="sub">${t('courses_sub')}</p>`) + `<main><input class="search" type="search" placeholder="${esc(t('search_ph'))}" value="${esc(S.q)}" data-in="search" autocomplete="off">${body}</main>`;
+ const lv = !S.res && adRead().length ? `<section class="card">${levelLine()}<button class="btn wide" data-act="levels">${t('nv_open')}</button></section>` : '';
+  return hdr(t('nav_courses'), `<p class="sub">${t('courses_sub')}</p>`) + `<main><input class="search" type="search" placeholder="${esc(t('search_ph'))}" value="${esc(S.q)}" data-in="search" autocomplete="off">${lv}${body}</main>`;
 }
 function readerView() {
   const R = S.reader, c = course(R.id), st = effective(), td = today();
@@ -1055,10 +1061,12 @@ function moreView() {
       <button class="entry" data-act="journal"><span class="pl">${t('journal')}</span><b>${QUESTS.filter(q => G.q.done[q.id]).length}/${QUESTS.length}</b><i>${t('chapter1')}</i></button>` : ''}
       ${G ? `<button class="entry" data-act="sudden"><span class="pl">${t('sd_t')}</span><b>${sdAvail().length}</b><i>${t('sd_sub')}</i></button>` : ''}
       <button class="entry" data-act="flash" data-k="x"><span class="pl">⚡ ${t('fq_t')}</span><b>${S.st.log.filter(a => a.t === 'fq' && a.d === today()).length}</b><i>${t('fq_menu')}</i></button>
+      <button class="entry" data-act="levels"><span class="pl">${t('nv_t')}</span><b>${adRead().length}</b><i>${t('nv_menu')}</i></button>
       <button class="entry" data-act="listen"><span class="pl">🎧 ${t('au_t')}</span><b>${S.idx ? S.idx.courses.length : ''}</b><i>${t('au_menu')}</i></button>
       <button class="entry" data-act="hwlist"><span class="pl">${t('hw_t')}</span><b>${hwList().filter(h => !hwEnded(h.id)).length}</b><i>${t('hw_sub2')}</i></button></div>
     ${S.showHw ? hwCard() : ''}
     ${ideasCard()}
+    ${S.st.k ? jrCard() : ''}
     ${typeof bkCard === 'function' && S.st.k ? bkCard() : ''}
     <section class="card"><h2>${t('settings')}</h2>
       <p class="small">${t('language')}</p><div class="seg"><button class="btn small ${lang() === 'en' ? 'primary' : ''}" data-act="setlang" data-v="en">English</button><button class="btn small ${lang() === 'fr' ? 'primary' : ''}" data-act="setlang" data-v="fr">Français</button></div>
@@ -1166,6 +1174,7 @@ document.addEventListener('click', async e => {
   const a = el.dataset.act;
   if (typeof auAct === 'function' && a.startsWith('au') && auAct(a, el)) return;
   if (typeof bkAct === 'function' && ['bkdl', 'bkok', 'bkno', 'ghon', 'ghnow', 'ghget', 'ghoff'].includes(a)) { if (a !== 'ghoff') S.conf = ''; bkAct(a, el); return; }
+  if (a.startsWith('jr')) { if (a !== 'jroff') S.conf = ''; jrAct(a); return; }
   if (!['sent', 'lock', 'letsgo', 'hwend', 'idea_del', 'mine_del', 'refound', 'reloc', 'herdstop'].includes(a)) S.conf = '';
   if (a === 'nav') { if (S.over) { S.over = null; renderOver(); } closeSheet(); S.view = el.dataset.v; S.reader = null; S.res = S.view === 'courses' ? S.res : null; gameUpdate(); render(); window.scrollTo(0, 0); }
   else if (a === 'open') { if (S.over) { S.over = null; renderOver(); } openDoc(el.dataset.id, el.dataset.k, el.dataset.hl ? S.q.trim() : '', el.dataset.ls); }
@@ -1185,6 +1194,8 @@ document.addEventListener('click', async e => {
   else if (a === 'flash') fqOpen(el.dataset.k);
   else if (a === 'fqans') fqAnswer(Number(el.dataset.j));
   else if (a === 'fqnext') fqNext();
+  else if (a === 'levels') openLevels();
+  else if (a === 'mycard') openMycard(el.dataset.id);
   else if (a === 'back') history.back();
   else if (a === 'done') act(el.dataset.t, el.dataset.key);
   else if (a === 'hwlist') { S.showHw = !S.showHw; render(); }
@@ -1375,12 +1386,13 @@ window.addEventListener('popstate', () => {
   if (S.sheet) { closeSheet(); return; }
   if (S.view === 'read') closeDoc();
 });
-window.addEventListener('online', () => { render(); if (S.idx) { checkUpdate(); fetchAll(); } });
+window.addEventListener('online', () => { render(); if (S.idx) { checkUpdate(); fetchAll(); jrSend(); } });
 window.addEventListener('offline', () => render());
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); S.inst = e; if (S.idx && S.view === 'home') render(); });
 window.addEventListener('resize', () => { if (S.view === 'colony') { Scene.resize(); } });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyPrefs());
-document.addEventListener('visibilitychange', () => { if (!document.hidden && S.idx) { gameUpdate(); render(); } });
+/* l'appli reste ouverte plusieurs jours en arrière-plan : au retour, on cherche aussi les questions et les cours du matin */
+document.addEventListener('visibilitychange', () => { if (document.hidden || !S.idx) return; gameUpdate(); render(); if (Date.now() - (S.chkAt || 0) > 18e5 && !busyNow()) checkUpdate(); });
 setInterval(() => { if (S.view === 'colony') liveTick(); }, 1000);
 setInterval(() => { if (S.idx && G && !document.hidden) { gameUpdate(); if (S.view === 'colony' && !S.over) refreshColony(); } }, 60000);
 

@@ -5,7 +5,8 @@
    meilleure combattante ; chaque erreur blesse ou tue une fourmi nommée. Sans le joueur, les gardes se battent seules, comme
    avant. Une colonne de fourmis ou une araignée se règle deux heures après son arrivée, pour laisser le temps de venir. */
 
-const DEF = {n: 5, hit: 0.15, min: 0.1, wait: 2, heal: 48, lv: [1, 1, 2, 2, 3], lvBig: [1, 2, 2, 3, 3], spider: 3};
+/* lv : écart au niveau de travail du cours (adapt.js), de 1 à 4 ; une grande attaque pose des questions plus dures */
+const DEF = {n: 5, hit: 0.15, min: 0.1, wait: 2, heal: 48, lv: [-1, -1, 0, 0, 0], lvBig: [-1, 0, 0, 1, 1], spider: 3};
 const DEF_K = ['raid', 'spider'];
 const defLed = e => DEF_K.includes(e.k);                       // attaque dont on peut prendre la tête
 const defHour = e => e.h + (defLed(e) ? DEF.wait : 0);         // heure où elle se règle toute seule (wTick)
@@ -51,24 +52,22 @@ async function defPool(keys) {
   const pool = [];
   for (const k of keys) {
     const c = byKey(k); if (!c) continue;
-    let body; try { body = await text(c); } catch (err) { continue; }
-    (body.quiz || []).forEach((q, i) => pool.push({id: k + '|' + i, key: k, q: q.q, lv: q.lv, ex: q.ex, a: q.a}));
+    let body; try { body = await text(c); await adReady(); } catch (err) { continue; }
+    pool.push(...bank(c, body));
   }
   /* aucun cours lu : les questions des Field Notes */
   if (!pool.length) for (const l of LESSONS) l.q.forEach((q, i) => pool.push({id: 'fn|' + l.id + '|' + i, key: '', q: q.q, lv: 1 + i % 3, ex: '', a: [q.a[q.c]].concat(q.a.filter((_, j) => j !== q.c))}));
   return pool;
 }
-/* une question par niveau demandé : les cours se relaient, les questions déjà ratées reviennent d'abord, puis les moins vues */
+/* une question par niveau demandé : les cours se relaient ; dans chacun, l'écart à refaire d'abord, puis le niveau de Matt */
 function defPick(pool, e, seed) {
-  const seen = S.st.fqs || {}, miss = S.st.miss || {}, out = [], per = {};
-  (e.big ? DEF.lvBig : DEF.lv).forEach((lv, i) => {
-    const c = shuffled(pool.filter(q => !out.includes(q)), seed + i).map(o => o.a);
-    c.sort((x, y) => Math.abs(x.lv - lv) - Math.abs(y.lv - lv) || (per[x.key] || 0) - (per[y.key] || 0) || (miss[y.id] ? 1 : 0) - (miss[x.id] ? 1 : 0) || (seen[x.id] || '').localeCompare(seen[y.id] || ''));
+  const out = [], per = {}, W = {}, w = k => k ? W[k] || (W[k] = adStat(k).W) : 2;
+  (e.big ? DEF.lvBig : DEF.lv).forEach((o, i) => {
+    const c = adSort(pool.filter(q => !out.includes(q)), q => Math.max(1, Math.min(4, w(q.key) + o)), seed + i).sort((x, y) => (per[x.key] || 0) - (per[y.key] || 0));
     if (c[0]) { out.push(c[0]); per[c[0].key] = (per[c[0].key] || 0) + 1; }
   });
   return out;
 }
-const defAsk = (q, seed) => { const o = shuffled(q.a.map((x, j) => ({x, ok: j === 0})), seed + q.id); return {id: q.id, key: q.key, q: q.q, lv: q.lv, ex: q.ex, opts: o.map(y => y.a.x), good: o.findIndex(y => y.a.ok)}; };
 
 /* ---------- déroulement ---------- */
 async function openDefend() {
@@ -81,23 +80,21 @@ async function openDefend() {
     const pool = await defPool([...new Set(T.ids.filter(x => !x.startsWith('fn|')).map(x => x.split('|')[0]))]);
     qs = T.ids.map(id => pool.find(q => q.id === id)).filter(Boolean);
   }
-  if (!T || qs.length !== T.ids.length) { qs = defPick(await defPool(K.keys), e, seed); if (T) T.ids = qs.map(q => q.id); }
+  if (!T || qs.length !== T.ids.length) { qs = defPick(await defPool(K.keys), e, seed); if (T) { T.ids = qs.map(q => q.id); delete T.fs; } }
   if (S.over !== P) return;
-  P.qs = qs.map(q => defAsk(q, seed)); P.due = K.due; P.keys = [...new Set(qs.map(q => q.key).filter(Boolean))]; P.busy = false;
+  P.qs = qs.map((q, i) => adAsk(q, seed, T && T.fs && T.fs[i])); P.due = K.due; P.keys = [...new Set(qs.map(q => q.key).filter(Boolean))]; P.busy = false;
   if (T && T.i > 0) P.phase = 'q';
   DScene.reset(e, T); renderOver();
 }
 function defGo() {
   const P = S.over; if (!P || P.kind !== 'defend' || P.busy || !P.qs.length || P.e.done) return;
-  if (!G.th.def) G.th.def = {d: G.th.day, k: P.e.k, big: !!P.e.big, ids: P.qs.map(q => q.id), i: 0, ok: 0, hit: 0, P: 0, w0: workers(), log: []};
+  if (!G.th.def) G.th.def = {d: G.th.day, k: P.e.k, big: !!P.e.big, ids: P.qs.map(q => q.id), fs: P.qs.map(q => q.f), i: 0, ok: 0, hit: 0, P: 0, w0: workers(), log: []};
   P.T = G.th.def; P.phase = 'q'; gSave(); renderOver(); overTop();
 }
 function defAnswer(j) {
   const P = S.over, T = P && P.T; if (!P || P.kind !== 'defend' || P.phase !== 'q' || !T) return;
   if (!G.th.def || P.e.done) return defClose();                 // l'heure est passée : les gardes ont fini sans toi
-  const q = P.qs[T.i], now = gNow(); P.ans = j; P.ok = j === q.good; P.n = T.i;
-  (S.st.fqs = S.st.fqs || {})[q.id] = today(); S.st.miss = S.st.miss || {};
-  if (!q.id.startsWith('fn|')) qNote(q.id, q.key, q.lv, P.ok); else if (P.ok) delete S.st.miss[q.id]; else S.st.miss[q.id] = today();
+  const q = P.qs[T.i], now = gNow(); P.ans = j; P.ok = qDone(q, j, 'd'); P.n = T.i;
   if (P.ok) defStrike(P.e, T, q, now); else defHit(P.e, T, now);
   T.i++; P.phase = 'fb'; save(); gSave();
   renderOver(); DScene.play(T.log[T.log.length - 1], P.e, T);
@@ -130,7 +127,7 @@ function defClose() {
   if (!P.e.done) { P.e.done = true; resolveThreat(P.e, now, T); G.th.def = null; }
   P.rep = (G.th.rep || []).find(r => r.k === P.e.k) || null; P.phase = 'end';
   if (P.rep) P.rep.seen = 1;                                     // déjà lu ici : la carte des menaces ne le répète pas
-  gSave(); gameUpdate(); renderOver(); overTop(); DScene.end(P.rep ? P.rep.out : 'held', P.e, T);
+  gSave(); gameUpdate(); renderOver(); overTop(); DScene.end(P.rep ? P.rep.out : 'held', P.e, T); jrSend();
 }
 
 /* ---------- vues ---------- */
@@ -172,20 +169,20 @@ function pageDefend() {
   }
   if (P.phase === 'end') {
     const r = P.rep || {out: 'held', loss: {}, gain: {}}, hurt = T.log.filter(x => !x.ok && x.id && !x.dead).map(x => x.id), miss = P.qs.filter((q, i) => T.log[i] && !T.log[i].ok);
-    const dead = r.fallen || T.log.filter(x => x.dead).map(x => x.id), cid = k => (byKey(k) || {}).id;
+    const dead = r.fallen || T.log.filter(x => x.dead).map(x => x.id);
     const hurt2 = [...new Set(hurt)].filter(id => !dead.includes(id));
     return head + `<h1>${t('df_end_' + (e.k === 'spider' ? 's_' : '') + r.out)}</h1>${scene}
       <p class="result ${r.out === 'won' ? 'ok' : r.out === 'held' ? '' : 'ko'}"><b>${t('df_score', T.ok, P.qs.length)}</b>${T.P ? ` · ${t('df_P', T.P)}` : ''}${r.gain && r.gain.F ? ` · ${t('df_F', r.gain.F)}` : ''}</p>
       ${dead.length ? `<p>${t('df_fallen')} ${antBtns(dead)}</p>` : ''}${hurt2.length ? `<p>${t('df_hurtl')} ${antBtns(hurt2)}</p>` : ''}${!dead.length && !hurt2.length ? `<p>${t('df_noloss')}</p>` : ''}
       ${r.loss && (r.loss.br || r.loss.F) ? `<p class="small">${[r.loss.br ? t('df_l_br', r.loss.br) : '', r.loss.F ? t('df_l_F', r.loss.F) : ''].filter(Boolean).join(' · ')}</p>` : ''}
-      ${miss.length ? `<h3>${t('df_review')}</h3><ul class="dfrev">${miss.map(q => `<li><b>${esc(q.q)}</b><span>${esc(q.opts[q.good])}</span>${q.ex ? `<i>${esc(q.ex)}</i>` : ''}${cid(q.key) ? `<button class="btn small" data-act="open" data-id="${cid(q.key)}" data-k="rev">${t('df_open', esc(q.key))}</button>` : ''}</li>`).join('')}</ul>` : ''}
+      ${badList(miss)}
       <button class="btn primary wide" data-act="closeover">${t('continue')}</button>`;
   }
-  const fb = P.phase === 'fb', i = fb ? P.n : T.i, q = P.qs[i], x = fb ? T.log[T.log.length - 1] : null, stars = '★'.repeat(q.lv) + '☆'.repeat(3 - q.lv);
+  const fb = P.phase === 'fb', i = fb ? P.n : T.i, q = P.qs[i], x = fb ? T.log[T.log.length - 1] : null, stars = lvStars(q.lv); if (!fb) qSeen(q.id);
   const blow = !x ? '' : x.ok ? (e.k === 'spider' ? t('df_hit_s', x.id ? antBtn(x.id) : esc(G.name)) : t('df_hit', x.id ? antBtn(x.id) : esc(G.name), x.p)) : x.id ? t(x.dead ? 'df_dead' : 'df_hurt', antBtn(x.id)) : '';
   return head + `${scene}${defBar(e, defForces(e, T))}<div class="sdbar"><span>${t('sd_q', i + 1, P.qs.length)} · ${stars}</span><span>${esc(q.key)}</span></div>
-    <div class="q"><p><b>${esc(q.q)}</b></p><div class="opts">${q.opts.map((o, j) => `<button class="opt ${fb ? (j === q.good ? 'ok' : j === P.ans ? 'ko' : '') : ''}" data-act="dfans" data-j="${j}" ${fb ? 'disabled' : ''}>${esc(o)}</button>`).join('')}</div></div>
-    ${fb ? `<p class="result ${P.ok ? 'ok' : 'ko'}"><b>${P.ok ? t('df_right') : t('df_wrong')}</b> ${blow}${P.ok ? '' : '<br>' + t('sd_good', esc(q.opts[q.good]))}${q.ex ? '<br><span class="small">' + esc(q.ex) + '</span>' : ''}</p>
+    <div class="q">${adHead(q)}<p><b>${esc(q.q)}</b></p><div class="opts">${q.opts.map((o, j) => `<button class="opt ${fb ? (j === q.good ? 'ok' : j === P.ans ? 'ko' : '') : ''}" data-act="dfans" data-j="${j}" ${fb ? 'disabled' : ''}>${esc(o)}</button>`).join('')}</div></div>
+    ${fb ? `<p class="result ${P.ok ? 'ok' : 'ko'}"><b>${P.ok ? t('df_right') : t('df_wrong')}</b> ${blow}${P.ok ? '' : '<br>' + t('sd_good', esc(q.opts[q.good]))}${q.ex ? '<br><span class="small">' + esc(q.ex) + '</span>' : ''}</p>${adFoot(q)}
       <button class="btn primary wide" data-act="dfnext">${T.i < P.qs.length ? t('sd_next') : t('df_finish')}</button>` : ''}`;
 }
 
