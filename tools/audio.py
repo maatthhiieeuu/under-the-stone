@@ -8,6 +8,7 @@
 - Les sources viennent de src/sources.enc (texte des cours) ; le script anglais d'un cours est son champ « en ».
 
 Usage : SP_PASS=… PIPER_VOICES=<dossier des voix> python3 tools/audio.py [--jobs 2] [--only clé,clé]
+        SP_PASS=… python3 tools/audio.py --liste      cours dont l'audio ne lit plus le texte actuel (n'écrit rien)
 """
 import os, sys, json, re, hashlib, secrets, subprocess, tempfile, html as H
 from html.parser import HTMLParser
@@ -124,7 +125,7 @@ def main():
     args = sys.argv[1:]
     jobs = int(args[args.index('--jobs') + 1]) if '--jobs' in args else 2
     only = set(args[args.index('--only') + 1].split(',')) if '--only' in args else None
-    vdir = os.environ.get('PIPER_VOICES') or sys.exit('Variable PIPER_VOICES manquante (dossier des voix Piper).')
+    vdir = os.environ.get('PIPER_VOICES') or '--liste' in args or sys.exit('Variable PIPER_VOICES manquante (dossier des voix Piper).')
     key, meta = get_key()
     src = unseal(key, open(SRC, 'rb').read())
     enp = os.path.join(os.path.dirname(SRC), 'en.enc')         # épisodes en anglais simple, chiffrés : {clé du cours: texte}
@@ -151,6 +152,10 @@ def main():
             if not (have and have.get('h') == h and os.path.exists(os.path.join(ADIR, have['f']))):
                 work.append((cid, 'en', 0, tx, h))
     print(f'{len(work)} fichier(s) audio à produire')
+    if '--liste' in args:
+        for cid in dict.fromkeys(w[0] for w in work):
+            L = [w for w in work if w[0] == cid]; print(f"  {cid} : {', '.join('anglais' if w[1] == 'en' else f'leçon {w[2] + 1}' for w in L)} (environ {sum(len(w[3].split()) for w in L) // 150} min)")
+        return
 
     def one(w):
         cid, lg, n, tx, h = w
