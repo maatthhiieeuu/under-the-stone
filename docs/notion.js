@@ -29,7 +29,7 @@ function noNote(q, ok, ctx) {
   const N = S.st.no || (S.st.no = {}), id = q.key + '|' + q.no, r = N[id] || (N[id] = {s: 0, e: 0, D: []}), d = today();
   if (ctx === 'c') { if (ok) r.c = d; return; }
   if (ok) { r.s++; if (!r.D.includes(d)) r.D = r.D.concat(d).slice(-6); }
-  else { r.s = 0; r.e++; r.D = []; r.w = {d, q: String(q.q).slice(0, 220), m: String(q.mine || '').slice(0, 160), g: String(q.opts ? q.opts[q.good] : '').slice(0, 220)}; }
+  else { r.s = 0; r.e++; r.D = []; r.w = {d, i: q.id, q: String(q.q).slice(0, 220), m: String(q.mine || '').slice(0, 160), g: String(q.opts ? q.opts[q.good] : '').slice(0, 220)}; }
   r.d = d;
 }
 /* premier lancement : les réponses déjà données sont rangées par notion */
@@ -45,11 +45,23 @@ async function noMigrate() {
       const h = F[id], q = Q.find(x => x.id === id), i = q && q.no ? k + '|' + q.no : ''; if (!i || !(h.r >= 0) || N[i]) continue;
       const r = T[i] || (T[i] = {s: 0, e: 0, D: []}); r.d = h.d; r.e += h.x || 0;
       if (h.r) { if (!r.w || h.d > r.w.d) { r.s++; if (!r.D.includes(h.d)) r.D.push(h.d); } }
-      else { const f = q.dr ? null : adForms(q).find(x => x.k === h.pf) || adForms(q)[0]; r.s = 0; r.D = []; r.w = {d: h.xd || h.d, q: f ? f.q : q.q, m: f && h.p > 0 ? f.a[h.p] || '' : '', g: f ? f.a[0] : ''}; }
+      else { const f = q.dr ? null : adForms(q).find(x => x.k === h.pf) || adForms(q)[0]; r.s = 0; r.D = []; r.w = {d: h.xd || h.d, i: id, q: f ? f.q : q.q, m: f && h.p > 0 ? f.a[h.p] || '' : '', g: f ? f.a[0] : ''}; }
     }
     Object.assign(N, T);
   }
   S.st.no = N; if (!miss) S.st.nov = 1; save();
+}
+/* un matin, une question peut être rattachée à une notion plus juste : l'erreur ouverte la suit */
+async function noRelink() {
+  const N = S.st.no || {}; let n = 0;
+  for (const id of Object.keys(N)) {
+    const r = N[id], w = r.w, [key, no] = id.split('|'), c = byKey(key); if (r.s || !w || !c) continue;
+    let b; try { b = await text(c); } catch (e) { continue; } if (!b.cards) continue;
+    const q = bank(c, b).find(x => w.i ? x.id === w.i : !x.dr && (x.q.slice(0, 220) === w.q || adForms(x).some(f => f.q.slice(0, 220) === w.q))), to = q ? q.no : b.cards.some(x => x.id === no) ? no : '';
+    if (to === no) continue;
+    const at = key + '|' + to; if (to && (!N[at] || (N[at].d || '') <= (r.d || ''))) N[at] = r; delete N[id]; n++;
+  }
+  if (n) save();
 }
 
 /* ---------- exercices de schéma et de définition : une infinité de questions tirées des petites fiches ----------
@@ -266,7 +278,7 @@ function adaptCc(c, body, html, li, plain) {
   /* un tableau large se lit mal sur un téléphone : chaque ligne y devient une petite fiche (style.css, .stk) */
   root.querySelectorAll('table').forEach(tb => {
     const H = [...tb.querySelectorAll('thead th')].map(x => x.textContent.trim()), R = [...tb.querySelectorAll('tbody tr')], len = R.reduce((n, r) => n + r.textContent.length, 0) / Math.max(1, R.length);
-    if (H.length > 3 || (H.length === 3 && len > 85)) { tb.classList.add('stk'); R.forEach(r => [...r.children].forEach((d, i) => { if (i && H[i]) d.dataset.l = H[i]; })); }
+    if (H.length > 3 || (H.length === 3 && len > 85)) { tb.classList.add('stk'); const num = R.every(r => r.children[0] && r.children[0].textContent.trim().length < 4); if (num) tb.classList.add('num'); R.forEach(r => [...r.children].forEach((d, i) => { if (i > (num ? 1 : 0) && H[i]) d.dataset.l = H[i]; })); }
     const w = document.createElement('div'); w.className = 'tw'; tb.parentNode.insertBefore(w, tb); w.appendChild(tb);
   });
   const wc = n => (n.textContent.match(/[\wÀ-ÿ]+/g) || []).length; let words = 0;

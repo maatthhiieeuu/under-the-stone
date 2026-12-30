@@ -43,7 +43,7 @@ const adReady = () => AD_P || (AD_P = (async () => {
   await adMigrate(); await liveSync();
   /* tout premier lancement en ligne : la première série attend les formulations, 4 secondes au plus */
   if (!LIVE.v && navigator.onLine !== false) await Promise.race([getJSON('data/meta.json').then(liveSync).catch(() => 0), sleep(4000)]);
-  await noMigrate();
+  await noMigrate(); await noRelink();
 })());
 /* jusqu'à la 3.2, seule la date était gardée par question. Résultats connus depuis la 3.1 (28/12/2026) : avant, on ne sait pas (−1) */
 async function adMigrate() {

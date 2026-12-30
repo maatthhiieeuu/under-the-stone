@@ -73,7 +73,7 @@ def superflu(md):
 # Une phrase se comprend à la première lecture : 35 mots au plus, et jamais de discussion sur les sources dans le texte à lire
 # (« le support dit… », « l'enseignant a précisé… », « tel auteur retient une autre date… ») : elle va dans le volet des sources.
 MOTS_MAX = 35
-DEDANS = re.compile(r"\b([Ll]e|[Dd]u|[Aa]u|[Cc]e) support(?! papier| écrit| de communication| de formation)\b|\b[Ll]’(enseignant|intervenant|animateur du cours)e?\b|\b([Ll]e|[Dd]u) formateur\b|\b[Ll]a formatrice\b|\b([Ll]a|[Cc]ette|[Dd]e la) séance\b|\b[Ee]n séance\b|\b([Cc]it|[Vv]|[Pp]résent|[Dd]iscut|[Mm]ontr)(é|u|és|us|ée|ue|ées|ues) en cours\b|\bnotes de cours\b|\bdans tes notes\b")
+DEDANS = re.compile(r"\b([Ll]e|[Dd]u|[Aa]u|[Cc]e) support(?! papier| écrit| de communication| de formation)\b|\b[Ll]’(enseignant|intervenant|animateur du cours)e?\b|\b([Ll]e|[Dd]u) formateur\b|\b[Ll]a formatrice\b|\b([Ll]a|[Cc]ette|[Dd]e la) séance\b|\b[Ee]n séance\b|\b([Cc]it|[Vv]|[Pp]résent|[Dd]iscut|[Mm]ontr)(é|u|és|us|ée|ue|ées|ues) en cours\b|\bnotes de cours\b|\b[Tt]es notes\b|\b[Ll]es notes (classent|donnent|distinguent|citent|disent|parlent|rangent)\b|\b[Ll]e diaporama (parle|montre|range|donne|insiste|conseille|cite|dit)\b|\b[Ll]a diapositive (du|montre|range|dit)\b")
 
 # questions : on interroge sur le métier, jamais sur « ce que dit la fiche »
 BAVARD = re.compile(r"\b(selon|d’après|dans|de|par|que) (la fiche|cette fiche|le cours|ce cours|le support)\b(?! (de|processus))|\b(la fiche|le cours|le support) (te |le |la |l’)?(dit|distingue|précise|demande|insiste|prévoit|recommande|propose|définit|cite|conseille|oppose|oppose)|\brepères? du cours\b|\bcarte du cours\b|\bla fiche (dit|distingue|précise)-t-elle|citée? dans la fiche", re.I)
