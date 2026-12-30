@@ -15,6 +15,14 @@ FIGS = ('wheel', 'pyramid', 'stairs', 'rings', 'venn', 'matrix', 'tri', 'fish', 
 STOP = set('dans avec pour cette quel quelle quels quelles sont plus moins elle elles leur leurs entre comme sans tout tous toute toutes être fait faire doit peut deux trois quatre cinq nous vous votre notre celui celle ceux aussi alors donc mais encore après avant selon chaque même autre autres dont lors vers sous une des les par sur est aux qui que pas ses son'.split())
 
 
+FACILE = re.compile(r'^(publicité|slogan|logo\b|paie$|météo|vestiaire|facturation|factures?$|hasard|immobilier|recette)', re.I)     # hors sujet : la bonne réponse se devine
+
+
+def faciles(k, fiche):
+    """étiquettes fausses qu'on écarte sans connaître le cours (« slogan » reste du métier en Communication)"""
+    return [f"{c['title']} : {x}" for c in fiche['cards'] for x in c.get('x') or [] if FACILE.match(x) and not (k.startswith('Communication') and x.lower().startswith(('slogan', 'publicité')))]
+
+
 def toks(t):
     t = re.sub(r'[*=]', '', (t or '').lower())
     return [w[:7] for w in re.findall(r'[a-zà-ÿœ0-9]{3,}', t) if w not in STOP]

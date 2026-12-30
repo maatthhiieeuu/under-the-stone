@@ -101,7 +101,8 @@ def add(md_path, fiche_path, en_path=None, voices=None):
     first = md.split('\n', 1)[0]
     assert first.startswith('# ') and key in first, f'la 1re ligne du cours doit être « # {key} · Titre »'
     bad = check_fiche(fiche) + ['passage superflu dans le cours, à retirer (règle « lecture utile ») : ' + x for x in render.superflu(md)] \
-        + [f'phrase à reprendre dans le cours ({a}) : {b}' for a, b in render.lourd(md)] + ['fiche sans question ni exercice : ' + x for x in notions.bare(notions.link(md, fiche))]
+        + [f'phrase à reprendre dans le cours ({a}) : {b}' for a, b in render.lourd(md)] + ['fiche sans question ni exercice : ' + x for x in notions.bare(notions.link(md, fiche))] \
+        + ['étiquette fausse trop facile à écarter, prendre un mot du même domaine : ' + x for x in notions.faciles(key, fiche)]
     if bad:
         sys.exit('Fiche hors du format court, rien n\'est déposé :\n- ' + '\n- '.join(bad) + '\nCorrige la fiche (règle 6 de la tâche du matin), puis relance.')
     en = open(en_path, encoding='utf-8').read().strip() if en_path else None

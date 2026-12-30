@@ -161,6 +161,7 @@ def cmd_lint(key, meta, a):
     for c in src(key)['courses']:
         if a and c['key'] not in a: continue
         L = render.lourd(c['md']); n += len(L); print(f"{c['key']} : {len(L)} phrase(s) à reprendre")
+        F = notions.faciles(c['key'], c['fiche']); n += len(F); print('\n'.join('- étiquette fausse trop facile : ' + x for x in F), end='\n' if F else '')
         if a: print('\n'.join(f'- [{r}] {t}' for r, t in L))
     print('total', n)
 
