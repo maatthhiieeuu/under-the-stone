@@ -10,6 +10,7 @@ Commandes (mot de passe dans la variable SP_PASS) :
   live.py add FICHIER.txt       ajoute des formulations, des questions et des mots personnels à day.enc
   live.py card FICHIER.json     ajoute une petite fiche personnelle : {"k": cours, "t": titre, "one": phrase, "cards": [...]}
   live.py msg "français" ["anglais"]   mot du jour, affiché en tête d'Aujourd'hui (ce jour seulement)
+  live.py first COURS...        place ces cours en tête des premières lectures (sans argument : aucun)
   live.py drop ID FORME         retire une formulation ou une question ajoutée
   live.py show COURS [n...]     questions d'un cours, avec toutes leurs formulations
   live.py journal [ÉTAT.json]   lit le journal envoyé par l'appli : niveaux, écarts, réponses nouvelles, travail à faire
@@ -123,6 +124,7 @@ def put(d, B, X, name, other=None):
             if not e: L.append({'i': i, 'lv': x['lv'], 'ls': x['ls'], 'q': x['q'], 'a': x['a'], 'ex': x['ex'], 't': day()})
         else:
             id_ = f"{k}|{x['n']}"
+            if not x['n'].isdigit() and not any(v['i'] == x['n'] for src in (d, other or {}) for v in src.get('add', {}).get(k, [])): err.append(f'{w} : question ajoutée {x["n"]} inconnue'); continue
             if x['n'].isdigit():
                 if int(x['n']) >= len(B[k]): err.append(f'{w} : question {x["n"]} absente'); continue
                 d['o'][id_] = B[k][int(x['n'])]['q'][:40]
@@ -172,6 +174,14 @@ def cmd_card(key, meta, a):
 
 def cmd_msg(key, meta, a):
     d = load(key, 'day'); d['msg'] = {'d': day(), 'fr': typo(a[0]), **({'en': typo(a[1])} if len(a) > 1 else {})}; store(key, meta, 'day', d)
+
+
+def cmd_first(key, meta, a):
+    """cours à lire avant les autres (sans argument : plus aucun)"""
+    B, d = bank(key), load(key, 'day')
+    for k in a:
+        if k not in B: sys.exit('cours inconnu : ' + k)
+    d['first'] = a; store(key, meta, 'day', d)
 
 
 def cmd_drop(key, meta, a):

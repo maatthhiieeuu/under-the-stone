@@ -9,7 +9,7 @@
    Les formulations viennent de data/live (tools/live.py) : « base », écrite pour toute la banque, et « day », refaite chaque
    matin d'après le journal des réponses (journal.js). */
 const AD_NEED = [0, 3, 3, 3, 5], AD_PTS = [0, 1, 1, 2, 2], AD_GAIN = [0, 10, 15, 25];
-const LIVE = {o: {}, alt: {}, ex: {}, off: {}, note: {}, add: {}, cards: [], msg: null, v: null};
+const LIVE = {o: {}, alt: {}, ex: {}, off: {}, note: {}, add: {}, cards: [], msg: null, first: [], v: null};
 const famOf = id => (S.st.fam || {})[id] || null;
 const adBox = id => (S.st.box || {})[id] || null;
 
@@ -21,13 +21,16 @@ async function liveGet(w) {
   const d = {};
   for (const f of ['base', 'day']) if (w[f]) d[f] = await getEnc(`data/live/${f}.enc?v=${w[f]}`);
   for (const k of ['o', 'alt', 'ex', 'off', 'note', 'add']) LIVE[k] = {};
-  LIVE.cards = []; LIVE.msg = null;
+  LIVE.cards = []; LIVE.msg = null; LIVE.first = [];
   for (const f of ['base', 'day']) {
     const x = d[f]; if (!x) continue;
     for (const k of ['o', 'ex', 'off', 'note']) Object.assign(LIVE[k], x[k] || {});
     for (const k of ['alt', 'add']) for (const id in x[k] || {}) LIVE[k][id] = (LIVE[k][id] || []).concat(x[k][id]);
-    LIVE.cards = LIVE.cards.concat(x.cards || []); if (x.msg) LIVE.msg = x.msg;
+    LIVE.cards = LIVE.cards.concat(x.cards || []); if (x.msg) LIVE.msg = x.msg; if (x.first) LIVE.first = x.first;
   }
+  /* 3.3.2 : un cours mis en tête prend effet le jour même, tant que rien n'est encore fait aujourd'hui */
+  const fk = LIVE.first.join();
+  if (fk !== (S.st.fk || '')) { S.st.fk = fk; const d0 = today(); if (S.st.mis && S.st.mis[d0] && !S.st.log.some(a => a.d === d0)) delete S.st.mis[d0]; }
   LIVE.v = w; S.st.qv = w; save();
   try {
     const cache = await caches.open('sp-data'), keep = ['base', 'day'].map(f => `/data/live/${f}.enc?v=${w[f]}`);

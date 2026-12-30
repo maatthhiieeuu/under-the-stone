@@ -2,7 +2,7 @@
 /* Sous la pierre (Under the Stone) — l'appli de poche de Matt : ses cours du Master lisibles sans réseau,
    et la colonie de Camponotus cruentatus que ses révisions font vivre. Les cours sont chiffrés (AES-GCM) ;
    la clé reste dans le téléphone. Depuis la 2.2.7 (19/12/2026), Under the Stone est la seule appli : Sentinelles et l'univers d'Orsel sont supprimés. */
-const APP_V = '3.3.1';
+const APP_V = '3.3.2';
 
 /* ---------- outils ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -238,7 +238,8 @@ function buildPlan(days, st, from) {
     const started = unread.filter(c => Object.keys(lsd[c.key] || {}).length).sort((a, b) => order(a).localeCompare(order(b)) || a.key.localeCompare(b.key, 'fr'));
     if (cap - min >= MIN_LS + MIN_REV && (fresh.length && (school || readOK(D)) || unread.length && readOK(D))) {
       const budget = school ? cap - min - MIN_REV : Math.max(MIN_LS, Math.min(cap - min - MIN_REV, Math.round(cap * 2 / 3)));
-      const pickNext = () => { const u = unread.filter(c => !read[c.key]); const st2 = u.filter(c => Object.keys(lsd[c.key] || {}).length);
+      const pickNext = () => { const u = unread.filter(c => !read[c.key]); const p = LIVE.first.map(k => u.find(c => c.key === k)).find(Boolean); if (p) return p;
+        const st2 = u.filter(c => Object.keys(lsd[c.key] || {}).length);
         return st2.length ? st2.sort((a, b) => order(a).localeCompare(order(b)) || a.key.localeCompare(b.key, 'fr'))[0] : u.sort((a, b) => near(a) - near(b) || order(a).localeCompare(order(b)) || a.key.localeCompare(b.key, 'fr'))[0]; };
       let lm = 0, c = fresh.length ? fresh[0] : pickNext();
       /* un cours fini avant la fin du temps prévu : on entame le suivant si sa leçon tient dans le temps restant (pas les jours d'école) */
