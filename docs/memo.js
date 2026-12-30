@@ -6,7 +6,7 @@
    3. Avis de Matt sur chaque leçon et chaque fiche.
    4. Relevé : temps réellement passé, fonctions utilisées, réussite aux questions. Tout reste dans le téléphone ;
       Matt copie lui-même le bilan pour Claude. */
-const BOX_GAP = [1, 3, 7], LT_N = 3, LT_SKIP = 4, LT_REV = 5;
+const BOX_GAP = [1, 3, 7], LT_N = 5, LT_SKIP = 4;
 
 /* ---------- questions ratées : boîte de répétition ---------- */
 function qNote(id, key, lv, ok) {
@@ -17,26 +17,29 @@ function qNote(id, key, lv, ok) {
   if (!ok) { B[id] = {n: 0, due: addDays(d, BOX_GAP[0])}; return; }
   if (b && b.due <= d) { if (b.n + 1 >= BOX_GAP.length) delete B[id]; else B[id] = {n: b.n + 1, due: addDays(d, BOX_GAP[b.n + 1])}; }
 }
-const boxDue = () => { const d = today(); return Object.keys(S.st.box || {}).filter(id => S.st.box[id].due <= d && byKey(id.split('|')[0])); };
+const boxDue = () => { const d = today(); return Object.keys(S.st.box || {}).filter(id => S.st.box[id].due <= d && (byKey(id.split('|')[0]) || id.startsWith(CULT + '|'))); };
 
 /* ---------- tests courts : fin de leçon (after), « je connais déjà » (skip), rappel (rev) ---------- */
-const ltQs = (c, body, i) => bank(c, body).filter(q => q.ls === i);
+const ltQs = (c, body, i) => bank(c, body).filter(q => q.ls === i && !isSig(q));
+/* fin de leçon : une question par notion de la leçon, cinq au plus */
+const ltN = L => Math.min(L.length, LT_N, Math.max(3, new Set(L.map(q => q.no).filter(Boolean)).size));
 const ltCount = (c, i) => { const b = S.texts[c.id]; return b ? ltQs(c, b, i).length : 0; };
 const ltDone = (k, i) => S.st.log.find(a => a.t === 'lq' && a.k === k && a.n === i);
 const ltTried = (k, i, mode) => (S.st.lt || {})[mode + '|' + k + '|' + i] === today();
 async function ltOpen(id, i, mode) {
   const c = course(id); if (!c) return;
-  if (mode !== 'after' && ltTried(c.key, i, mode)) { toast(t('lt_once')); return; }
-  openOver('ltest', {id, key: c.key, i, mode, busy: true, k: 0, score: 0, bad: []});
+  if (mode === 'skip' && ltTried(c.key, i, mode)) { toast(t('lt_once')); return; }
+  const P0 = {id, key: c.key, i, mode, busy: true, k: 0, score: 0, bad: []};
+  if (S.over) { S.over = {kind: 'ltest', ...P0}; renderOver(); overTop(); } else openOver('ltest', P0);
   const P = S.over; let body; try { body = await text(c); await adReady(); } catch (e) { body = null; }
   if (S.over !== P) return;
   /* fin de leçon et rappel : au niveau du cours, écarts d'abord ; pour sauter une lecture : le plus difficile de la leçon */
   const seed = c.key + i + mode + today(), all = !body ? [] : mode === 'rev' ? bank(c, body) : ltQs(c, body, i), W = adStat(c.key).W;
-  const L = adTake(mode === 'skip' ? adSort(all, 4, seed).sort((a, b) => b.lv - a.lv) : adSort(all, W, seed), mode === 'after' ? LT_N : mode === 'skip' ? LT_SKIP : LT_REV, 3);
-  P.qs = L.sort((a, b) => a.lv - b.lv).map(q => adAsk(q, seed));
-  P.need = mode === 'skip' ? P.qs.length : mode === 'rev' ? Math.ceil(P.qs.length * 0.8) : 0;
+  const L = mode === 'rev' ? sfPick(all, W, seed + S.st.log.length) : adTake(mode === 'skip' ? adSort(all.filter(q => !q.dr), 4, seed).sort((a, b) => b.lv - a.lv) : adSort(all, W, seed), mode === 'after' ? ltN(all) : LT_SKIP, 3);
+  P.qs = L.sort((a, b) => a.lv - b.lv).map(q => adAsk(q, seed) || adAsk(all.find(x => x.no === q.no && !x.dr) || all.find(x => !x.dr) || q, seed)).filter(Boolean); P.pool = {[c.key]: all};
+  P.need = mode === 'skip' ? P.qs.length : 0;
   P.busy = false; P.phase = P.qs.length ? 'q' : 'none';
-  if (mode !== 'after' && P.qs.length) { const T = S.st.lt || (S.st.lt = {}); for (const x in T) if (T[x] !== today()) delete T[x]; T[mode + '|' + c.key + '|' + i] = today(); save(); }
+  if (mode === 'skip' && P.qs.length) { const T = S.st.lt || (S.st.lt = {}); for (const x in T) if (T[x] !== today()) delete T[x]; T[mode + '|' + c.key + '|' + i] = today(); save(); }
   renderOver();
 }
 function ltAnswer(j) {
@@ -48,7 +51,14 @@ function ltNext() {
   const P = S.over; if (!P || P.kind !== 'ltest' || P.phase !== 'fb') return;
   P.k++; P.ans = null;
   if (P.k < P.qs.length) { P.phase = 'q'; renderOver(); overTop(); return; }
-  P.phase = 'end'; P.pass = P.mode === 'after' || P.score >= P.need;
+  if (P.bad.length && P.mode !== 'skip') { P.clean = false; sfNote(P.mode === 'rev' ? P.key : null, false); repInit(P, P.bad, P.pool); save(); renderOver(); overTop(); return; }
+  if (P.mode !== 'skip') { P.clean = true; sfNote(P.mode === 'rev' ? P.key : null, true); }
+  ltFinish();
+}
+/* fin du test, une fois les erreurs reprises : un rappel est validé quand chaque notion a eu sa bonne réponse */
+function ltFinish() {
+  const P = S.over; if (!P || P.kind !== 'ltest') return;
+  P.phase = 'end'; P.pass = P.mode === 'after' || (P.mode === 'rev' ? !P.rep || P.rep.L.every(x => x.ok) : P.score >= P.need);
   const d = today(), en = lang() === 'en';
   if (P.mode === 'skip' && P.pass && !S.st.log.some(a => a.t === 'ls' && a.k === P.key && a.n === P.i)) S.st.log.push({id: rid(), t: 'ls', k: P.key, n: P.i, d, ts: Date.now(), en, skip: 1});
   if (P.mode === 'rev' && P.pass && !actOn('rev', P.key, d)) S.st.log.push({id: rid(), t: 'rev', k: P.key, d, ts: Date.now(), en, test: 1});
@@ -59,23 +69,24 @@ function ltNext() {
 function pageLtest() {
   const P = S.over, c = course(P.id), head = `<div class="pl">${t('lt_' + P.mode)} · ${esc(P.key)}${P.mode === 'rev' ? '' : ' · ' + t('ls_n', P.i + 1)}</div>`;
   if (P.busy) return head + `<p class="muted">${t('opening')}</p>`;
+  if (P.phase === 'rep') return head + repHtml(P);
   if (P.phase === 'none') return head + `<p>${t('lt_none')}</p><button class="btn wide" data-act="closeover">${t('continue')}</button>`;
   if (P.phase === 'end') {
-    const msg = P.mode === 'after' ? t(P.bad.length ? 'lt_end_bad' : 'lt_end_ok', P.bad.length) : P.pass ? t('lt_pass_' + P.mode) : t('lt_fail_' + P.mode, P.need, P.qs.length);
+    const msg = P.mode === 'after' ? t(P.bad.length ? 'lt_end_bad' : 'lt_end_ok', P.bad.length) : P.pass ? t('lt_pass_' + P.mode) : P.mode === 'rev' ? t('lt_fail_rev') : t('lt_fail_' + P.mode, P.need, P.qs.length);
     const next = P.mode !== 'rev' && P.pass && c && P.i + 1 < nLs(c) ? `<button class="btn wide" data-act="open" data-id="${c.id}" data-k="cc" data-ls="${P.i + 1}">${t('ls_next', P.i + 2)}</button>` : '';
     const read = !P.pass && c ? `<button class="btn primary wide" data-act="open" data-id="${c.id}" data-k="${P.mode === 'rev' ? 'rev' : 'cc'}"${P.mode === 'rev' ? '' : ` data-ls="${P.i}"`}>${t('lt_read_' + P.mode)}</button>` : '';
-    return head + `<h1>${P.score} / ${P.qs.length}</h1><p class="result ${P.pass ? 'ok' : 'ko'}">${msg}</p>
+    return head + `<h1>${P.score} / ${P.qs.length}</h1>${sfLine(P.clean)}<p class="result ${P.pass ? 'ok' : 'ko'}">${msg}</p>${repSum(P)}${P.mode === 'rev' ? `<p>${sfPips(P.key)} ${sfWon(P.key) ? t('sf_won', fmtD(S.st.sf[P.key].won)) : t(P.clean ? 'sf_next' : 'sf_n', sfOf(P.key).n, SF_GOAL)}</p>` : ''}
       ${badList(P.bad)}
       ${P.mode === 'rev' ? '' : chestHtml(P.key, P.i, true)}${read}${next}<button class="btn ${read ? '' : 'primary'} wide" data-act="closeover">${t('continue')}</button>`;
   }
   const q = P.qs[P.k], fb = P.phase === 'fb'; if (!fb) qSeen(q.id);
   return head + `<div class="sdbar"><span>${t('sd_q', P.k + 1, P.qs.length)}</span><span>${P.need ? t('lt_need', P.need, P.qs.length) : '✓ ' + P.score}</span></div>
-    <div class="q">${adHead(q)}<p><b>${esc(q.q)}</b></p><div class="opts">${q.opts.map((o, j) => `<button class="opt ${fb ? (j === q.good ? 'ok' : j === P.ans ? 'ko' : '') : ''}" data-act="ltans" data-j="${j}" ${fb ? 'disabled' : ''}>${esc(o)}</button>`).join('')}</div></div>
-    ${fb ? `<p class="result ${P.ok ? 'ok' : 'ko'}">${P.ok ? t('sd_ok') : t('sd_good', esc(q.opts[q.good]))}${q.ex ? '<br><span class="small">' + esc(q.ex) + '</span>' : ''}</p>${adFoot(q)}<button class="btn primary wide" data-act="ltnext">${P.k + 1 < P.qs.length ? t('sd_next') : t('fq_finish')}</button>` : ''}`;
+    ${qFace(q, fb, P.ans, 'ltans')}
+    ${fb ? `${qBack(q, P.ok)}<button class="btn primary wide" data-act="ltnext">${P.k + 1 < P.qs.length ? t('sd_next') : t('fq_finish')}</button>` : ''}`;
 }
 /* boutons de la liseuse */
 const ltSkipBtn = (c, i) => ltCount(c, i) >= 3 && !ltTried(c.key, i, 'skip') ? `<p class="center ltskip"><button class="btn small" data-act="ltest" data-id="${c.id}" data-i="${i}" data-m="skip">${t('lt_skip_b', Math.min(LT_SKIP, ltCount(c, i)))}</button></p>` : '';
-const ltAfterBtn = (c, i) => { const n = Math.min(LT_N, ltCount(c, i)), dn = ltDone(c.key, i); return !n ? '' : dn ? `<p class="done">${t('lt_did', dn.score, dn.of)}</p>` : `<button class="btn primary wide" data-act="ltest" data-id="${c.id}" data-i="${i}" data-m="after">${t('lt_after_b', n)}</button>`; };
+const ltAfterBtn = (c, i) => { const b = S.texts[c.id], n = b ? ltN(ltQs(c, b, i)) : 0, dn = ltDone(c.key, i); return !n ? '' : dn ? `<p class="done">${t('lt_did', dn.score, dn.of)}</p>` : `<button class="btn primary wide" data-act="ltest" data-id="${c.id}" data-i="${i}" data-m="after">${t('lt_after_b', n)}</button>`; };
 
 /* ---------- avis de Matt sur une leçon (ls ≥ 0), le cours entier (−1) ou la fiche (−2) ---------- */
 const AVIS = ['known', 'long', 'abstract', 'more', 'error'];
@@ -102,7 +113,7 @@ const TACT = {lsdone: 'lesson', done: 'sheet', ltans: 'ltest', fqans: 'flash', s
 function telDay() { const T = S.st.tel || (S.st.tel = {from: today(), d: {}}), d = today(); return T.d[d] || (T.d[d] = {s: {}, a: {}}); }
 function telCat() {
   const k = S.over && S.over.kind;
-  if (k) return ['sudden', 'flash', 'ltest', 'defend', 'levels'].includes(k) ? 'quiz' : k === 'mycard' ? 'read' : k === 'lesson' || k === 'voc' ? 'eng' : k === 'listen' ? 'audio' : 'game';
+  if (k) return ['sudden', 'flash', 'ltest', 'defend', 'levels', 'notions'].includes(k) ? 'quiz' : k === 'mycard' || k === 'models' ? 'read' : k === 'lesson' || k === 'voc' ? 'eng' : k === 'listen' ? 'audio' : 'game';
   return S.view === 'read' ? 'read' : ['home', 'grad', 'courses', 'more'].includes(S.view) ? 'plan' : 'game';
 }
 /* toutes les 10 secondes : compté seulement si l'écran est allumé et touché récemment (2 min 30 en lecture, 1 min ailleurs), ou si un cours s'écoute */

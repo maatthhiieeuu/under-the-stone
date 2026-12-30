@@ -81,7 +81,7 @@ class Speech(HTMLParser):
 
 
 def speak_fr(t):
-    t = t.replace('==', '').replace('**', '')
+    t = t.replace('\u00a0', ' ').replace('==', '').replace('**', '')
     t = re.sub(r'\b(\d{1,2})/(\d{1,2})/(\d{4})\b', lambda m: f'{int(m[1])} {MOIS[int(m[2]) - 1]} {m[3]}' if 1 <= int(m[2]) <= 12 else m[0], t)
     t = re.sub(r'\b1er\b', 'premier', t)
     t = re.sub(r'(ISO|NF|EN|IATF)\s?(\d{3,5})\s?:\s?(\d{4})', r'\1 \2, version \3', t)
@@ -94,9 +94,9 @@ def speak_fr(t):
     return re.sub(r'[ \t]+', ' ', t).strip()
 
 
-def lesson_texts(md):
+def lesson_texts(md, cut=None):
     """Texte à lire pour chaque leçon (mêmes coupures que l'appli), sans les sources."""
-    title, cc, lw, lt = render.cc_lessons(md)
+    title, cc, lw, lt, _ = render.cc_lessons(md, cut)
     out = []
     for i, part in enumerate(cc.split('<!--lesson-->')):
         part = part.split('<details class="extra">')[0]           # volets repliés : ni lus, ni écoutés
@@ -137,7 +137,7 @@ def main():
         cid = render.slug(c['key'])
         if only and c['key'] not in only and cid not in only:
             continue
-        title, texts = lesson_texts(c['md'])
+        title, texts = lesson_texts(c['md'], c.get('cut'))
         ent = idx.setdefault(cid, {'fr': [], 'en': None})
         ent['fr'] = (ent.get('fr') or [])[:len(texts)]
         for n, tx in enumerate(texts):

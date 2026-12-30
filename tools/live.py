@@ -19,7 +19,7 @@ Commandes (mot de passe dans la variable SP_PASS) :
 Format des fichiers .txt :
   ## Clé du cours
   @3                nouvelle formulation de la question 3 (@3 ! : l'originale ne sera plus posée)
-  @+ n4 L2          question nouvelle, niveau 4, leçon 2
+  @+ n4 L2 #les-3m  question nouvelle, niveau 4, leçon 2, notion « les-3m » (ids : edit.py get)
   ? question        + bonne réponse        - mauvaise réponse (trois)        = explication
   > mot personnel, affiché après la réponse        =o nouvelle explication de la question d'origine
 """
@@ -32,7 +32,8 @@ REPO = 'maatthhiieeuu/under-the-stone'
 PARTS = ('o', 'alt', 'ex', 'off', 'note', 'add')
 LMAX = {'q': 215, 'a': 92, 'ex': 215, 'note': 260}
 PAL = ['fragile', 'moyen', 'bon', 'exceptionnel']
-CTX = {'a': 'fin de leçon', 'k': 'je connais déjà', 'r': 'rappel', 'f': 'éclair', 'd': 'défense', 's': 'mort subite'}
+KIND = {'hole': 'élément caché', 'pair': 'sens → nom', 'rpair': 'nom → sens', 'def': 'définition', 'term': 'mot défini', 'ord': 'remettre dans l’ordre', 'next': 'élément suivant', 'cls': 'classer', 'clz': 'définition à compléter', 'sig': 'sigle → sens', 'gis': 'sens → sigle'}
+CTX = {'c': 'reprise', 'a': 'fin de leçon', 'k': 'je connais déjà', 'r': 'rappel', 'f': 'éclair', 'd': 'défense', 's': 'mort subite'}
 day = lambda: datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=1))).strftime('%Y-%m-%d')
 typo = lambda t: re.sub(r"(?<=\w)'(?=\w|«)", '’', t).replace("'", '’').strip()
 
@@ -60,14 +61,15 @@ def bank(key):
     from cryptography.hazmat.primitives.asymmetric import padding
     rd = lambda *p: open(os.path.join(build.DATA, *p), 'rb').read()
     idx, out, when = build.unseal(key, rd('index.enc')), {}, {}
-    for c in idx['courses']: out[c['key']] = build.unseal(key, rd('c', c['id'] + '.enc'))['quiz']; when[c['key']] = c.get('t', '')
+    for c in idx['courses']:
+        b = build.unseal(key, rd('c', c['id'] + '.enc')); out[c['key']] = b['quiz']; when[c['key']] = c.get('t', ''); NO[c['key']] = [x['id'] for x in b.get('cards', [])]
     if os.path.exists(os.path.join(build.DATA, 'drop', 'index.json')):
         k = rd('drop', 'key.enc'); pk = serialization.load_der_private_key(build.AESGCM(key).decrypt(k[:12], k[12:], None), None)
         for d in sorted(json.loads(rd('drop', 'index.json'))['drops'], key=lambda d: d['t']):
             u = rd('drop', d['id'] + '.enc'); n = u[0] << 8 | u[1]
             ck = pk.decrypt(u[2:2 + n], padding.OAEP(padding.MGF1(hashes.SHA256()), hashes.SHA256(), None))
             p = build.unseal(ck, u[2 + n:]); c = p['course']
-            if when.get(c['key'], '') <= c.get('t', ''): out[c['key']] = p['body']['quiz']; when[c['key']] = c.get('t', '')
+            if when.get(c['key'], '') <= c.get('t', ''): out[c['key']] = p['body']['quiz']; when[c['key']] = c.get('t', ''); NO[c['key']] = [x['id'] for x in p['body'].get('cards', [])]
     return out
 
 
@@ -78,8 +80,8 @@ def parse(path):
         if not s.strip(): continue
         if s.startswith('## '): k = s[3:].strip(); continue
         if s.startswith('@'):
-            m = re.match(r'@\+\s+n([1-4])\s+L(\d+)\s*$', s)
-            if m: cur = {'key': k, 'new': 1, 'lv': int(m[1]), 'ls': int(m[2]) - 1, 'a': [], 'ln': n}
+            m = re.match(r'@\+\s+n([1-4])\s+L(\d+)(?:\s+#([\w-]+))?\s*$', s)
+            if m: cur = {'key': k, 'new': 1, 'lv': int(m[1]), 'ls': int(m[2]) - 1, 'no': m[3] or '', 'a': [], 'ln': n}
             else:
                 m = re.match(r'@(\d+|n\w+)\s*(!?)\s*$', s)
                 if not m: sys.exit(f'{path}:{n} : en-tête inconnu : {s}')
@@ -104,8 +106,12 @@ def bad(x):
     if len(x.get('q', '')) > LMAX['q']: o.append(f'question trop longue ({len(x["q"])})')
     if x['a'] and max(map(len, x['a'])) > LMAX['a']: o.append(f'réponse trop longue ({max(map(len, x["a"]))})')
     if len(x.get('ex', '')) > LMAX['ex']: o.append(f'explication trop longue ({len(x["ex"])})')
+    if any(render.BAVARD.search(t) for t in [x.get('q', ''), x.get('ex', ''), *x['a']]): o.append('parle de la fiche ou du cours, au lieu du métier')
     if len(x.get('note', '')) > LMAX['note']: o.append(f'mot personnel trop long ({len(x["note"])})')
     return o
+
+
+NO = {}                     # ids des notions par cours, remplis par bank()
 
 
 def put(d, B, X, name, other=None):
@@ -119,9 +125,10 @@ def put(d, B, X, name, other=None):
         only_note = not x.get('q') and not x['a'] and (x.get('note') or x.get('exo'))
         e = [] if only_note else bad(x)
         if x.get('q') in seen: e.append('question déjà posée ailleurs')
+        if x.get('new') and x['no'] not in NO.get(k, ()): e.append('notion à indiquer après la leçon : ' + ' '.join('#' + i for i in NO.get(k, ())))
         if x.get('new'):
             L = d['add'].setdefault(k, []); i = name(k, [v['i'] for v in L], 'n'); id_ = f'{k}|{i}'
-            if not e: L.append({'i': i, 'lv': x['lv'], 'ls': x['ls'], 'q': x['q'], 'a': x['a'], 'ex': x['ex'], 't': day()})
+            if not e: L.append({'i': i, 'lv': x['lv'], 'ls': x['ls'], 'no': x['no'], 'q': x['q'], 'a': x['a'], 'ex': x['ex'], 't': day()})
         else:
             id_ = f"{k}|{x['n']}"
             if not x['n'].isdigit() and not any(v['i'] == x['n'] for src in (d, other or {}) for v in src.get('add', {}).get(k, [])): err.append(f'{w} : question ajoutée {x["n"]} inconnue'); continue
@@ -168,7 +175,7 @@ def cmd_card(key, meta, a):
     F, d = json.load(open(a[0], encoding='utf-8')), load(key, 'day')
     if F['k'] not in bank(key): sys.exit('cours inconnu : ' + F['k'])
     n = sum(c['d'] == day() for c in d['cards']) + 1
-    d['cards'].append({'i': f"c{day()[5:].replace('-', '')}{n}", 'k': F['k'], 't': typo(F['t']), 'd': day(), 'h': render.fiche_html({'one': F['one'], 'cards': F['cards']})})
+    d['cards'].append({'i': f"c{day()[5:].replace('-', '')}{n}", 'k': F['k'], 't': typo(F['t']), 'd': day(), 'c': F['cards'], 'h': ''})
     store(key, meta, 'day', d)
 
 
@@ -247,6 +254,7 @@ def cmd_journal(key, meta, a):
     wrong = [e for e in new if e[3]]
     if wrong: print('\n# Erreurs nouvelles')
     for e in wrong:
+        if e[1].split('|', 1)[1][:2] in ('d:', 'o:', 's:'): print(f"- {hm(e[0])}, {CTX.get(e[5], e[5])}, exercice {e[1]} ({KIND.get(e[2], e[2])}), {e[4]} s\n    réponse de Matt : {e[7] if len(e) > 7 else '?'}"); continue
         v, q = f_of(e[1], e[2]), q_of(e[1])
         if not q: print(f'- {e[1]} : question inconnue'); continue
         print(f"- {hm(e[0])}, {CTX.get(e[5], e[5])}, {e[1]} ({e[2]}), niveau {e[6]}, {e[4]} s\n    ? {v['q']}\n    réponse de Matt : {v['a'][e[3]] if e[3] is not None and e[3] < len(v['a']) else '?'}\n    juste : {v['a'][0]}")

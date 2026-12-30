@@ -69,6 +69,35 @@ def superflu(md):
     return bad
 
 
+# ---------- lecture claire (version 3.4, retour de Matt du 30/12/2026 : « cette phrase est incompréhensible, évite ce type de phrase ») ----------
+# Une phrase se comprend à la première lecture : 35 mots au plus, et jamais de discussion sur les sources dans le texte à lire
+# (« le support dit… », « l'enseignant a précisé… », « tel auteur retient une autre date… ») : elle va dans le volet des sources.
+MOTS_MAX = 35
+DEDANS = re.compile(r"\b([Ll]e|[Dd]u|[Aa]u|[Cc]e) support(?! papier| écrit| de communication| de formation)\b|\b[Ll]’(enseignant|intervenant|animateur du cours)e?\b|\b([Ll]e|[Dd]u) formateur\b|\b[Ll]a formatrice\b|\b([Ll]a|[Cc]ette|[Dd]e la) séance\b|\b[Ee]n séance\b|\b([Cc]it|[Vv]|[Pp]résent|[Dd]iscut|[Mm]ontr)(é|u|és|us|ée|ue|ées|ues) en cours\b|\bnotes de cours\b|\bdans tes notes\b")
+
+# questions : on interroge sur le métier, jamais sur « ce que dit la fiche »
+BAVARD = re.compile(r"\b(selon|d’après|dans|de|par|que) (la fiche|cette fiche|le cours|ce cours|le support)\b(?! (de|processus))|\b(la fiche|le cours|le support) (te |le |la |l’)?(dit|distingue|précise|demande|insiste|prévoit|recommande|propose|définit|cite|conseille|oppose|oppose)|\brepères? du cours\b|\bcarte du cours\b|\bla fiche (dit|distingue|précise)-t-elle|citée? dans la fiche", re.I)
+
+
+def phrases(t):
+    t = re.sub(r'\n(?!\n)', ' ', '\n\n'.join(p for p in re.split(r'\n\s*\n', t) if not p.lstrip().startswith(('|', '#'))))
+    return [s.strip() for p in t.split('\n\n') for s in re.split(r'(?:(?<=[.!?])|(?<=[.!?] »))\s+(?=[A-ZÀÂÉÈÊÎÔ«*—])', p) if s.strip()]
+
+
+def mots(s):
+    return len(re.findall(r"[\wÀ-ÿ]+(?:[’'-][\wÀ-ÿ]+)*", s))
+
+
+def lourd(md):
+    """phrases à reprendre, dans la partie à lire : (raison, phrase)"""
+    parts = re.split(r'(?m)^(?=## )', '\n'.join(md.split('\n')[1:])); out = []
+    for x in [lean_intro(parts[0])] + [x for x in parts[1:] if not folded(x)]:
+        for s in phrases(re.sub(r'(?m)^## .*$', '', x)):
+            why = ([f'{mots(s)} mots'] if mots(s) > MOTS_MAX else []) + (['parle des sources'] if DEDANS.search(s) else []) + (['trois idées en une phrase'] if s.count(' ; ') > 1 else [])
+            if why: out.append((', '.join(why), s))
+    return out
+
+
 def folded(x):
     """volet où ranger une partie, ou None si elle se lit"""
     h = x.split('\n', 1)[0][3:].strip().lower().replace("'", '’') if x.startswith('## ') else ''
@@ -91,11 +120,18 @@ def quiz_lessons(quiz, cc):
     return quiz
 
 
-def cc_lessons(md):
+def insec(h):
+    """espaces insécables devant : ; ? ! » % et après « , hors des balises"""
+    f = lambda t: re.sub(r'(?<=\d) (?=\d{3}(?!\d))', '\u00a0', re.sub(r'« ', '«\u00a0', re.sub(r' (?=[:;?!»%])', '\u00a0', t)))
+    return ''.join(x if x.startswith('<') else f(x) for x in re.split(r'(<[^>]+>)', h))
+
+
+def cc_lessons(md, cut=None):
     """Cours complet coupé en leçons d'environ 10 minutes (version 2.3).
     Les parties « ## » sont regroupées sans jamais être coupées ; l'introduction va avec la première leçon,
     « Liens », « Ce qu'il faut retenir » et le glossaire avec la dernière, les sources à la fin sans compter dans le temps de lecture.
-    Rend (titre, html complet avec un repère <!--lesson--> entre les leçons, mots par leçon, titres des leçons)."""
+    « cut » : nombre de parties par leçon, figé à la première publication ; un cours réécrit garde ainsi ses leçons.
+    Rend (titre, html complet avec un repère <!--lesson--> entre les leçons, mots par leçon, titres des leçons, coupe)."""
     lines = md.split('\n')
     title = lines[0].lstrip('# ').strip()
     body = '\n'.join(lines[1:])
@@ -130,11 +166,16 @@ def cc_lessons(md):
         return gs
     # le moins de leçons possible, chacune d'au plus environ 11 minutes (1 650 mots) quand les parties le permettent
     n = max(1, min(len(units), int(total / LESSON_W + 0.5)))
-    groups = split(n)
+    fixed = bool(cut) and sum(cut) == len(units) and all(x > 0 for x in cut)
+    if fixed:
+        groups, i = [], 0
+        for x in cut: groups.append(units[i:i + x]); i += x
+    else: groups = split(n)
     # une partie seule de plus de 1 650 mots ne se coupe pas : elle ne doit pas forcer à couper tout le reste
     too_long = lambda gs: any(len(g) > 1 and sum(_words(x) for x in g) > 1650 for g in gs)
-    while n < len(units) and too_long(groups) and total / (n + 1) >= 700:
+    while not fixed and n < len(units) and too_long(groups) and total / (n + 1) >= 700:
         n += 1; groups = split(n)
+    cut = [len(g) for g in groups]
     titles = []
     for g in groups:
         m = re.search(r'(?m)^## (.+)$', ''.join(g))
@@ -149,11 +190,11 @@ def cc_lessons(md):
         light.append(g)
     groups = light
     words = [sum(_words(x) for x in g) for g in groups]
-    conv = lambda t: markdown.markdown(re.sub(r'^## ', '### ', t, flags=re.M), extensions=['tables', 'sane_lists'])
+    conv = lambda t: insec(markdown.markdown(re.sub(r'^## ', '### ', t, flags=re.M), extensions=['tables', 'sane_lists']))
     html = '<!--lesson-->'.join(conv(''.join(g)) for g in groups)
     for x in folds + srcs:
         html += f'\n<details class="extra"><summary>{e(folded(x) or "Sources et réserves")}</summary>{conv(x)}</details>'
-    return title, html, words, titles
+    return title, html, words, titles, cut
 
 
 def table_html(t):
@@ -189,6 +230,8 @@ def schema_html(S):
         return '<ol class="sch steps2">' + ''.join(f'<li><b>{rich(a)}</b>' + (f' {rich(b)}' if b else '') + '</li>' for a, b in S['items']) + '</ol>'
     if k == 'grid':
         return '<div class="sch grid">' + ''.join(f'<div class="cell"><b>{rich(a)}</b><span>{rich(b)}</span></div>' for a, b in S['items']) + '</div>'
+    if k in ('wheel', 'pyramid', 'stairs', 'rings', 'venn', 'matrix', 'tri', 'fish', 'cheese'):
+        return '<ul class="figl">' + ''.join(f'<li><b>{rich(x[0])}</b>' + (f' {rich(x[1])}' if len(x) > 1 and x[1] else '') + '</li>' for x in S['items']) + '</ul>'
     raise ValueError('schéma inconnu : ' + k)
 def cards_html(F):
     """fiches courtes (version 2.2.2) : une notion par fiche, comme une fiche faite à la main (titre surligné, définition,

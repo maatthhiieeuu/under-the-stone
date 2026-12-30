@@ -2,7 +2,7 @@
 /* Sous la pierre (Under the Stone) — l'appli de poche de Matt : ses cours du Master lisibles sans réseau,
    et la colonie de Camponotus cruentatus que ses révisions font vivre. Les cours sont chiffrés (AES-GCM) ;
    la clé reste dans le téléphone. Depuis la 2.2.7 (19/12/2026), Under the Stone est la seule appli : Sentinelles et l'univers d'Orsel sont supprimés. */
-const APP_V = '3.3.2';
+const APP_V = '3.4.0';
 
 /* ---------- outils ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -124,7 +124,8 @@ function dayKind(D) {
 }
 const schoolDay = D => { const k = dayKind(D); return k === 'cours' || k === 'partiels'; };
 // cours « de la veille » (demande de Matt du 16/12) : créé hier ou aujourd'hui par la tâche du matin (c.t = date de création)
-const freshOn = (c, D) => { const d = ((c && c.t) || '').slice(0, 10); return !!d && D >= V2_FROM && d >= addDays(D, -1) && d <= D; };
+/* cours de la veille : écrit le jour d'une séance ou le lendemain ; un cours d'avant, déposé pendant les vacances, attend son tour (3.4) */
+const freshOn = (c, D) => { const d = ((c && c.t) || '').slice(0, 10); return !!d && D >= V2_FROM && d >= addDays(D, -1) && d <= D && (schoolDay(d) || schoolDay(addDays(d, -1))); };
 // jour d'école qui suit un jour d'école : la soirée sert à lire le cours de la veille, pas de devoir
 const veilleDay = D => D >= V2_FROM && schoolDay(D) && schoolDay(addDays(D, -1));
 function capFor(D, allRead) {
@@ -235,6 +236,7 @@ function buildPlan(days, st, from) {
       items.push({type: 'flash', key: 'am', min: 10}, {type: 'flash', key: 'pm', min: 10});
       out.push({date: D, items, min: 20, cap}); continue;
     }
+    if (D >= TR_FROM && cs.some(c => read[c.key] && read[c.key] < D || Object.keys(lsd[c.key] || {}).some(i => lsd[c.key][i] < D))) { items.push({type: 'flash', key: 'd', min: TR_MIN}); min += TR_MIN; }
     const started = unread.filter(c => Object.keys(lsd[c.key] || {}).length).sort((a, b) => order(a).localeCompare(order(b)) || a.key.localeCompare(b.key, 'fr'));
     if (cap - min >= MIN_LS + MIN_REV && (fresh.length && (school || readOK(D)) || unread.length && readOK(D))) {
       const budget = school ? cap - min - MIN_REV : Math.max(MIN_LS, Math.min(cap - min - MIN_REV, Math.round(cap * 2 / 3)));
@@ -309,6 +311,7 @@ function readItemDone(st, it, d) {
 
 /* ---------- révisions : historique, séries, crédits du jeu ---------- */
 const MINS = {cc: 30, ccr: 25, rev: 10, fiche: 5, ls: LS_P, fq: 10};
+const TR_FROM = '2026-12-31', TR_MIN = 5;                   // 3.4 : entraînement court de chaque jour (hors dimanche, qui a déjà ses deux séries)
 function studyCtx() {
   const st = effective(), d0 = today(), cache = {};
   const missionOn = d => cache[d] || (cache[d] = d === d0 ? mission() : S.st.mis && S.st.mis[d] ? {rest: S.st.mis[d].rest, items: S.st.mis[d].items} : buildPlan(1, strip(st, d), d)[0]);
@@ -344,6 +347,9 @@ function studyCtx() {
   /* un cours atteint moyen, bon ou exceptionnel pour la première fois (version 3.3) */
   const pals = new Set();
   for (const a of S.st.log) if (a.t === 'pal' && a.d <= d0 && byKey(a.k) && !pals.has(a.k + a.n)) { pals.add(a.k + a.n); ev.push({id: `pal|${a.k}|${a.n}`, t: 'pal', k: a.k, n: a.n, d: a.d, base: AD_GAIN[a.n] || 0, min: 0, en: !!a.en}); }
+  /* sans-faute d'un cours, à trois dates (version 3.4) : 10, 15 puis 25, une fois chacun */
+  const sfs = new Set();
+  for (const a of S.st.log) if (a.t === 'sf' && a.d <= d0 && byKey(a.k) && !sfs.has(a.k + a.n)) { sfs.add(a.k + a.n); ev.push({id: `sf|${a.k}|${a.n}`, t: 'sf', k: a.k, n: a.n, d: a.d, base: AD_GAIN[a.n] || 0, min: 0, en: !!a.en}); }
   /* relecture d'un cours complet un autre jour : l'effort d'un cours entier, pas celui d'une fiche (une fois par cours et par jour) */
   for (const a of S.st.log) if (a.t === 'cc' && st.read[a.k] && a.d > st.read[a.k] && !ev.some(e => e.t === 'ccr' && e.k === a.k && e.d === a.d)) add(`cr|${a.k}|${a.d}`, 'ccr', a.k, a.d);
   for (const key in st.rem) { const R = st.rem[key] || {}; for (const s of ['3', '7', '14', '30', 'F']) if (R[s]) add(`rv|${key}|${s}`, 'rev', key, R[s], s); for (const x of R.x || []) add(`rv|${key}|x|${x}`, 'rev', key, x, 'x'); }
@@ -355,9 +361,9 @@ function studyCtx() {
   const minutes = {};
   for (const e of ev) {
     const m = missionOn(e.d);
-    e.planned = e.t === 'lq' || e.t === 'pal' || (e.t === 'hw' && (e.ws || e.d >= WS_FROM)) || (e.t === 'fq' ? m.items.some(it => it.type === 'flash' && it.key === e.k)
+    e.planned = e.t === 'lq' || e.t === 'pal' || e.t === 'sf' || (e.t === 'hw' && (e.ws || e.d >= WS_FROM)) || (e.t === 'fq' ? m.items.some(it => it.type === 'flash' && it.key === e.k)
       : m.items.some(it => it.key === e.k && (e.t === 'cc' ? it.type === 'read' : e.t === 'ls' ? it.type === 'read' && (!it.ls || it.ls.includes(e.n)) : e.t === 'hw' ? it.type === 'hw' : it.type === 'rev'))) || ((e.t === 'cc' || e.t === 'ls') && freshOn(byKey(e.k), e.d));
-    if (e.t !== 'hw' && e.t !== 'fq' && e.t !== 'lq' && e.t !== 'pal') e.en = !!S.st.log.find(a => a.k === e.k && a.d === e.d && a.en && (e.t === 'cc' || e.t === 'ccr' ? a.t === 'cc' : e.t === 'ls' ? a.t === 'ls' && a.n === e.n : a.t === 'rev'));
+    if (e.t !== 'hw' && e.t !== 'fq' && e.t !== 'lq' && e.t !== 'pal' && e.t !== 'sf') e.en = !!S.st.log.find(a => a.k === e.k && a.d === e.d && a.en && (e.t === 'cc' || e.t === 'ccr' ? a.t === 'cc' : e.t === 'ls' ? a.t === 'ls' && a.n === e.n : a.t === 'rev'));
     const mm = minutes[e.d] || (minutes[e.d] = {on: 0, off: 0}); mm[e.planned ? 'on' : 'off'] += e.min != null ? e.min : e.base;
   }
   return {st, events: ev, streak, best, joker, trail: Math.max(0.5, Math.min(1.1, trail)), rate7: rate(7), rate30: rate(30), missionDays, minutes, missionOn};
@@ -401,7 +407,7 @@ function gameUpdate() {
   if (G.care && (G.care.news || []).length) { const L = G.care.news.splice(0); pendingToasts.push(t('born_toast', L.length, namesOf(L, 6))); }   // naissances depuis la dernière ouverture
   const lay = gTryLay(false); if (lay) pendingToasts.push(t('laid_toast', G.name, lay));
   const cr = gCredit(S.ctx.events, S.ctx.streak);
-  for (const e of cr.slice(-3)) pendingToasts.push(t('credit', e.p, e.t === 'hw' ? t('hw_label') : e.t === 'fq' ? t('fq_label') : e.t === 'lq' ? `${e.k} · ${t('lt_label')}` : e.t === 'pal' ? `${e.k} · ${t('ad_p' + e.n)}` : e.t === 'ls' ? `${e.k}-CC · ${t('ls_n', e.n + 1)}` : e.k + (e.t === 'cc' || e.t === 'ccr' ? '-CC' : '-Rev')) + (e.planned ? '' : ' ' + t('off_plan_note')));
+  for (const e of cr.slice(-3)) pendingToasts.push(t('credit', e.p, e.t === 'hw' ? t('hw_label') : e.t === 'fq' ? t('fq_label') : e.t === 'lq' ? `${e.k} · ${t('lt_label')}` : e.t === 'pal' ? `${e.k} · ${t('ad_p' + e.n)}` : e.t === 'sf' ? `${e.k} · ${t('sf_n', e.n, SF_GOAL)}` : e.t === 'ls' ? `${e.k}-CC · ${t('ls_n', e.n + 1)}` : e.k + (e.t === 'cc' || e.t === 'ccr' ? '-CC' : '-Rev')) + (e.planned ? '' : ' ' + t('off_plan_note')));
   const xr = expResolve(); if (xr) pendingToasts.push(t('exp_toast', L(zoneById(xr.z).name), xr.F) + (xr.find ? ' · ' + t('exp_find', L((COLL[xr.find] || BEST[xr.find]).name)) : ''));
   const c0 = Object.keys(G.coll).length; collWorld(); if (Object.keys(G.coll).length > c0) pendingToasts.push(t('coll_new'));
   for (const m of msCheck()) pendingToasts.push(founding() ? t('ms_done_q', t(m.k === 'read' ? 'ms_read' : 'ms_fq')) : t('ms_done_toast', MS_NEC, t(m.k === 'read' ? 'ms_read' : 'ms_fq')));
@@ -535,13 +541,13 @@ async function openDoc(id, kind, hl, ls) {
   const st = S.ctx ? S.ctx.st : effective(), dn = lsDoneOf(st, c.key);
   const li = kind !== 'cc' || hl ? -1 : ls != null && ls !== '' ? Math.max(-1, Math.min(nLs(c) - 1, +ls)) : st.read[c.key] ? 0 : Math.max(0, nextLsIdx(c, dn));
   S.view = 'read'; S.reader = {id, kind, hl: hl || '', busy: true, ls: li}; render(); window.scrollTo(0, 0);
-  try { const d = await text(c); S.reader.parts = kind === 'cc' ? d.cc.split('<!--lesson-->') : null; S.reader.html = kind === 'cc' ? d.cc : d.rev; }
+  try { const d = await text(c); await adReady(); S.reader.body = d; S.reader.parts = kind === 'cc' ? d.cc.split('<!--lesson-->') : null; S.reader.html = kind === 'cc' ? d.cc : d.rev; }
   catch (e) { S.reader.err = navigator.onLine ? t('doc_err') : t('doc_off'); }
   S.reader.busy = false; render();
   if (S.reader && S.reader.ls >= 0 && !lsDoneOf(st, c.key)[S.reader.ls]) rtStart(); else RT.on = false;
   const art = $('article');
   if (art) {
-    art.querySelectorAll('table').forEach(t => { const w = document.createElement('div'); w.className = 'tw'; t.parentNode.insertBefore(w, t); w.appendChild(t); });
+    art.querySelectorAll('table').forEach(tb => { if (tb.parentNode.className === 'tw') return; const w = document.createElement('div'); w.className = 'tw'; tb.parentNode.insertBefore(w, tb); w.appendChild(tb); });
     art.querySelectorAll('a[href^="http"]').forEach(a => { a.target = '_blank'; a.rel = 'noopener'; });
     if (S.reader.hl) { const first = highlight(art, S.reader.hl); if (first) { first.scrollIntoView({block: 'center'}); return; } }
   }
@@ -643,12 +649,12 @@ function homeView() {
       return `<div class="item ${it.done ? 'done' : ''}"><div class="ico">✎</div><div class="t"><b>${esc(h.title)}</b><span>${esc(h.mat)}${h.due ? ' · ' + t('hw_due', fmtD(h.due)) : ''} · ${it.min} min ${it.done ? '' : gain(it)}</span></div>
         ${it.done ? '<span class="okmark">✓</span>' : `<button class="btn small primary" data-act="hwdone" data-id="${esc(h.id)}" data-min="${it.min}">${t('hw_btn')}</button>`}</div>`;
     }
-    if (it.type === 'flash') return `<div class="item ${it.done ? 'done' : ''}"><div class="ico">⚡</div><div class="t"><b>${t(it.key === 'am' ? 'fq_am' : 'fq_pm')}</b><span>${t('fq_sub')} · ${it.min} min ${it.done ? '' : gain(it)}</span></div>
+    if (it.type === 'flash') return `<div class="item ${it.done ? 'done' : ''}"><div class="ico">⚡</div><div class="t"><b>${t(it.key === 'am' ? 'fq_am' : it.key === 'pm' ? 'fq_pm' : 'fq_d')}</b><span>${t('fq_sub')} · ${it.min} min ${it.done ? '' : gain(it)}</span></div>
       ${it.done ? '<span class="okmark">✓</span>' : `<button class="btn small primary" data-act="flash" data-k="${it.key}">${t('fq_go')}</button>`}</div>`;
     const c = byKey(it.key); if (!c) return '';
     const doc = it.type === 'read' ? c.key + '-CC' : c.key + '-Rev', what = it.type === 'read' ? (it.ls ? lsLabel(c, it.ls) : t(it.veille ? 'veille_read' : 'first_read')) + (it.veille ? ' · ' + t('veille_read') : '') : stageTxt(it.stage);
     return `<div class="item ${it.done ? 'done' : ''}"><div class="ico">${it.type === 'read' ? '❧' : '↻'}</div><div class="t"><b>${esc(doc)}</b><span>${esc(what)} · ${it.min} min${it.late ? `<span class="tag">${t('late')}</span>` : ''} ${it.done ? '' : gain(it)}</span></div>
-      ${it.done || it.type === 'read' || !c.nq || ltTried(c.key, -1, 'rev') ? '' : `<button class="btn small" data-act="ltest" data-id="${c.id}" data-i="-1" data-m="rev">${t('lt_rev_b')}</button>`}${it.done ? '<span class="okmark">✓</span>' : `<button class="btn small primary" data-act="open" data-id="${c.id}" data-k="${it.type === 'read' ? 'cc' : 'rev'}"${it.type === 'read' && it.ls ? ` data-ls="${(it.ls.find(i => !lsDoneOf(st, c.key)[i]) != null ? it.ls.find(i => !lsDoneOf(st, c.key)[i]) : it.ls[0])}"` : ''}>${t('read_btn')}</button>`}</div>`;
+      ${it.done || it.type === 'read' || !c.nq ? '' : `<button class="btn small primary" data-act="ltest" data-id="${c.id}" data-i="-1" data-m="rev">${t('lt_rev_b')}</button>`}${it.done ? '<span class="okmark">✓</span>' : `<button class="btn small ${it.type === 'rev' && c.nq ? '' : 'primary'}" data-act="open" data-id="${c.id}" data-k="${it.type === 'read' ? 'cc' : 'rev'}"${it.type === 'read' && it.ls ? ` data-ls="${(it.ls.find(i => !lsDoneOf(st, c.key)[i]) != null ? it.ls.find(i => !lsDoneOf(st, c.key)[i]) : it.ls[0])}"` : ''}>${t('read_btn')}</button>`}</div>`;
   }).join('') : `<p class="muted">${t('nothing_today')}</p>`;
   // cours de la veille arrivé après le calcul de la mission : en plus, compté au planning
   const fr = !m.rest && dayKind(today()) !== 'sunday' && !m.items.some(it => it.type === 'read' && !it.done) ? S.idx.courses.filter(c => !st.read[c.key] && freshOn(c, today())).sort((a, b) => (a.t || '').localeCompare(b.t || ''))[0] : null;
@@ -679,7 +685,7 @@ function coursesView() {
   } else {
     body = S.idx.mats.map(mt => {
       const cs = S.idx.courses.filter(c => c.mat === mt); if (!cs.length) return '';
-      return `<div class="mat"><i style="background:${cs[0].color}"></i>${esc(mt)}</div>` + cs.map(c => `<div class="card crs"><div class="t"><b>${esc(c.key)}${c.nq && st.read[c.key] ? ' ' + palChip(adStat(c.key)) : ''}</b><span>${esc(c.title)}</span><span>${esc(statusLine(c, st))}</span></div>
+      return `<div class="mat"><i style="background:${cs[0].color}"></i>${esc(mt)}</div>` + cs.map(c => `<div class="card crs"><div class="t"><b>${esc(c.key)}${c.nq && st.read[c.key] ? ' ' + palChip(adStat(c.key)) + (sfOf(c.key).n || sfWon(c.key) ? ' ' + sfPips(c.key) : '') : ''}</b><span>${esc(c.title)}</span><span>${esc(statusLine(c, st))}</span></div>
         <div class="acts"><button class="btn small" data-act="open" data-id="${c.id}" data-k="cc">${t('btn_course')}</button><button class="btn small" data-act="open" data-id="${c.id}" data-k="rev">${t('btn_sheet')}</button>${sdBtn(c, st)}</div></div>`).join('');
     }).join('');
   }
@@ -717,11 +723,13 @@ function readerView() {
     }
   }
   if (!R.busy && !R.err) foot += avisCard(c, R.kind === 'cc' ? (lessonMode ? R.ls : -1) : -2);
+  /* le cours et la fiche s'adaptent aux réponses (notion.js) ; une recherche montre toujours le texte entier */
+  const live = !R.busy && !R.err && R.body && (R.body.cards || []).length ? 1 : 0, ad = live && R.kind === 'cc' ? adaptCc(c, R.body, lessonMode ? R.parts[R.ls] : R.html, lessonMode ? R.ls : -1, !!R.hl) : null;
   const skip = !R.busy && !R.err && lessonMode && !st.read[c.key] && !lsDoneOf(st, c.key)[R.ls] ? ltSkipBtn(c, R.ls) : '';
   return `<div class="rbar"><button data-act="back" aria-label="Back">←</button><div class="ttl">${esc(c.key)} · ${R.kind === 'cc' ? t('full_course') : t('sheet')}</div>
     <button data-act="fs" data-d="-1" aria-label="A-">A−</button><button data-act="fs" data-d="1" aria-label="A+">A+</button><button data-act="theme" aria-label="Theme"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg></button><i class="pbar"></i></div>
     <div class="rhead"><div class="k" style="--mc:${c.color}">${esc(c.mat)} · ${R.kind === 'cc' ? t('full_course') : t('rev_sheet')}</div><h2>${esc(R.kind === 'cc' ? c.title : c.key + '-Rev')}</h2></div>
-    ${nav}${!R.busy && !R.err && R.kind === 'cc' && typeof auReaderRow === 'function' ? auReaderRow(c, R) : ''}${skip}<article lang="fr">${R.busy ? `<p class="muted">${t('opening')}</p>` : R.err ? `<p>${esc(R.err)}</p>` : lessonMode ? R.parts[R.ls] : R.html}</article><div class="rfoot">${foot}</div>`;
+    ${nav}${!R.busy && !R.err && R.kind === 'cc' && typeof auReaderRow === 'function' ? auReaderRow(c, R) : ''}${skip}${ad ? adaptLine(ad) : ''}<article lang="fr">${R.busy ? `<p class="muted">${t('opening')}</p>` : R.err ? `<p>${esc(R.err)}</p>` : ad ? ad.html : live ? sheetHtml(c, R.body, !!R.hl) : lessonMode ? R.parts[R.ls] : R.html}</article><div class="rfoot">${foot}</div>`;
 }
 function hwCard() {
   const list = hwList().slice().sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999') || (+a.ord || 0) - (+b.ord || 0));
@@ -1063,6 +1071,7 @@ function moreView() {
       ${G ? `<button class="entry" data-act="sudden"><span class="pl">${t('sd_t')}</span><b>${sdAvail().length}</b><i>${t('sd_sub')}</i></button>` : ''}
       <button class="entry" data-act="flash" data-k="x"><span class="pl">⚡ ${t('fq_t')}</span><b>${S.st.log.filter(a => a.t === 'fq' && a.d === today()).length}</b><i>${t('fq_menu')}</i></button>
       <button class="entry" data-act="levels"><span class="pl">${t('nv_t')}</span><b>${adRead().length}</b><i>${t('nv_menu')}</i></button>
+      <button class="entry" data-act="models"><span class="pl">${t('md_t')}</span><b>${(LIVE.mod || []).length || '◎'}</b><i>${t('md_menu')}</i></button>
       <button class="entry" data-act="listen"><span class="pl">🎧 ${t('au_t')}</span><b>${S.idx ? S.idx.courses.length : ''}</b><i>${t('au_menu')}</i></button>
       <button class="entry" data-act="hwlist"><span class="pl">${t('hw_t')}</span><b>${hwList().filter(h => !hwEnded(h.id)).length}</b><i>${t('hw_sub2')}</i></button></div>
     ${S.showHw ? hwCard() : ''}
@@ -1196,6 +1205,14 @@ document.addEventListener('click', async e => {
   else if (a === 'fqans') fqAnswer(Number(el.dataset.j));
   else if (a === 'fqnext') fqNext();
   else if (a === 'levels') openLevels();
+  else if (a === 'notions') openNotions(el.dataset.key);
+  else if (a === 'models') openModels();
+  else if (a === 'model') { S.over.id = el.dataset.id; renderOver(); overTop(); }
+  else if (a === 'modgo') modGo();
+  else if (a === 'repgo') repGo();
+  else if (a === 'repans') repAnswer(Number(el.dataset.j));
+  else if (a === 'repnext') repNext();
+  else if (a.startsWith('dr')) drAct(a, el);
   else if (a === 'mycard') openMycard(el.dataset.id);
   else if (a === 'back') history.back();
   else if (a === 'done') act(el.dataset.t, el.dataset.key);

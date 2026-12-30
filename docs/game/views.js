@@ -202,7 +202,7 @@ function sheetBody() {
 function sheetInner() { return `<button class="x" data-act="closesheet" aria-label="Close">×</button>${peekBtn('shl')}${sheetBody()}`; }
 function overInner() {
   const k = S.over.kind;
-  const body = k === 'lesson' ? pageLesson() : k === 'guide' ? pageGuide() : k === 'journal' ? pageJournal() : k === 'prologue' ? pagePrologue() : k === 'battle' ? pageBattle() : k === 'sudden' ? pageSudden() : k === 'story' ? pageStory() : k === 'voc' ? pageVoc() : k === 'listen' ? pageListen() : k === 'flash' ? pageFlash() : k === 'best' ? pageBest() : k === 'major' ? pageMajor() : k === 'map' && typeof pageMap === 'function' ? pageMap() : k === 'coll' && typeof pageColl === 'function' ? pageColl() : k === 'ants' ? pageAnts() : k === 'ant' ? pageAnt() : k === 'memorial' ? pageMemorial() : k === 'gift' ? pageGift() : k === 'defend' ? pageDefend() : k === 'ltest' ? pageLtest() : k === 'news' ? pageNews() : k === 'levels' ? pageLevels() : k === 'mycard' ? pageMycard() : '';
+  const body = k === 'lesson' ? pageLesson() : k === 'guide' ? pageGuide() : k === 'journal' ? pageJournal() : k === 'prologue' ? pagePrologue() : k === 'battle' ? pageBattle() : k === 'sudden' ? pageSudden() : k === 'story' ? pageStory() : k === 'voc' ? pageVoc() : k === 'listen' ? pageListen() : k === 'flash' ? pageFlash() : k === 'best' ? pageBest() : k === 'major' ? pageMajor() : k === 'map' && typeof pageMap === 'function' ? pageMap() : k === 'coll' && typeof pageColl === 'function' ? pageColl() : k === 'ants' ? pageAnts() : k === 'ant' ? pageAnt() : k === 'memorial' ? pageMemorial() : k === 'gift' ? pageGift() : k === 'defend' ? pageDefend() : k === 'ltest' ? pageLtest() : k === 'news' ? pageNews() : k === 'levels' ? pageLevels() : k === 'mycard' ? pageMycard() : k === 'notions' ? pageNotions() : k === 'models' ? pageModels() : '';
   return (k === 'prologue' || k === 'battle' ? '' : `<button class="back" data-act="closeover" aria-label="Back">←</button>`) + (k === 'prologue' || k === 'battle' ? '' : peekBtn('ovl')) + `<div class="page">${body}</div>`;
 }
 function openSheet(kind, o) { S.sheet = {kind, ...o}; renderSheet(); }
@@ -400,7 +400,7 @@ async function openSudden(id) {
   try {
     const body = await text(c), seed = c.key + gDay(gNow()); await adReady();
     /* niveau partiel (version 3.1) : 2 questions de niveau 2, 4 de niveau 3, 6 cas de niveau 4 ; sans niveau 4, l'ancienne série */
-    const all = bank(c, body), mix = all.filter(q => q.lv === 4).length >= 6 ? [[2, 2], [3, 4], [4, 6]] : [[1, 4], [2, 4], [3, 4]];
+    const all = bank(c, body).filter(q => !q.dr), mix = all.filter(q => q.lv === 4).length >= 6 ? [[2, 2], [3, 4], [4, 6]] : [[1, 4], [2, 4], [3, 4]];
     const qs = mix.flatMap(([lv, n]) => adSort(all.filter(q => q.lv === lv), lv, seed + lv).slice(0, n)).map(q => adAsk(q, seed));
     if (S.over && S.over.kind === 'sudden' && S.over.id === id) { S.over.qs = qs; S.over.busy = false; renderOver(); }
   } catch (e) { if (S.over && S.over.kind === 'sudden') { S.over.busy = false; S.over.err = true; renderOver(); } }

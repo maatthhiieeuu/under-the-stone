@@ -20,7 +20,7 @@ from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 from cryptography.hazmat.primitives import hashes
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import render
+import render, notions
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, 'docs', 'data')
@@ -75,18 +75,21 @@ def build(key, meta):
     st = src['state']
     order = lambda c: (render.MAT_ORDER.index(render.mat(c['key'])) if render.mat(c['key']) in render.MAT_ORDER else 99, c['key'])
     os.makedirs(os.path.join(DATA, 'c'), exist_ok=True)
-    courses, seen = [], set()
+    courses, seen, dirty = [], set(), False
+    try: old = {c['id']: c['v'] for c in unseal(key, open(os.path.join(DATA, 'index.enc'), 'rb').read())['courses']}
+    except Exception: old = {}
     for c in sorted(src['courses'], key=order):
-        k = c['key']
-        title, cc, lw, lt = render.cc_lessons(c['md'])
-        body = {'key': k, 'cc': cc, 'rev': render.fiche_html(c['fiche']), 'quiz': render.quiz_lessons(c['fiche'].get('quiz') or [], cc)}
+        k = c['key']; before = json.dumps([c['fiche'], c.get('cut')], ensure_ascii=False)
+        body, title, lw, lt, cut = notions.body(k, c['md'], c['fiche'], c.get('cut'), c.get('chg'), src.get('sig'))
+        c['cut'] = cut; dirty |= json.dumps([c['fiche'], cut], ensure_ascii=False) != before      # liens et coupe trouvés : gardés dans les sources
         v = hashlib.sha256(json.dumps(body, ensure_ascii=False).encode()).hexdigest()[:12]
         cid = render.slug(k)
         assert cid not in seen, cid
         seen.add(cid)
-        open(os.path.join(DATA, 'c', cid + '.enc'), 'wb').write(seal(key, body))
+        f = os.path.join(DATA, 'c', cid + '.enc')
+        if old.get(cid) != v or not os.path.exists(f): open(f, 'wb').write(seal(key, body))      # cours inchangé : fichier laissé tel quel
         m = render.mat(k)
-        courses.append({'id': cid, 'key': k, 'mat': m, 'title': title.split(' · ', 1)[-1], 'color': render.COL.get(m, '#3b2a8f'), 'v': v, 't': c.get('t', ''), 'nq': len(c['fiche'].get('quiz') or []), 'lw': lw, 'lt': [x[:70] for x in lt]})
+        courses.append({'id': cid, 'key': k, 'mat': m, 'title': title.split(' · ', 1)[-1], 'color': render.COL.get(m, '#3b2a8f'), 'v': v, 't': c.get('t', ''), 'nq': len(c['fiche'].get('quiz') or []), 'lw': lw, 'lt': [x[:70] for x in lt], 'no': [[x['id'], x['title']] for x in c['fiche']['cards']]})
     for f in os.listdir(os.path.join(DATA, 'c')):
         if f.endswith('.enc') and f[:-4] not in seen:
             os.remove(os.path.join(DATA, 'c', f))
@@ -100,6 +103,7 @@ def build(key, meta):
     open(os.path.join(DATA, 'index.enc'), 'wb').write(seal(key, index))
     meta.update({'built': built})
     save_meta(meta)
+    if dirty: open(SRC, 'wb').write(seal(key, src))
     stamp_shell()
     print(f'{len(courses)} cours chiffrés · construit le {built}')
 
@@ -111,7 +115,7 @@ def export(key, d):
     for c in src['courses']:
         s = render.slug(c['key'])
         open(os.path.join(d, 'cours', s + '.md'), 'w', encoding='utf-8').write(c['md'])
-        json.dump({'key': c['key'], 't': c.get('t', ''), 'fiche': c['fiche']}, open(os.path.join(d, 'fiches', s + '.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+        json.dump({'key': c['key'], 't': c.get('t', ''), **{x: c[x] for x in ('cut', 'chg') if c.get(x)}, 'fiche': c['fiche']}, open(os.path.join(d, 'fiches', s + '.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     json.dump(src['state'], open(os.path.join(d, 'state.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     json.dump(src.get('devoirs', []), open(os.path.join(d, 'devoirs.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     print('sources déchiffrées dans', d)
@@ -124,7 +128,7 @@ def import_(key, d):
             continue
         j = json.load(open(os.path.join(d, 'fiches', f), encoding='utf-8'))
         md = open(os.path.join(d, 'cours', f[:-5] + '.md'), encoding='utf-8').read()
-        courses.append({'key': j['key'], 't': j.get('t', ''), 'md': md, 'fiche': j['fiche']})
+        courses.append({'key': j['key'], 't': j.get('t', ''), 'md': md, 'fiche': j['fiche'], **{x: j[x] for x in ('cut', 'chg') if j.get(x)}})
     state = json.load(open(os.path.join(d, 'state.json'), encoding='utf-8'))
     hw = os.path.join(d, 'devoirs.json')
     devoirs = json.load(open(hw, encoding='utf-8')) if os.path.exists(hw) else []

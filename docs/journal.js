@@ -8,10 +8,12 @@
 const JR = {max: 900, days: 21, api: 'https://api.github.com', repo: 'maatthhiieeuu/under-the-stone', title: 'Journal', busy: false};
 const jrNow = () => typeof gNow === 'function' ? gNow() : Date.now();
 /* une ligne : [minute, notion, formulation, réponse choisie (0 : la bonne), secondes, contexte, niveau]
-   contextes : a fin de leçon, k « je connais déjà », r rappel, f éclair, d défense, s mort subite */
+   contextes : a fin de leçon, k « je connais déjà », r rappel, f éclair, d défense, s mort subite, c reprise après une erreur.
+   exercices de schéma et de définition : « notion » vaut Cours|d:… (reconnaître), |o:… (produire) ou |s:… (sigle) ; réponse 0 juste, 1 faux,
+   et la ligne se termine par ce qu'il a répondu */
 function jrAdd(q, j, ctx) {
   const J = S.st.jr || (S.st.jr = []);
-  J.push([Math.round(jrNow() / 6e4), q.id, q.f || 'o', q.ord ? q.ord[j] : j, Math.max(0, Math.min(999, Math.round((Date.now() - (S.qAt || Date.now())) / 1000))), ctx, q.lv]);
+  J.push([Math.round(jrNow() / 6e4), q.id, q.f || 'o', q.ord ? q.ord[j] : j, Math.max(0, Math.min(999, Math.round((Date.now() - (S.qAt || Date.now())) / 1000))), ctx, q.lv].concat(q.dr && j !== q.good && q.mine ? [String(q.mine).slice(0, 120)] : []));
   if (J.length > JR.max) J.splice(0, J.length - JR.max);
   S.st.jn = (S.st.jn || 0) + 1;                                       // nombre total de réponses : ce qui reste à envoyer s'en déduit
 }
@@ -22,7 +24,8 @@ function jrData(max) {
   const from = Math.round(jrNow() / 6e4) - JR.days * 1440, lv = {}, gaps = {};
   for (const c of S.idx.courses) { const a = adStat(c.key); if (a.gaps.length || a.R.some(Boolean)) lv[c.key] = [a.pal, a.W, a.R.slice(1)]; }
   for (const id in S.st.box || {}) { const h = famOf(id) || {}, b = S.st.box[id]; gaps[id] = [b.due, b.n, h.x || 0, h.p == null ? null : h.p, h.pf || '', h.xd || '', Object.keys(h.u || {})]; }
-  return {v: 1, at: new Date(jrNow()).toISOString(), app: APP_V, q: S.st.qv || null, jr: (S.st.jr || []).filter(e => e[0] >= from).slice(-max), lv, gaps,
+  const no = {}; for (const id in S.st.no || {}) { const r = S.st.no[id]; no[id] = [r.s, r.e, r.d, (r.D || []).length, noState(id)]; }
+  return {v: 1, no, sf: S.st.sf || {}, pf: S.st.pf || null, mo: S.st.mo || {}, at: new Date(jrNow()).toISOString(), app: APP_V, q: S.st.qv || null, jr: (S.st.jr || []).filter(e => e[0] >= from).slice(-max), lv, gaps,
     read: S.ctx ? S.ctx.st.read : {}, avis: (S.st.avis || []).filter(a => !a.sent || a.d >= new Date(jrNow() - JR.days * 864e5).toISOString().slice(0, 10)).slice(0, 40), ideas: (S.st.ideas || []).filter(x => !x.done), cards: S.st.cseen || {}, bil: bilanText()};
 }
 async function jrSeal(o) {

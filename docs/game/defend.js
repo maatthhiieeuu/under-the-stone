@@ -53,7 +53,7 @@ async function defPool(keys) {
   for (const k of keys) {
     const c = byKey(k); if (!c) continue;
     let body; try { body = await text(c); await adReady(); } catch (err) { continue; }
-    pool.push(...bank(c, body));
+    pool.push(...bank(c, body).filter(q => !q.dr));                // les exercices de schéma restent dans l'entraînement
   }
   /* aucun cours lu : les questions des Field Notes */
   if (!pool.length) for (const l of LESSONS) l.q.forEach((q, i) => pool.push({id: 'fn|' + l.id + '|' + i, key: '', q: q.q, lv: 1 + i % 3, ex: '', a: [q.a[q.c]].concat(q.a.filter((_, j) => j !== q.c))}));

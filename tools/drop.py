@@ -25,7 +25,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa, padding
 from cryptography.hazmat.primitives import serialization, hashes
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import render
+import render, notions
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DDIR = os.path.join(ROOT, 'docs', 'data', 'drop')
@@ -35,12 +35,11 @@ OAEP = padding.OAEP(mgf=padding.MGF1(algorithm=hashes.SHA256()), algorithm=hashe
 
 def entry(key, md, fiche, t):
     """Mêmes données que build.py : entrée d'index et corps du cours."""
-    title, cc, lw, lt = render.cc_lessons(md)
-    body = {'key': key, 'cc': cc, 'rev': render.fiche_html(fiche), 'quiz': render.quiz_lessons(fiche.get('quiz') or [], cc)}
+    body, title, lw, lt, _ = notions.body(key, md, fiche)
     v = 'd' + hashlib.sha256(json.dumps(body, ensure_ascii=False).encode()).hexdigest()[:11]
     m = render.mat(key)
     course = {'id': render.slug(key), 'key': key, 'mat': m, 'title': title.split(' · ', 1)[-1], 'color': render.COL.get(m, '#3b2a8f'), 'v': v,
-              't': t, 'nq': len(fiche.get('quiz') or []), 'lw': lw, 'lt': [x[:70] for x in lt]}
+              't': t, 'nq': len(fiche.get('quiz') or []), 'lw': lw, 'lt': [x[:70] for x in lt], 'no': [[x['id'], x['title']] for x in fiche['cards']]}
     return course, body
 
 
@@ -86,6 +85,11 @@ def check_fiche(fiche):
         bad.append(f'la bonne réponse est la plus longue dans {longest} questions sur {len(quiz)} : on la devine sans connaître le cours (une sur deux au plus) ; allonger des réponses fausses')
     for i, q in enumerate(quiz, 1):
         if not (q.get('q') and q.get('ex') and len(q.get('a') or []) == 4): bad.append(f'question {i} : énoncé, 4 réponses et explication attendus')
+        if any(render.BAVARD.search(t) for t in [q.get('q') or '', q.get('ex') or '', *(q.get('a') or [])]): bad.append(f'question {i} : elle parle de la fiche ou du cours, au lieu du métier')
+    for i, c in enumerate(cards, 1):
+        s = c.get('schema') or {}; lab = [x[0] for x in s.get('items') or [] if not isinstance(x, str)]
+        if c.get('def') and len(c.get('vo') or []) != 3: bad.append(f'fiche {i} : une définition demande 3 notions voisines (« vo » : [mot, sa vraie définition])')
+        if s and s.get('type') != 'vs' and len(lab) > 2 and c.get('dr') != 0 and not s.get('noh') and (len(c.get('x') or []) < 3 or set(c['x']) & set(lab)): bad.append(f'fiche {i} : 3 étiquettes fausses mais crédibles (« x »), absentes du schéma')
     return bad
 
 
@@ -96,7 +100,8 @@ def add(md_path, fiche_path, en_path=None, voices=None):
     key, fiche = fj['key'], fj['fiche']
     first = md.split('\n', 1)[0]
     assert first.startswith('# ') and key in first, f'la 1re ligne du cours doit être « # {key} · Titre »'
-    bad = check_fiche(fiche) + ['passage superflu dans le cours, à retirer (règle « lecture utile ») : ' + x for x in render.superflu(md)]
+    bad = check_fiche(fiche) + ['passage superflu dans le cours, à retirer (règle « lecture utile ») : ' + x for x in render.superflu(md)] \
+        + [f'phrase à reprendre dans le cours ({a}) : {b}' for a, b in render.lourd(md)] + ['fiche sans question ni exercice : ' + x for x in notions.bare(notions.link(md, fiche))]
     if bad:
         sys.exit('Fiche hors du format court, rien n\'est déposé :\n- ' + '\n- '.join(bad) + '\nCorrige la fiche (règle 6 de la tâche du matin), puis relance.')
     en = open(en_path, encoding='utf-8').read().strip() if en_path else None
@@ -178,7 +183,7 @@ def absorb():
     for d in sorted(ix['drops'], key=lambda x: x['t']):
         p = open_drop(key, d['id'])
         k = p['course']['key']
-        src['courses'] = [c for c in src['courses'] if c['key'] != k] + [{'key': k, 't': p['t'], 'md': p['md'], 'fiche': p['fiche']}]
+        src['courses'] = [c for c in src['courses'] if c['key'] != k] + [{'key': k, 't': p['t'], 'md': p['md'], 'fiche': p['fiche'], 'cut': None}]
         if p.get('en'):
             en[k] = p['en']
         print('intégré :', k, 'depuis', d['id'])
