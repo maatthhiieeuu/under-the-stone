@@ -8,7 +8,7 @@ C'est ce lien qui permet à l'appli de changer le cours, la fiche et les questio
 - « sig » (au niveau de la fiche entière) : {sigle: [3 sens faux mais crédibles, mêmes initiales]} ;
 - « dr »: 0 (aucun exercice), schéma « noh »: 1 (pas d'élément caché), « ord »: 0 (liste sans ordre à apprendre).
 """
-import re, math
+import html, re, math
 import render
 
 FIGS = ('wheel', 'pyramid', 'stairs', 'rings', 'venn', 'matrix', 'tri', 'fish', 'cheese')
@@ -93,16 +93,35 @@ def glossary(md, fiche):
     return sorted(out.items())
 
 
+def place(quiz, cards, cc):
+    """leçon de chaque question (champ « ls ») : celle de sa notion, sauf si la réponse se lit clairement ailleurs.
+    Le test de fin de leçon ne doit jamais demander ce qui n'a pas encore été lu, et « Relire la leçon » doit mener au bon endroit."""
+    nu = lambda h: html.unescape(re.sub(r'<[^>]+>', ' ', h)); P = []
+    for i, x in enumerate(cc.split('<!--lesson-->')):
+        w = .8                                                                # l'introduction annonce, la partie explique
+        for m in re.finditer(r'<h[23][^>]*>(.*?)</h[23]>|<(p|li|tr)[^>]*>(.*?)</\2>', re.sub(r'<details class="extra">.*?</details>', ' ', x, flags=re.S), flags=re.S):
+            if m[1] is not None: w = .5 if nu(m[1]).strip().lower().startswith(('ce qu', 'à retenir')) else 1
+            else: P.append((i, w, set(toks(nu(m[3])))))
+    N = len(P); idf = lambda w: math.log((N + 1) / (sum(w in p[2] for p in P) + .5)); of = {c['id']: c['ls'] for c in cards}
+    for q in quiz:
+        W = set(toks(q['q'] + ' ' + q['a'][0] + ' ' + (q.get('ex') or ''))); sc = {}
+        for i, w, p in P: sc[i] = max(sc.get(i, 0), w * sum(idf(x) for x in W if x in p) / math.sqrt(8 + len(p)))
+        top = max(sc, key=lambda i: sc[i]); at = of.get(q.get('no'), top); q['ls'] = at if sc.get(at, 0) >= .55 * sc[top] else top
+    return quiz
+
+
 def body(k, md, fiche, cut=None, chg=None, sig=None):
     """ce que lit le téléphone pour un cours (rend aussi le titre, les mots et les titres de leçon, et la coupe retenue)"""
     link(md, fiche)
     title, cc, lw, lt, cut = render.cc_lessons(md, cut)
-    quiz = render.quiz_lessons(fiche.get('quiz') or [], cc)
-    les = [set(re.sub(r'<[^>]+>', '', h).strip() for h in re.findall(r'<h3>(.*?)</h3>', x)) for x in cc.split('<!--lesson-->')]
+    nu = lambda h: re.sub(r'\s+', ' ', html.unescape(re.sub(r'<[^>]+>|\*\*|==', '', h)).replace('\u2019', "'")).strip().lower()   # même titre, quels que soient les espaces insécables
+    les = [{nu(h) for h in re.findall(r'<h3[^>]*>(.*?)</h3>', x)} for x in cc.split('<!--lesson-->')]
     cards = []
     for c in fiche['cards']:
-        h = render.e(c['p'], quote=False); c = dict(c)
-        c['ls'] = next((i for i, s in enumerate(les) if h in s or c['p'] in s), 0); cards.append(c)
+        c = dict(c); i = next((i for i, s in enumerate(les) if nu(c['p']) in s), None)
+        if i is None: raise SystemExit(f"{k} : la partie « {c['p']} » de la notion « {c['title']} » est introuvable dans le cours")
+        c['ls'] = i; cards.append(c)
+    quiz = place(fiche.get('quiz') or [], cards, cc)
     W = {**(sig or {}), **(fiche.get('sig') or {})}                          # sens faux mais crédibles de chaque sigle (3 par sigle)
     b = {'key': k, 'cc': cc, 'rev': render.fiche_html(fiche), 'quiz': quiz, 'one': fiche.get('one', ''), 'cards': cards, 'glo': [[s, x, W[s]] if W.get(s) else [s, x] for s, x in glossary(md, fiche)]}
     if chg: b['chg'] = chg

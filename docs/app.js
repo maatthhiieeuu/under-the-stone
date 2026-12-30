@@ -2,7 +2,7 @@
 /* Sous la pierre (Under the Stone) — l'appli de poche de Matt : ses cours du Master lisibles sans réseau,
    et la colonie de Camponotus cruentatus que ses révisions font vivre. Les cours sont chiffrés (AES-GCM) ;
    la clé reste dans le téléphone. Depuis la 2.2.7 (19/12/2026), Under the Stone est la seule appli : Sentinelles et l'univers d'Orsel sont supprimés. */
-const APP_V = '3.4.1';
+const APP_V = '3.4.2';
 
 /* ---------- outils ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -17,6 +17,7 @@ const fmtD = s => { s = String(s || '').slice(0, 10); if (!/^\d{4}-\d{2}-\d{2}$/
 const capF = s => s.charAt(0).toUpperCase() + s.slice(1);
 const dayName = d => t('days')[parseD(d).getDay()];
 const dateLong = s => { const d = parseD(s); return lang() === 'fr' ? `${dayName(s)} ${d.getDate()} ${t('months')[d.getMonth()]}` : `${dayName(s)} ${d.getDate()} ${t('months')[d.getMonth()]}`; };
+const low1 = s => s.charAt(0).toLowerCase() + s.slice(1);
 const dayShort = s => capF(dayName(s)).slice(0, 3) + ' ' + parseD(s).getDate();
 const rid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const norm = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -621,7 +622,10 @@ function applyPrefs() {
   const m = $('meta[name=theme-color]'); if (m) m.content = dark ? '#1b1510' : '#efe5cf';
 }
 let toastT = 0, toastAt = 0;
+/* pendant la reprise des erreurs, les annonces attendent la fin : elles cachaient la fiche et le bouton */
+function toastFree() { const L = S.tq || []; S.tq = null; if (L.length) toast(L.join('\n')); }
 function toast(msg) {
+  if (S.over && S.over.phase === 'rep') { (S.tq = S.tq || []).push(msg); return; }
   let el = $('.toast'); if (!el) { el = document.createElement('div'); el.className = 'toast'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
   else if (Date.now() - toastAt < 1500 && el.textContent && el.textContent !== msg) msg = el.textContent + '\n' + msg;
   el.textContent = msg; toastAt = Date.now(); clearTimeout(toastT); toastT = setTimeout(() => el.remove(), 3600 + Math.min(3000, msg.length * 20));
@@ -661,7 +665,7 @@ function homeView() {
   const extra = fr ? `<div class="item"><div class="ico">❧</div><div class="t"><b>${esc(fr.key)}-CC</b><span>${t('veille_new')} · ${crsMin(fr)} min ${gain({type: 'read', key: fr.key})}</span></div><button class="btn small primary" data-act="open" data-id="${fr.id}" data-k="cc">${t('read_btn')}</button></div>` : '';
   const engDone = G && G.eng[today()];
   const eng = G ? `<div class="item ${engDone ? 'done' : ''}"><div class="ico">${ICON.N}</div><div class="t"><b>${t('eng_item')}</b><span>${t('eng_sub')}</span></div>${engDone ? '<span class="okmark">✓</span>' : `<button class="btn small primary" data-act="fn">${t('read_btn')}</button>`}</div>` : '';
-  const days = next.map(d => `<li><b>${esc(dayShort(d.date))}</b><span>${d.rest ? t('rest') : d.items.length ? d.items.map(it => esc(it.type === 'hw' ? t('hw_short', it.min) : it.type === 'veille' ? t('veille_short') : it.type === 'flash' ? t('fq_short') : it.type === 'read' ? it.key + '-CC' + (it.ls ? ' ' + lsShort(it.ls) : '') : it.key + '-Rev')).join(', ') : t('nothing')}</span></li>`).join('');
+  const days = next.map(d => `<li><b>${esc(dayShort(d.date))}</b><span>${d.rest ? t('rest') : d.items.length ? d.items.map(it => esc(it.type === 'hw' ? t('hw_short', it.min) : it.type === 'veille' ? t('veille_short') : it.type === 'flash' ? low1(t(it.key === 'am' ? 'fq_am' : it.key === 'pm' ? 'fq_pm' : 'fq_d')) : it.type === 'read' ? it.key + '-CC' + (it.ls ? ' ' + lsShort(it.ls) : '') : it.key + '-Rev')).join(', ') : t('nothing')}</span></li>`).join('');
   const inst = S.inst && !matchMedia('(display-mode: standalone)').matches ? `<div class="banner"><b>${t('install')}</b><button class="btn small primary" data-act="install">${t('install_btn')}</button></div>` : '';
   const dl = S.dl ? `<div class="banner"><b>${t('dl_prog')}<span id="dl">${S.dl.n} / ${S.dl.of}</span></b></div>`
     : !allHere() ? `<div class="banner"><b>${navigator.onLine ? t('dl_miss') : t('dl_miss_off')}</b>${navigator.onLine ? `<button class="btn small" data-act="fetch">${t('dl_btn')}</button>` : ''}</div>` : '';

@@ -166,7 +166,7 @@ const TX = {
   ls_prog: ['{0}/{1} lessons read', '{0}/{1} leçons lues'], ls_count: ['{0} lessons · about {1} min', '{0} leçons · environ {1} min'],
   ls_range: ['Lessons {0} to {1} of {2}', 'Leçons {0} à {1} sur {2}'], ls_one: ['Lesson {0} of {1}', 'Leçon {0} sur {1}'],
   fq_t: ['Quick questions', 'Questions éclair'], fq_am: ['Morning quick questions', 'Questions éclair du matin'], fq_pm: ['Evening quick questions', 'Questions éclair du soir'],
-  fq_sub: ['10 questions set by your answers', '10 questions réglées sur tes réponses'], fq_go: ['Start', 'Lancer'], fq_short: ['quick questions', 'questions éclair'], fq_label: ['quick questions', 'questions éclair'],
+  fq_sub: ['10 questions set by your answers', '10 questions réglées sur tes réponses'], fq_go: ['Start', 'Lancer'], fq_label: ['quick questions', 'questions éclair'],
   fq_pm_wait: ['The evening series opens at {0}:00.', 'La série du soir s’ouvre à {0} h.'],
   fq_none: ['Read a course first: the questions only cover courses you have read.', 'Lis d’abord un cours : les questions portent seulement sur les cours déjà lus.'],
   fq_end: ['Each right answer feeds the colony: 1 pheromone, 2 for a hard question.', 'Chaque bonne réponse nourrit la colonie : 1 phéromone, 2 pour une question difficile.'],

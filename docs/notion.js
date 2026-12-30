@@ -114,8 +114,8 @@ function drOther(L, good, n, seed, near) {
 /* tell : ce que désigne vraiment chaque réponse fausse, dit après l'erreur */
 function mcq(q, good, bad, seed, fig, tell) { const o = shuffled([good, ...bad], seed).map(x => x.a); return {kind: 'mcq', q, fig: fig || '', opts: o, good: o.indexOf(good), tell: tell || null}; }
 const pickX = (L, n, seed) => (L || []).length < n ? null : shuffled(L, seed + 'x').map(o => o.a).slice(0, n);
-function drMake(b, k, seed, nth) {
-  const c = b.dr, S = c.schema, I = sIt(S), T = c.title, C = b.all, labs = x => sIt(x.schema).map(sLb), turn = (L, s) => shuffled(L, b.id + s).map(o => o.a)[nth % L.length];
+function drMake(b, k, seed, nth, aim) {                                 // aim : l'élément raté, quand la reprise doit porter sur lui
+  const c = b.dr, S = c.schema, I = sIt(S), T = c.title, C = b.all, labs = x => sIt(x.schema).map(sLb), turn = (L, s, f = v => v) => aim == null ? shuffled(L, b.id + s).map(o => o.a)[nth % L.length] : L.find(v => f(v) === aim), at1 = (o, el) => o && {...o, el};
   if (k === 'sig' || k === 'gis') {
     const g = k === 'sig' ? c.x : c.sig, i = k === 'sig' ? 1 : 0, own = b.all.map(x => x[i]), more = allGlo(i), bad = (i && pickX(c.w, 3, seed)) || drOther([own, more, i ? SIG_X : SIG_S], g, 3, seed, true);
     return bad && mcq(t(k === 'sig' ? 'dr_sig' : 'dr_gis', k === 'sig' ? c.sig : c.x), g, bad, seed, '', Object.fromEntries(b.all.concat(allPairs()).map(x => [x[i], `${x[0]}\u00a0: ${x[1]}`])));
@@ -123,28 +123,28 @@ function drMake(b, k, seed, nth) {
   if (k === 'hole') {
     const i = turn(S.type === 'venn' ? [3, 4, 5, 6] : I.map((_, j) => j), 'h'), good = sLb(I[i]), sib = new Set(labs(c).map(norm));
     const bad = pickX(c.x, 3, seed) || drOther([C.filter(x => x !== c && x.schema && x.schema.type === S.type).flatMap(labs), C.filter(x => x !== c).flatMap(labs), allCards().flatMap(labs)].map(L => L.filter(x => !sib.has(norm(x)))), good, 3, seed, true);
-    return bad && mcq(t('dr_hole', T), good, bad, seed, schemaHtml(S, j => j === i ? {a: '?', b: I[j][1], c: 'h'} : {a: I[j][0], b: I[j][1], c: ''}));
+    return at1(bad && mcq(t('dr_hole', T), good, bad, seed, schemaHtml(S, j => j === i ? {a: '?', b: I[j][1], c: 'h'} : {a: I[j][0], b: I[j][1], c: ''})), i);
   }
   if (k === 'pair' || k === 'rpair') {
-    const P = sPairs(S), x = turn(P, k), A = k === 'pair' ? sLb : sDs, bad = drOther([P.filter(y => y !== x).map(A), k === 'pair' ? c.x || [] : [], C.filter(y => y !== c).flatMap(y => sPairs(y.schema).map(A))], A(x), 3, seed);
-    return bad && mcq(k === 'pair' ? t('dr_pair', T, sDs(x)) : t('dr_rpair', T, sLb(x)), A(x), bad, seed, '', Object.fromEntries(P.map(y => [A(y), `${sLb(y)}\u00a0: ${sDs(y)}`])));
+    const P = sPairs(S), x = turn(P, k, v => I.indexOf(v)), A = k === 'pair' ? sLb : sDs, bad = drOther([P.filter(y => y !== x).map(A), k === 'pair' ? c.x || [] : [], C.filter(y => y !== c).flatMap(y => sPairs(y.schema).map(A))], A(x), 3, seed);
+    return at1(bad && mcq(k === 'pair' ? t('dr_pair', T, sDs(x)) : t('dr_rpair', T, sLb(x)), A(x), bad, seed, '', Object.fromEntries(P.map(y => [A(y), `${sLb(y)}\u00a0: ${sDs(y)}`]))), I.indexOf(x));
   }
   if (k === 'def' || k === 'term') {
     const i = k === 'def' ? 1 : 0, g = plainT(c.def[i]), D = L => L.filter(x => x !== c && x.def && !syn(x.def[0], c.def[0])).map(x => plainT(x.def[i])), V = c.vo || [], bad = V.length > 2 ? pickX(V.map(x => x[i]), 3, seed) : drOther([D(C), D(allCards())], g, 3, seed);
     return bad && mcq(k === 'def' ? t('dr_def', plainT(c.def[0])) : t('dr_term', plainT(c.def[1])), g, bad, seed, '', Object.fromEntries(V.concat(C.concat(allCards()).filter(x => x.def).map(x => x.def.map(plainT))).map(x => [x[i], `${x[0]}\u00a0: ${x[1]}`])));
   }
   if (k === 'next') {
-    const i = turn(I.slice(0, -1).map((_, j) => j), 'n'), bad = drOther([I.filter((_, j) => j !== i && j !== i + 1).map(sLb), c.x || [], C.filter(x => x !== c).flatMap(labs)], sLb(I[i + 1]), 3, seed);
-    return bad && mcq(t('dr_next_' + (S.type === 'pyramid' ? 'p' : S.type === 'rings' ? 'r' : 's'), T, sLb(I[i])), sLb(I[i + 1]), bad, seed);
+    const i = aim == null ? turn(I.slice(0, -1).map((_, j) => j), 'n') : Math.max(0, aim - 1), bad = drOther([I.filter((_, j) => j !== i && j !== i + 1).map(sLb), c.x || [], C.filter(x => x !== c).flatMap(labs)], sLb(I[i + 1]), 3, seed);
+    return at1(bad && mcq(t('dr_next_' + (S.type === 'pyramid' ? 'p' : S.type === 'rings' ? 'r' : 's'), T, sLb(I[i])), sLb(I[i + 1]), bad, seed), i + 1);
   }
   if (k === 'ord') {
-    const w = I.length > 7 ? 5 : I.length, at = w < I.length ? nth % (I.length - w + 1) : 0, L = ordL(S).slice(at, at + w), dt = dated(S); let mix = shuffled(L.map((_, j) => j), seed).map(o => o.a);
+    const w = I.length > 7 ? 5 : I.length, at = w === I.length ? 0 : aim == null ? nth % (I.length - w + 1) : Math.max(0, Math.min(aim - 2, I.length - w)), L = ordL(S).slice(at, at + w), dt = dated(S); let mix = shuffled(L.map((_, j) => j), seed).map(o => o.a);
     if (mix.every((v, j) => v === j)) mix = mix.reverse();
     const kq = w < I.length ? 'w' : dt ? 'date' : isFig(S) ? S.type : 'steps';
-    return {kind: 'ord', q: t('dr_ord_' + kq, T, w), S: w < I.length || !isFig(S) || dt ? null : S, items: L, mix, n: w, sel: [], opts: [L.join(' → ')], good: 0};
+    return {kind: 'ord', q: t('dr_ord_' + kq, T, w), S: w < I.length || !isFig(S) || dt ? null : S, items: L, mix, n: w, at, sel: [], opts: [L.join(' → ')], good: 0};
   }
   if (k === 'cls') {
-    const V = shuffled(sVs(S), seed).map(o => o.a).slice(0, 6), N = S.cols.map(x => plainT(x[0]));
+    const A = shuffled(sVs(S), seed).map(o => o.a), W = Array.isArray(aim) ? A.filter(o => aim.includes(o.x)) : [], V = shuffled(W.concat(A.filter(o => !W.includes(o))).slice(0, 6), seed + 'v').map(o => o.a), N = S.cols.map(x => plainT(x[0]));
     if (!V.some(o => o.v) || !V.some(o => !o.v)) return null;
     return {kind: 'cls', q: t('dr_cls', T), names: N, items: V, n: V.length, side: {}, opts: [N.map((m, v) => `${m} : ${V.filter(o => o.v === v).map(o => o.x).join(', ')}`).join(' · ')], good: 0};
   }
@@ -160,17 +160,19 @@ const SIG_X = ['Système de management intégré', 'Plan de maîtrise des risque
 /* la question prête à poser : la sorte d'exercice la moins vue d'abord, jamais deux fois de suite la même */
 function drAsk(b, seed, force) {
   const h = famOf(b.id) || {}, u = h.u || {}, L = b.ks.slice().sort((x, y) => (x === h.f) - (y === h.f) || (u[x] || '').localeCompare(u[y] || '')), bx = adBox(b.id);
-  for (const k of force && b.ks.includes(force) ? [force, ...L] : L) {
-    let o; try { o = drMake(b, k, seed + b.id + k, h.n || 0); } catch (e) { o = null; }
-    if (o) return {id: b.id, key: b.key, lv: b.lv, ls: b.ls, no: b.no, o: qSig(b.q), f: k, dr: 1, ex: b.ex, note: '', re: bx && h.xd ? {d: h.xd, w: h.pf !== k} : null, ...o};
-  }
+  for (const k of force && b.ks.includes(force) ? [force, ...L] : L) { const o = drOne(b, k, seed); if (o) return {...o, re: bx && h.xd ? {d: h.xd, w: h.pf !== k} : null}; }
   return null;
+}
+function drOne(b, k, seed, aim) {
+  let o; try { o = drMake(b, k, seed + b.id + k, (famOf(b.id) || {}).n || 0, aim); } catch (e) { o = null; }
+  return o ? {id: b.id, key: b.key, lv: b.lv, ls: b.ls, no: b.no, o: qSig(b.q), f: k, dr: 1, ex: b.ex, note: '', re: null, ...o} : null;
 }
 /* juste, faux, ou pas encore fini (null) ; garde aussi ce qu'il a répondu, en clair */
 function drCheck(q) {
-  if (q.kind === 'cls') { if (q.items.some((_, i) => q.side[i] == null)) return null; const ko = q.items.filter((o, i) => q.side[i] !== o.v); q.mine = ko.map(o => `${o.x} → ${q.names[1 - o.v]}`).join(' ; '); return !ko.length; }
+  if (q.kind === 'cls') { if (q.items.some((_, i) => q.side[i] == null)) return null; const ko = q.items.filter((o, i) => q.side[i] !== o.v); q.el = ko.map(o => o.x); q.mine = ko.map(o => `${o.x} → ${q.names[1 - o.v]}`).join(' ; '); return !ko.length; }
   if (q.sel.length < q.n) return null;
   q.mine = q.sel.map(i => q.items[i]).join(q.kind === 'ord' ? ' → ' : ', ');
+  if (q.kind === 'ord') q.el = q.at + Math.max(0, q.sel.findIndex((v, i) => v !== i));
   return q.sel.every((v, i) => v === i);
 }
 
@@ -213,11 +215,25 @@ function repInit(P, bad, pool) {
   const L = []; for (const q of bad) if (!L.some(x => x.key === q.key && (q.no ? x.no === q.no : x.id === q.id))) L.push({key: q.key, no: q.no || '', id: q.id, miss: q, seen: [q.id + q.f], n: 0, ok: false});
   P.rep = {L, i: 0, step: 'card', q: null, pool}; P.phase = 'rep';
 }
+/* ce qu'on redemande juste après : la même idée avec d'autres mots, ou le même élément du schéma pris par un autre côté */
+const REP_K = {hole: ['rpair', 'pair', 'next'], pair: ['hole', 'rpair'], rpair: ['hole', 'pair'], next: ['ord', 'hole'], ord: ['next', 'hole', 'pair'], def: ['term', 'clz'], term: ['def', 'clz'], clz: ['def', 'term'], cls: ['cls'], sig: ['gis'], gis: ['sig']};
+function repPick(x, all, seed) {
+  const m = x.miss, same = all.filter(q => x.no ? q.no === x.no : q.id === x.id), seen = s => x.seen.includes(s), T = [];
+  if (m.dr) { for (const k of REP_K[m.f] || []) for (const b of same) if (b.dr && b.ks.includes(k) && (k === 'cls' || !seen(b.id + k))) T.push(() => drOne(b, k, seed, m.el)); }
+  else {
+    const b = all.find(q => q.id === m.id), u = (famOf(m.id) || {}).u || {};
+    if (b && adForms(b).filter(f => !u[f.k]).length > 1) T.push(() => adAsk(b, seed));      // il en reste une jamais vue pour la vérification de demain
+    for (const q of same.filter(q => !q.dr && q.id !== m.id && (famOf(q.id) || {}).d !== today()).sort((a, c) => Math.abs(a.lv - m.lv) - Math.abs(c.lv - m.lv))) T.push(() => adAsk(q, seed));
+  }
+  const W = q => (x.seen.some(s => s.startsWith(q.id)) ? 50 : 0) + (!!q.dr === !!m.dr ? 5 : 0) + q.lv;
+  for (const b of same.slice().sort((a, c) => W(a) - W(c))) T.push(() => adAsk(b, seed));
+  for (const f of T) { const o = f(); if (o && (!seen(o.id + o.f) || (o.f === 'cls' && !x.n))) return o; }
+  for (const f of T) { const o = f(); if (o) return o; }
+  return null;
+}
 function repGo() {
   const P = S.over, R = P && P.rep, x = R && R.L[R.i]; if (!x || P.phase !== 'rep') return;
-  const all = (R.pool[x.key] || []), same = all.filter(q => x.no ? q.no === x.no : q.id === x.id), W = q => (x.seen.some(s => s.startsWith(q.id)) ? 50 : 0) + (!!q.dr === !!x.miss.dr ? 5 : 0) + q.lv;
-  const L = same.slice().sort((a, b) => W(a) - W(b)), seed = today() + x.id + x.n;
-  let q = null; for (const b of L) { const o = adAsk(b, seed); if (o) { q = o; break; } }
+  let q = repPick(x, R.pool[x.key] || [], today() + x.id + x.n);
   if (!q) q = {...x.miss, sel: [], side: {}, mine: '', msg: ''};
   q.re = null; x.seen.push(q.id + q.f); R.q = q; R.step = 'q'; R.ans = null; renderOver(); overTop();
 }

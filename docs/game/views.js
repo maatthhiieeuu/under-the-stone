@@ -287,6 +287,7 @@ function pageBattle() {
       <button class="btn primary wide" data-act="closeover">${t('continue')}</button></div>` : ''}`;
 }
 function renderOver() {
+  if (S.tq && !(S.over && S.over.phase === 'rep')) toastFree();
   let el = $('#over');
   if (!S.over) { if (el) el.remove(); document.body.classList.remove('noscroll'); return; }
   if (!el) { el = document.createElement('div'); el.id = 'over'; document.body.appendChild(el); }

@@ -141,10 +141,11 @@ function adTake(L, n, g) {
 /* ---------- une réponse, d'où qu'elle vienne ---------- */
 function qDone(q, j, ctx) {
   const ok = j === q.good, d = today(), key = q.key || '', F = S.st.fam || (S.st.fam = {}), A = key ? adStat(key) : null, b0 = adBox(q.id);
-  const h = F[q.id] || (F[q.id] = {s: 0, x: 0, u: {}}), rep = ctx === 'c'; if (!ok && q.opts && !q.mine) q.mine = q.opts[j] || '';
+  const h = F[q.id] || (F[q.id] = {s: 0, x: 0, u: {}}), rep = ctx === 'c', l0 = h.r === 0 ? h.l : 0; if (!ok && q.opts && !q.mine) q.mine = q.opts[j] || '';
   /* reprise juste après une erreur : elle aide à comprendre, elle ne compte ni comme réussite ni comme nouvelle erreur */
   if (!rep || (ok && h.xd !== d)) { h.r = ok ? 1 : 0; h.s = ok ? h.s + 1 : 0; }
-  h.l = q.lv; h.o = q.o; h.d = d; h.f = q.f || 'o'; (h.u = h.u || {})[h.f] = d; h.n = (h.n || 0) + 1;
+  h.l = h.r === 0 && l0 ? Math.min(l0, q.lv) : q.lv;                 // un écart garde le niveau le plus simple où il s'est ouvert
+  h.o = q.o; h.d = d; h.f = q.f || 'o'; (h.u = h.u || {})[h.f] = d; h.n = (h.n || 0) + 1;
   if (!ok && !rep) { h.x++; h.p = q.ord ? q.ord[j] : j; h.pf = h.f; h.xd = d; }
   if (key && !rep) qNote(q.id, key, q.lv, ok);
   noNote(q, ok, ctx); jrAdd(q, j, ctx);
@@ -156,7 +157,7 @@ function qDone(q, j, ctx) {
       m.push(`<b>${t('ad_pal', esc(key), t('ad_p' + B.pal))}</b>`);
       for (let n = A.pal + 1; n <= B.pal; n++) if (!S.st.log.some(a => a.t === 'pal' && a.k === key && a.n === n)) S.st.log.push({id: rid(), t: 'pal', k: key, n, d, ts: Date.now(), en: lang() === 'en'});
     }
-    if (B.W > A.W) m.push(t('ad_harder')); else if (B.W < A.W && B.W === 1) m.push(t('ad_easier'));
+    if (B.W > A.W && ok) m.push(t('ad_harder')); else if (B.W < A.W && B.W === 1) m.push(t('ad_easier'));
   }
   q.msg = m.join(' '); S.qId = null; save(); return ok;
 }
