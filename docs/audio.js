@@ -96,7 +96,7 @@ function auAct(a, el) {
   else if (a === 'austop') auStop();
   else if (a === 'auplay') {
     const c = course(el.dataset.id), lg = el.dataset.lg || 'fr', n = Number(el.dataset.n || 0); if (!c) return;
-    const e = auOf(c), q = el.dataset.all && lg === 'fr' && e ? e.fr.map((_, i) => i).filter(i => i > n).map(i => ({c, lg: 'fr', n: i})) : [];
+    const e = auOf(c), q = el.dataset.all && lg === 'fr' && e ? e.fr.map((_, i) => i).filter(i => i > n && e.fr[i]).map(i => ({c, lg: 'fr', n: i})) : [];
     auPlay({c, lg, n}, q);
   }
   else return false;
@@ -107,16 +107,17 @@ function auAct(a, el) {
 function auReaderRow(c, R) {
   /* sommaire pas encore chargé : la ligne est ajoutée sans redessiner la page (le surlignage d'une recherche et la position de lecture restent) */
   if (!AU.idx) { auIndex().then(() => { if (S.view === 'read' && S.reader && S.reader.id === c.id && auOf(c) && !document.querySelector('.aurow')) { const a = document.querySelector('article'); if (a) a.insertAdjacentHTML('beforebegin', auReaderRow(c, S.reader)); } }); return ''; }
-  const e = auOf(c); if (!e || !e.fr || !e.fr.length) return '';
-  const n = R.ls >= 0 ? R.ls : 0, rec = e.fr[n]; if (!rec) return '';
-  return `<div class="aurow"><button class="btn small" data-act="auplay" data-id="${c.id}" data-n="${n}">🎧 ${t('au_ls', n + 1)} · ${mmss(rec.s)}${auHeard(c, n) ? ' ✓' : ''}</button>
-    ${e.fr.length > n + 1 ? `<button class="btn small" data-act="auplay" data-id="${c.id}" data-n="${n}" data-all="1">${t('au_all')}</button>` : ''}
+  const e = auOf(c); if (!e || !e.fr) return '';
+  /* une leçon réécrite n'a plus d'audio tant qu'il n'est pas refait : jamais l'ancien texte ; l'épisode en anglais reste */
+  const n = R.ls >= 0 ? R.ls : 0, rec = e.fr[n]; if (!rec && !e.en) return '';
+  return `<div class="aurow">${rec ? `<button class="btn small" data-act="auplay" data-id="${c.id}" data-n="${n}">🎧 ${t('au_ls', n + 1)} · ${mmss(rec.s)}${auHeard(c, n) ? ' ✓' : ''}</button>` : ''}
+    ${rec && e.fr[n + 1] ? `<button class="btn small" data-act="auplay" data-id="${c.id}" data-n="${n}" data-all="1">${t('au_all')}</button>` : ''}
     ${e.en ? `<button class="btn small" data-act="auplay" data-id="${c.id}" data-lg="en">🇬🇧 ${t('au_en')}${auHeard(c, 0, 'en') ? ' ✓' : ''}</button>` : ''}</div>`;
 }
 /* ---------- page « Écouter » : tous les cours, pour les trajets ---------- */
 function pageListen() {
   if (!AU.idx) { auIndex().then(() => { if (S.over && S.over.kind === 'listen') renderOver(); }); return `<h1>${t('au_t')}</h1><p class="muted">${t('opening')}</p>`; }
-  const cs = S.idx.courses.filter(c => auOf(c));
+  const cs = S.idx.courses.filter(c => auOf(c) && (auOf(c).en || (auOf(c).fr || []).some(Boolean)));
   const tot = cs.reduce((s, c) => s + auOf(c).fr.reduce((a, r) => a + (r ? r.s : 0), 0) + (auOf(c).en ? auOf(c).en.s : 0), 0);
   return `<div class="pl">${t('au_t')}</div><h1>${t('au_h')}</h1><p class="muted">${t('au_d', cs.length, Math.round(tot / 3600 * 10) / 10)}</p>
     ${cs.map(c => { const e = auOf(c); return `<div class="aucourse"><p><b>${esc(c.key)}</b> · ${esc(c.title)}</p><div class="aurow">

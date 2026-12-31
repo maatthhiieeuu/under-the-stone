@@ -8,7 +8,7 @@ C'est ce lien qui permet à l'appli de changer le cours, la fiche et les questio
 - « sig » (au niveau de la fiche entière) : {sigle: [3 sens faux mais crédibles, mêmes initiales]} ;
 - « dr »: 0 (aucun exercice), schéma « noh »: 1 (pas d'élément caché), « ord »: 0 (liste sans ordre à apprendre).
 """
-import html, re, math
+import html, re, math, unicodedata
 import render
 
 FIGS = ('wheel', 'pyramid', 'stairs', 'rings', 'venn', 'matrix', 'tri', 'fish', 'cheese')
@@ -21,6 +21,17 @@ FACILE = re.compile(r'^(publicité|slogan|logo\b|paie$|météo|vestiaire|factura
 def faciles(k, fiche):
     """étiquettes fausses qu'on écarte sans connaître le cours (« slogan » reste du métier en Communication)"""
     return [f"{c['title']} : {x}" for c in fiche['cards'] for x in c.get('x') or [] if FACILE.match(x) and not (k.startswith('Communication') and x.lower().startswith(('slogan', 'publicité')))]
+
+
+def coherence(md, fiche):
+    """schémas dont les mots ne se lisent pas dans leur partie du cours : on interrogerait sur ce qui n'a pas pu être lu"""
+    n = lambda t: re.sub(r'[^a-z0-9]+', ' ', unicodedata.normalize('NFD', re.sub(r'<[^>]+>|\*\*|==', '', html.unescape(t)).lower().replace('œ', 'oe')).encode('ascii', 'ignore').decode()).strip()
+    P = {n(x.split('\n', 1)[0][3:]): n(x) for x in re.split(r'(?m)^(?=## )', md)[1:]}; out = []
+    for c in fiche['cards']:
+        I = [x for x in (c.get('schema') or {}).get('items') or [] if not isinstance(x, str)]; t = P.get(n(c.get('p') or ''), '')
+        W = [(x[0], [w for w in n(x[0]).split() if len(w) > 3]) for x in I]; miss = [re.sub(r'\*\*|==', '', a) for a, L in W if L and sum(w[:max(4, len(w) - 2)] in t for w in L) / len(L) < .6]
+        if I and c.get('dr') != 0 and len(miss) >= max(1, len(I) * .34): out.append(f"{c['title']} : {', '.join(miss)}")
+    return out
 
 
 def toks(t):
@@ -132,7 +143,7 @@ def body(k, md, fiche, cut=None, chg=None, sig=None):
     quiz = place(fiche.get('quiz') or [], cards, cc)
     W = {**(sig or {}), **(fiche.get('sig') or {})}                          # sens faux mais crédibles de chaque sigle (3 par sigle)
     b = {'key': k, 'cc': cc, 'rev': render.fiche_html(fiche), 'quiz': quiz, 'one': fiche.get('one', ''), 'cards': cards, 'glo': [[s, x, W[s]] if W.get(s) else [s, x] for s, x in glossary(md, fiche)]}
-    if chg: b['chg'] = chg
+    if chg: b['chg'] = [{**x, 'ls': next((i for i, s in enumerate(les) if nu(x['p']) in s), -1)} for x in chg]
     return b, title, lw, lt, cut
 
 

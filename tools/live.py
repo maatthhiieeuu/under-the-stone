@@ -20,6 +20,7 @@ Format des fichiers .txt :
   ## Clé du cours
   @3                nouvelle formulation de la question 3 (@3 ! : l'originale ne sera plus posée)
   @+ n4 L2 #les-3m  question nouvelle, niveau 4, leçon 2, notion « les-3m » (ids : edit.py get)
+  @=                deuxième texte de la question nouvelle écrite juste au-dessus : obligatoire, une question ratée revient avec d'autres mots
   ? question        + bonne réponse        - mauvaise réponse (trois)        = explication
   > mot personnel, affiché après la réponse        =o nouvelle explication de la question d'origine
 """
@@ -82,6 +83,9 @@ def parse(path):
         if s.startswith('@'):
             m = re.match(r'@\+\s+n([1-4])\s+L(\d+)(?:\s+#([\w-]+))?\s*$', s)
             if m: cur = {'key': k, 'new': 1, 'lv': int(m[1]), 'ls': int(m[2]) - 1, 'no': m[3] or '', 'a': [], 'ln': n}
+            elif s.strip() == '@=':
+                new = next((x for x in reversed(out) if x.get('new')), None) or sys.exit(f'{path}:{n} : « @= » sans question nouvelle au-dessus')
+                cur = {'key': k, 'of': new, 'n': '', 'off': False, 'a': [], 'ln': n}
             else:
                 m = re.match(r'@(\d+|n\w+)\s*(!?)\s*$', s)
                 if not m: sys.exit(f'{path}:{n} : en-tête inconnu : {s}')
@@ -127,9 +131,10 @@ def put(d, B, X, name, other=None):
         if x.get('q') in seen: e.append('question déjà posée ailleurs')
         if x.get('new') and x['no'] not in NO.get(k, ()): e.append('notion à indiquer après la leçon : ' + ' '.join('#' + i for i in NO.get(k, ())))
         if x.get('new'):
-            L = d['add'].setdefault(k, []); i = name(k, [v['i'] for v in L], 'n'); id_ = f'{k}|{i}'
+            L = d['add'].setdefault(k, []); i = name(k, [v['i'] for v in L], 'n'); id_ = x['id'] = f'{k}|{i}'
             if not e: L.append({'i': i, 'lv': x['lv'], 'ls': x['ls'], 'no': x['no'], 'q': x['q'], 'a': x['a'], 'ex': x['ex'], 't': day()})
         else:
+            if x.get('of'): x['n'] = x['of'].get('id', k + '|').split('|')[1] or 'refusée'
             id_ = f"{k}|{x['n']}"
             if not x['n'].isdigit() and not any(v['i'] == x['n'] for src in (d, other or {}) for v in src.get('add', {}).get(k, [])): err.append(f'{w} : question ajoutée {x["n"]} inconnue'); continue
             if x['n'].isdigit():
@@ -305,7 +310,9 @@ def cmd_check(key, meta, a):
             if len({v['k'] for v in L}) != len(L): err.append(f'{f} {i} : deux formulations de même nom')
             for v in L: err += [f"{f} {i} {v['k']} : {m}" for m in bad(v)]
         for k, L in d['add'].items():
-            for v in L: err += [f"{f} {k}|{v['i']} : {m}" for m in bad(v)]
+            for v in L:
+                err += [f"{f} {k}|{v['i']} : {m}" for m in bad(v)]
+                if not any(load(key, g)['alt'].get(f"{k}|{v['i']}") for g in ('base', 'day')): err.append(f"{f} {k}|{v['i']} : un seul texte, en écrire un deuxième (« @= » ou « @{v['i']} »)")
         print(f"{f} : {sum(map(len, d['alt'].values()))} formulations, {sum(map(len, d['add'].values()))} questions ajoutées, {len(d['note'])} mots personnels, {len(d['cards'])} fiches")
     miss = [f'{k}|{n}' for k in B for n in range(len(B[k])) if f'{k}|{n}' not in load(key, 'base')['alt'] and f'{k}|{n}' not in load(key, 'day')['alt']]
     if miss: print('sans autre formulation :', ', '.join(miss))

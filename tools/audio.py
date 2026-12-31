@@ -9,6 +9,7 @@
 
 Usage : SP_PASS=… PIPER_VOICES=<dossier des voix> python3 tools/audio.py [--jobs 2] [--only clé,clé]
         SP_PASS=… python3 tools/audio.py --liste      cours dont l'audio ne lit plus le texte actuel (n'écrit rien)
+        SP_PASS=… python3 tools/audio.py --retirer    retire ces audios : mieux vaut aucun audio qu'un ancien texte (31/12/2026)
 """
 import os, sys, json, re, hashlib, secrets, subprocess, tempfile, html as H
 from html.parser import HTMLParser
@@ -125,7 +126,7 @@ def main():
     args = sys.argv[1:]
     jobs = int(args[args.index('--jobs') + 1]) if '--jobs' in args else 2
     only = set(args[args.index('--only') + 1].split(',')) if '--only' in args else None
-    vdir = os.environ.get('PIPER_VOICES') or '--liste' in args or sys.exit('Variable PIPER_VOICES manquante (dossier des voix Piper).')
+    vdir = os.environ.get('PIPER_VOICES') or '--liste' in args or '--retirer' in args or sys.exit('Variable PIPER_VOICES manquante (dossier des voix Piper).')
     key, meta = get_key()
     src = unseal(key, open(SRC, 'rb').read())
     enp = os.path.join(os.path.dirname(SRC), 'en.enc')         # épisodes en anglais simple, chiffrés : {clé du cours: texte}
@@ -156,6 +157,10 @@ def main():
         for cid in dict.fromkeys(w[0] for w in work):
             L = [w for w in work if w[0] == cid]; print(f"  {cid} : {', '.join('anglais' if w[1] == 'en' else f'leçon {w[2] + 1}' for w in L)} (environ {sum(len(w[3].split()) for w in L) // 150} min)")
         return
+    if '--retirer' in args:
+        for cid, lg, n, _, _ in work:
+            if lg == 'fr' and n < len(idx[cid]['fr']): idx[cid]['fr'][n] = None
+        work = []
 
     def one(w):
         cid, lg, n, tx, h = w

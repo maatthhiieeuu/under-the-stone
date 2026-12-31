@@ -2,7 +2,7 @@
 /* Sous la pierre (Under the Stone) — l'appli de poche de Matt : ses cours du Master lisibles sans réseau,
    et la colonie de Camponotus cruentatus que ses révisions font vivre. Les cours sont chiffrés (AES-GCM) ;
    la clé reste dans le téléphone. Depuis la 2.2.7 (19/12/2026), Under the Stone est la seule appli : Sentinelles et l'univers d'Orsel sont supprimés. */
-const APP_V = '3.4.2';
+const APP_V = '3.5.0';
 
 /* ---------- outils ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -536,12 +536,17 @@ function rtStart() { RT.on = true; RT.acc = 0; RT.last = Date.now(); }
 function rtPoke() { if (!RT.on) return; const n = Date.now(); if (document.visibilityState === 'visible') RT.acc += Math.min(n - RT.last, 180000); RT.last = n; }
 ['scroll', 'touchstart', 'keydown', 'pointerdown'].forEach(ev => addEventListener(ev, rtPoke, {passive: true}));
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') RT.last = Date.now(); else rtPoke(); });
+/* appli restée ouverte : un cours corrigé entre-temps se lit dans sa dernière version */
+const CHK_EACH = 6e5;
+async function freshFirst() { if (navigator.onLine && S.key && S.idx && Date.now() - (S.chkAt || 0) > CHK_EACH) await Promise.race([checkUpdate(), sleep(3000)]); }
 async function openDoc(id, kind, hl, ls) {
-  const c = course(id); if (!c) return;
+  let c = course(id); if (!c) return;
   if (S.view !== 'read') { S.prev = S.view; history.pushState({r: 1}, ''); }
   const st = S.ctx ? S.ctx.st : effective(), dn = lsDoneOf(st, c.key);
-  const li = kind !== 'cc' || hl ? -1 : ls != null && ls !== '' ? Math.max(-1, Math.min(nLs(c) - 1, +ls)) : st.read[c.key] ? 0 : Math.max(0, nextLsIdx(c, dn));
-  S.view = 'read'; S.reader = {id, kind, hl: hl || '', busy: true, ls: li}; render(); window.scrollTo(0, 0);
+  const li = kind !== 'cc' || hl ? -1 : ls != null && ls !== '' ? Math.max(-1, Math.min(nLs(c) - 1, +ls)) : st.read[c.key] ? 0 : Math.max(0, nextLsIdx(c, dn)), R0 = {id, kind, hl: hl || '', busy: true, ls: li};
+  S.view = 'read'; S.reader = R0; render(); window.scrollTo(0, 0);
+  await freshFirst(); if (S.reader !== R0) return;                                  // il a quitté la page pendant la recherche
+  c = course(id); if (!c) { closeDoc(); return; } R0.ls = Math.min(li, nLs(c) - 1);
   try { const d = await text(c); await adReady(); S.reader.body = d; S.reader.parts = kind === 'cc' ? d.cc.split('<!--lesson-->') : null; S.reader.html = kind === 'cc' ? d.cc : d.rev; }
   catch (e) { S.reader.err = navigator.onLine ? t('doc_err') : t('doc_off'); }
   S.reader.busy = false; render();
@@ -552,6 +557,8 @@ async function openDoc(id, kind, hl, ls) {
     art.querySelectorAll('a[href^="http"]').forEach(a => { a.target = '_blank'; a.rel = 'noopener'; });
     if (S.reader.hl) { const first = highlight(art, S.reader.hl); if (first) { first.scrollIntoView({block: 'center'}); return; } }
   }
+  /* cours réécrit depuis : l'ancienne position de lecture ne veut plus rien dire */
+  const V = S.st.posv || (S.st.posv = {}); if (V[id] !== c.v) { if (V[id]) for (const k of Object.keys(S.st.pos)) if (k.startsWith(id + ':')) delete S.st.pos[k]; V[id] = c.v; save(); }
   const pos = S.st.pos[id + ':' + kind + (S.reader && S.reader.ls >= 0 ? ':' + S.reader.ls : '')]; if (pos) window.scrollTo(0, pos);
 }
 function lsGo(i) {
@@ -570,6 +577,7 @@ function lsDone() {
   if (RT.on && words && secs >= 30) { const wpm = words / (secs / 60); if (wpm >= 50 && wpm <= 600) { S.st.pace = (S.st.pace || []).concat([[words, secs]]).slice(-12); } }
   RT.on = false;
   S.st.log.push({id: rid(), t: 'ls', k: c.key, n: i, d, ts: Date.now(), en: lang() === 'en'});
+  if (R.body) fvSee(c.key, (R.body.cards || []).filter(x => x.ls === i && figIn(x)).map(x => x.id));      // ses schémas viennent d'être vus
   save(); chestAdd(c.key, i, 0);
   const st = effective();
   toast(st.read[c.key] ? t('ls_course_done', c.key) : t('ls_noted', i + 1, nLs(c)));
@@ -1190,7 +1198,7 @@ document.addEventListener('click', async e => {
   if (typeof bkAct === 'function' && ['bkdl', 'bkok', 'bkno', 'ghon', 'ghnow', 'ghget', 'ghoff'].includes(a)) { if (a !== 'ghoff') S.conf = ''; bkAct(a, el); return; }
   if (a.startsWith('jr')) { if (a !== 'jroff') S.conf = ''; jrAct(a); return; }
   if (!['sent', 'lock', 'letsgo', 'hwend', 'idea_del', 'mine_del', 'refound', 'reloc', 'herdstop'].includes(a)) S.conf = '';
-  if (a === 'nav') { if (S.over) { S.over = null; renderOver(); } closeSheet(); S.view = el.dataset.v; S.reader = null; S.res = S.view === 'courses' ? S.res : null; gameUpdate(); render(); window.scrollTo(0, 0); }
+  if (a === 'nav') { if (S.over) { S.over = null; renderOver(); } closeSheet(); S.view = el.dataset.v; S.reader = null; S.res = S.view === 'courses' ? S.res : null; gameUpdate(); render(); window.scrollTo(0, 0); if (Date.now() - (S.chkAt || 0) > CHK_EACH) checkUpdate(); }
   else if (a === 'open') { if (S.over) { S.over = null; renderOver(); } openDoc(el.dataset.id, el.dataset.k, el.dataset.hl ? S.q.trim() : '', el.dataset.ls); }
   else if (a === 'lsgo') lsGo(Number(el.dataset.i));
   else if (a === 'lsdone') lsDone();
@@ -1214,6 +1222,7 @@ document.addEventListener('click', async e => {
   else if (a === 'model') { S.over.id = el.dataset.id; renderOver(); overTop(); }
   else if (a === 'modgo') modGo();
   else if (a === 'repgo') repGo();
+  else if (a === 'rwgo' || a === 'rwno') rwAct(el, a === 'rwgo');
   else if (a === 'repans') repAnswer(Number(el.dataset.j));
   else if (a === 'repnext') repNext();
   else if (a.startsWith('dr')) drAct(a, el);

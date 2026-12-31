@@ -85,7 +85,7 @@ function drKinds(c, all) {
   if (S && S.type !== 'vs' && !S.noh && n > 2 && ((c.x || []).length > 2 || oth > 5)) A.push('hole');
   if (P.length) A.push('pair', 'rpair');
   if (c.def) { A.push('term', 'def'); if (words6(c.def[1]).length > 2) B.push('clz'); }
-  if (sOrd(S) && ordL(S)) B.unshift(...(dated(S) ? ['ord'] : ['ord', 'next']));
+  if (sOrd(S) && ordL(S)) B.unshift(...(dated(S) ? ['ord'] : ['next', 'ord']));                 // du plus simple au plus complet : l'élément suivant, puis l'ordre
   if (V.length > 3 && V.some(o => o.v) && V.some(o => !o.v)) B.push('cls');
   return [A, B];
 }
@@ -138,9 +138,10 @@ function drMake(b, k, seed, nth, aim) {                                 // aim :
     return at1(bad && mcq(t('dr_next_' + (S.type === 'pyramid' ? 'p' : S.type === 'rings' ? 'r' : 's'), T, sLb(I[i])), sLb(I[i + 1]), bad, seed), i + 1);
   }
   if (k === 'ord') {
-    const w = I.length > 7 ? 5 : I.length, at = w === I.length ? 0 : aim == null ? nth % (I.length - w + 1) : Math.max(0, Math.min(aim - 2, I.length - w)), L = ordL(S).slice(at, at + w), dt = dated(S); let mix = shuffled(L.map((_, j) => j), seed).map(o => o.a);
+    /* quatre éléments tant qu'il n'a pas réussi une fois à les ranger, puis toute la liste (cinq d'affilée au-delà de sept) : 3.5 */
+    const w = I.length > 4 && !(famOf(b.id) || {}).os ? 4 : I.length > 7 ? 5 : I.length, at = w === I.length ? 0 : aim == null ? nth % (I.length - w + 1) : Math.max(0, Math.min(aim - 2, I.length - w)), L = ordL(S).slice(at, at + w), dt = dated(S); let mix = shuffled(L.map((_, j) => j), seed).map(o => o.a);
     if (mix.every((v, j) => v === j)) mix = mix.reverse();
-    const kq = w < I.length ? 'w' : dt ? 'date' : isFig(S) ? S.type : 'steps';
+    const kq = dt ? 'date' : w < I.length ? (S.type === 'pyramid' ? 'wp' : S.type === 'rings' ? 'wr' : 'w') : isFig(S) ? S.type : 'steps';
     return {kind: 'ord', q: t('dr_ord_' + kq, T, w), S: w < I.length || !isFig(S) || dt ? null : S, items: L, mix, n: w, at, sel: [], opts: [L.join(' → ')], good: 0};
   }
   if (k === 'cls') {
@@ -157,10 +158,14 @@ function drMake(b, k, seed, nth, aim) {                                 // aim :
   return null;
 }
 const SIG_X = ['Système de management intégré', 'Plan de maîtrise des risques', 'Comité technique de prévention', 'Indice de performance sociale'], SIG_S = ['SMI', 'PMR', 'CTP', 'IPS'];
+/* schémas déjà vus : dans une leçon lue, à une reprise, ou juste avant l'exercice. On ne demande jamais de tête
+   un ordre jamais montré (3.5) */
+const fvOf = id => (S.st.fv || {})[id] || '';
+function fvSee(key, nos) { const F = S.st.fv || (S.st.fv = {}); for (const n of nos) if (n) F[key + '|' + n] = today(); }
 /* la question prête à poser : la sorte d'exercice la moins vue d'abord, jamais deux fois de suite la même */
 function drAsk(b, seed, force) {
   const h = famOf(b.id) || {}, u = h.u || {}, L = b.ks.slice().sort((x, y) => (x === h.f) - (y === h.f) || (u[x] || '').localeCompare(u[y] || '')), bx = adBox(b.id);
-  for (const k of force && b.ks.includes(force) ? [force, ...L] : L) { const o = drOne(b, k, seed); if (o) return {...o, re: bx && h.xd ? {d: h.xd, w: h.pf !== k} : null}; }
+  for (const k of force && b.ks.includes(force) ? [force, ...L] : L) { const o = drOne(b, k, seed); if (o) return {...o, re: bx && h.xd ? {d: h.xd, w: h.pf !== k} : null, pre: (k === 'ord' || k === 'next') && !fvOf(b.key + '|' + b.no) ? 1 : 0}; }
   return null;
 }
 function drOne(b, k, seed, aim) {
@@ -180,6 +185,7 @@ function drCheck(q) {
 function qFace(q, fb, ans, act) {
   const k = q.kind || 'mcq', head = `${adHead(q)}<p><b>${esc(nb(q.q))}</b></p>`, left = i => !q.sel.includes(i);
   const chips = () => fb ? '' : `<div class="chips">${q.mix.filter(left).map(i => `<button class="chip" data-act="drpick" data-j="${i}">${esc(q.items[i])}</button>`).join('') || `<span class="muted small">${t('dr_full')}</span>`}</div>`;
+  if (q.pre && !fb) { const c = cardOf(q.key, q.no); if (c) return `<div class="q pre">${adHead(q)}<p class="muted small">${t('fv_t')}</p><h3>${esc(c.title)}</h3>${schemaHtml(c.schema)}${c.mem ? `<p class="adb-m"><b>${t('fc_mem')}\u00a0:</b> ${richT(c.mem)}</p>` : ''}<button class="btn primary wide" data-act="drgo">${t('fv_go')}</button></div>`; }
   const go = ready => fb ? '' : `<div class="row2"><button class="btn" data-act="drun" ${q.kind !== 'cls' && !q.sel.length ? 'disabled' : ''}>${t('dr_undo')}</button><button class="btn primary" data-act="drok" ${ready ? '' : 'disabled'}>${t('dr_check')}</button></div>`;
   if (k === 'mcq') return `<div class="q">${head}${q.fig || ''}<div class="opts">${q.opts.map((o, j) => `<button class="opt ${fb ? (j === q.good ? 'ok' : j === ans ? 'ko' : '') : ''}" data-act="${act}" data-j="${j}" ${fb ? 'disabled' : ''}>${esc(nb(o))}</button>`).join('')}</div></div>`;
   if (k === 'ord') {
@@ -200,7 +206,9 @@ function qBack(q, ok) {
 }
 const hostQ = P => !P ? null : P.phase === 'rep' ? P.rep.q : P.kind === 'flash' ? P.qs[P.i] : P.kind === 'ltest' ? P.qs[P.k] : null;
 function drAct(a, el) {
-  const P = S.over, q = hostQ(P), live = P && (P.phase === 'q' || (P.phase === 'rep' && P.rep.step === 'q')); if (!q || !live || !q.kind || q.kind === 'mcq') return;
+  const P = S.over, q = hostQ(P), live = P && (P.phase === 'q' || (P.phase === 'rep' && P.rep.step === 'q'));
+  if (a === 'drgo') { if (q && q.pre) { q.pre = 0; fvSee(q.key, [q.no]); S.qId = null; save(); renderOver(); overTop(); } return; }      // le chronomètre part après le schéma
+  if (!q || !live || !q.kind || q.kind === 'mcq') return;
   const j = Number(el.dataset.j);
   if (a === 'drpick') { if (!q.sel.includes(j) && q.sel.length < q.n) q.sel.push(j); }
   else if (a === 'drun') { if (q.kind === 'cls') q.side = {}; else q.sel.pop(); }
@@ -233,9 +241,10 @@ function repPick(x, all, seed) {
 }
 function repGo() {
   const P = S.over, R = P && P.rep, x = R && R.L[R.i]; if (!x || P.phase !== 'rep') return;
+  if (x.no) fvSee(x.key, [x.no]);                                          // la petite fiche vient d'être montrée
   let q = repPick(x, R.pool[x.key] || [], today() + x.id + x.n);
   if (!q) q = {...x.miss, sel: [], side: {}, mine: '', msg: ''};
-  q.re = null; x.seen.push(q.id + q.f); R.q = q; R.step = 'q'; R.ans = null; renderOver(); overTop();
+  q.re = null; q.pre = 0; x.seen.push(q.id + q.f); R.q = q; R.step = 'q'; R.ans = null; renderOver(); overTop();
 }
 function repAnswer(j) {
   const P = S.over, R = P && P.rep; if (!R || P.phase !== 'rep' || R.step !== 'q') return;
@@ -286,7 +295,17 @@ const errLine = w => w && w.g ? `<p class="adb-w">${w.m ? nb(t('no_err_m', fmtD(
 function noNotes(key, no) { const c = byKey(key), b = c && S.texts[c.id]; return b ? bank(c, b).filter(q => q.no === no && !q.dr && LIVE.note[q.id] && liveOk(q) && famOf(q.id) && famOf(q.id).x).map(q => LIVE.note[q.id]) : []; }
 function noBox(key, x) {
   const r = noRec(key + '|' + x.id) || {}, nt = noNotes(key, x.id);
-  return `<aside class="adbox"><div class="adb-h">${t('no_box')} · ${esc(x.title)}</div>${errLine(r.w)}${nt.map(n => `<p class="adnote">${esc(n)}</p>`).join('')}${x.def ? `<p class="adb-d"><b>${richT(x.def[0])}</b> : ${richT(x.def[1])}</p>` : ''}${schemaHtml(x.schema)}${x.mem ? `<p class="adb-m"><b>${t('fc_mem')}</b> ${richT(x.mem)}</p>` : x.trap ? `<p class="adb-m"><b>${t('fc_tr')}</b> ${richT(x.trap)}</p>` : ''}<button class="btn small" data-act="flash" data-k="n:${esc(key)}|${esc(x.id)}">${t('no_test')}</button></aside>`;
+  return `<aside class="adbox"><div class="adb-h">${t('no_box')} · ${esc(x.title)}</div>${errLine(r.w)}${nt.map(n => `<p class="adnote">${esc(n)}</p>`).join('')}${x.def ? `<p class="adb-d"><b>${richT(x.def[0])}</b> : ${richT(x.def[1])}</p>` : ''}${schemaHtml(x.schema)}${x.mem ? `<p class="adb-m"><b>${t('fc_mem')}\u00a0:</b> ${richT(x.mem)}</p>` : x.trap ? `<p class="adb-m"><b>${t('fc_tr')}\u00a0:</b> ${richT(x.trap)}</p>` : ''}<button class="btn small" data-act="flash" data-k="n:${esc(key)}|${esc(x.id)}">${t('no_test')}</button></aside>`;
+}
+/* schéma à voir dans le cours (3.5) : tout ce qui est dessiné ou qui a un ordre ; un tableau ou une comparaison se lit déjà dans le texte */
+const figIn = x => !!x.schema && x.dr !== 0 && (isFig(x.schema) || sOrd(x.schema));
+/* sa place : à la fin du passage de la partie qui en parle le plus ; inutile si une liste ou un tableau du passage dit déjà la même chose dans le même ordre */
+function figPut(L, x) {
+  const lab = sIt(x.schema).map(v => norm(sLb(v))), G = [[]]; for (const n of L) { if (n.tagName === 'H4' && G[G.length - 1].length) G.push([]); G[G.length - 1].push(n); }
+  const hit = g => { const tx = norm(g.map(n => n.textContent).join(' ')); return lab.filter(w => tx.includes(w)).length; }, g = G.reduce((a, b) => hit(b) > hit(a) ? b : a), last = g[g.length - 1]; if (!last) return;
+  if (!isFig(x.schema) && g.some(n => [...n.querySelectorAll('tbody, ul, ol')].concat(/^[UO]L$/.test(n.tagName) ? [n] : []).some(b => { const R = [...b.children].map(r => norm(r.textContent)); let i = 0; for (const r of R) if (i < lab.length && r.includes(lab[i])) i++; return i === lab.length; }))) return;
+  const f = document.createElement('figure'); f.className = 'lsfig'; f.innerHTML = `<figcaption>${FIGT[x.schema.type] || '➝'} ${esc(x.title)}</figcaption>${schemaHtml(x.schema)}${x.mem ? `<p class="adb-m"><b>${t('fc_mem')}\u00a0:</b> ${richT(x.mem)}</p>` : ''}`;
+  last.after(f); L.splice(L.indexOf(last) + 1, 0, f);
 }
 function adaptCc(c, body, html, li, plain) {
   const cards = body.cards || [], root = document.createElement('div'); root.innerHTML = html;
@@ -306,10 +325,11 @@ function adaptCc(c, body, html, li, plain) {
     const cs = cards.filter(x => sameT(x.p, h.textContent)), bad = cs.filter(x => noState(c.key + '|' + x.id) === 'bad'), ch = chOf(h);
     const pre = []; if (ch) { const k = ch.d + ch.w; if (seen[k] > 1) { if (!top.includes(k)) { top.push(k); if (!out.chg) root.insertAdjacentHTML('afterbegin', chLine(ch, 'no_chgs')); } } else pre.push(chLine(ch, 'no_chg')); out.chg++; }
     if (!plain) for (const x of bad) { out.box++; pre.push(noBox(c.key, x)); }
+    const read = L.reduce((n, x) => n + wc(x), 0); if (!plain && L.length) for (const x of cs) if (!bad.includes(x) && figIn(x)) figPut(L, x);
     if (!plain && done && cs.length && cs.every(x => noDone(noState(c.key + '|' + x.id)))) {
       const d = document.createElement('details'); d.className = 'acq'; d.innerHTML = `<summary><b>✓ ${t('no_acq')}</b> ${esc(h.textContent)}</summary>`; h.parentNode.insertBefore(d, h); h.remove(); L.forEach(n => d.appendChild(n)); out.fold++; continue;
     }
-    words += L.reduce((n, x) => n + wc(x), 0); if (pre.length) h.insertAdjacentHTML('afterend', pre.join(''));
+    words += read; if (pre.length) h.insertAdjacentHTML('afterend', pre.join(''));
   }
   out.min = Math.max(1, Math.round(words / pace())); out.html = root.innerHTML; return out;
 }

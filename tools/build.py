@@ -70,6 +70,14 @@ def save_meta(meta):
     json.dump(meta, open(META, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 
 
+def reecrit(body):
+    """leçons réécrites depuis moins d'une semaine d'après un avis : [[quand (ms), leçon]] ; l'appli propose de les relire (docs/adapt.js)"""
+    L, old = {}, (datetime.datetime.now().timestamp() - 7 * 86400) * 1000
+    for x in body.get('chg') or []:
+        if 'avis' in x.get('w', '') and x.get('t', 0) > old and x['ls'] >= 0: L[x['ls']] = max(L.get(x['ls'], 0), x['t'])
+    return [[t, i] for i, t in sorted(L.items())]
+
+
 def build(key, meta):
     src = unseal(key, open(SRC, 'rb').read())
     st = src['state']
@@ -89,7 +97,8 @@ def build(key, meta):
         f = os.path.join(DATA, 'c', cid + '.enc')
         if old.get(cid) != v or not os.path.exists(f): open(f, 'wb').write(seal(key, body))      # cours inchangé : fichier laissé tel quel
         m = render.mat(k)
-        courses.append({'id': cid, 'key': k, 'mat': m, 'title': title.split(' · ', 1)[-1], 'color': render.COL.get(m, '#3b2a8f'), 'v': v, 't': c.get('t', ''), 'nq': len(c['fiche'].get('quiz') or []), 'lw': lw, 'lt': [x[:70] for x in lt], 'no': [[x['id'], x['title']] for x in c['fiche']['cards']]})
+        courses.append({'id': cid, 'key': k, 'mat': m, 'title': title.split(' · ', 1)[-1], 'color': render.COL.get(m, '#3b2a8f'), 'v': v, 't': c.get('t', ''), 'nq': len(c['fiche'].get('quiz') or []), 'lw': lw, 'lt': [x[:70] for x in lt], 'no': [[x['id'], x['title']] for x in c['fiche']['cards']],
+                        **({'rw': rw} if (rw := reecrit(body)) else {})})
     for f in os.listdir(os.path.join(DATA, 'c')):
         if f.endswith('.enc') and f[:-4] not in seen:
             os.remove(os.path.join(DATA, 'c', f))

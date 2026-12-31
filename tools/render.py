@@ -25,7 +25,7 @@ def cc_html(md):
     return title, markdown.markdown(body, extensions=['tables', 'sane_lists'])
 
 
-LESSON_W = 1400   # mots visés par leçon : environ 10 minutes de lecture attentive (demande de Matt du 19/12 : cours trop longs)
+LESSON_MAX = 850   # mots par leçon, au plus : environ 10 minutes de lecture attentive
 TAIL = ('liens avec les autres cours', 'ce qu’il faut retenir', "ce qu'il faut retenir", 'glossaire', 'à retenir', 'pour aller plus loin')
 
 
@@ -98,9 +98,8 @@ def lourd(md):
     return out
 
 
-# gabarit d'une leçon, d'après les avis de Matt (31/12/2026) : celle qu'il a trouvée « très bien » faisait 685 mots, 39 mots par paragraphe,
-# 12 mots par phrase et 3 faits pour 100 mots ; celle qu'il n'arrivait pas à lire, 1 079 mots, 96, 15 et 8. Il lit environ 77 mots par minute.
-GABARIT = {'mots': 850, 'paragraphe': 60, 'phrase': 15, 'faits': 5}
+# gabarit d'une leçon qui se lit d'une traite (3.5) : longueur, mots par paragraphe, mots par phrase en moyenne, et nombre de chiffres, sigles et textes de loi
+GABARIT = {'mots': LESSON_MAX, 'paragraphe': 60, 'phrase': 15, 'faits': 30}
 
 
 def gabarit(md, cut=None):
@@ -112,7 +111,7 @@ def gabarit(md, cut=None):
         faits = len(re.findall(r'\b\d[\d\u202f\u00a0,.]*', T)) + len(set(re.findall(r'\b[A-Z]{2,}[A-Z0-9]*\b', T))) + len(re.findall(r'\b(?:articles?|lois?|décrets?|directives?|règlements?|ordonnances?|conventions?|arrêtés?)\b', T, re.I))
         E = ([f'{words[i]} mots'] if words[i] > GABARIT['mots'] else []) + ([f"{sum(mots(p) > GABARIT['paragraphe'] for p in P)} paragraphe(s) de plus de {GABARIT['paragraphe']} mots"] if any(mots(p) > GABARIT['paragraphe'] for p in P) else [])
         if S and sum(S) / len(S) > GABARIT['phrase']: E.append(f'phrases de {sum(S) / len(S):.0f} mots')
-        if faits / n * 100 > GABARIT['faits'] and n > 150: E.append(f'{faits / n * 100:.0f} faits pour 100 mots')
+        if faits > GABARIT['faits']: E.append(f'{faits} chiffres, sigles et textes')
         out.append((i + 1, words[i], E))
     return out
 
@@ -147,7 +146,7 @@ def insec(h):
 
 
 def cc_lessons(md, cut=None):
-    """Cours complet coupé en leçons d'environ 10 minutes (version 2.3).
+    """Cours complet coupé en leçons d'environ 10 minutes (version 2.3 ; 850 mots au plus depuis la 3.5).
     Les parties « ## » sont regroupées sans jamais être coupées ; l'introduction va avec la première leçon,
     « Liens », « Ce qu'il faut retenir » et le glossaire avec la dernière, les sources à la fin sans compter dans le temps de lecture.
     « cut » : nombre de parties par leçon, figé à la première publication ; un cours réécrit garde ainsi ses leçons.
@@ -165,36 +164,28 @@ def cc_lessons(md, cut=None):
     if not core:
         core, tail = tail, []
     units = [(intro + core[0]) if core else intro] + core[1:] + tail
-    ws = [_words(u) for u in units]
-    total = sum(ws)
+    ws = [0 if folded(u) else _words(u) for u in units]                         # les volets repliés ne se lisent pas
+    # le moins de leçons possible, chacune sous LESSON_MAX ; une partie seule trop longue ne se coupe pas, et le résumé ne fait jamais une leçon à lui seul
+    ok = lambda j, i: not (0 < j >= len(core)) and (min(i, len(core)) - j < 2 or sum(ws[j:i]) <= LESSON_MAX)
     def split(n):
-        """n groupes contigus, au plus près de la même longueur (programmation dynamique)"""
-        T, INF = total / n, float('inf')
-        best = [[INF] * (n + 1) for _ in range(len(units) + 1)]
-        cut = [[0] * (n + 1) for _ in range(len(units) + 1)]
-        best[0][0] = 0
-        for i in range(1, len(units) + 1):
+        """n groupes contigus permis, au plus près de la même longueur (programmation dynamique) ; None si c'est impossible"""
+        T, INF, N = sum(ws) / n, float('inf'), len(units)
+        best = [[INF] * (n + 1) for _ in range(N + 1)]; at = [[0] * (n + 1) for _ in range(N + 1)]; best[0][0] = 0
+        for i in range(1, N + 1):
             for k in range(1, min(n, i) + 1):
                 for j in range(k - 1, i):
-                    if best[j][k - 1] < INF:
+                    if best[j][k - 1] < INF and ok(j, i):
                         v = best[j][k - 1] + (sum(ws[j:i]) - T) ** 2
-                        if v < best[i][k]:
-                            best[i][k], cut[i][k] = v, j
-        gs, i = [], len(units)
-        for k in range(n, 0, -1):
-            j = cut[i][k]; gs.insert(0, units[j:i]); i = j
+                        if v < best[i][k]: best[i][k], at[i][k] = v, j
+        if best[N][n] == INF: return None
+        gs, i = [], N
+        for k in range(n, 0, -1): j = at[i][k]; gs.insert(0, units[j:i]); i = j
         return gs
-    # le moins de leçons possible, chacune d'au plus environ 11 minutes (1 650 mots) quand les parties le permettent
-    n = max(1, min(len(units), int(total / LESSON_W + 0.5)))
     fixed = bool(cut) and sum(cut) == len(units) and all(x > 0 for x in cut)
     if fixed:
         groups, i = [], 0
         for x in cut: groups.append(units[i:i + x]); i += x
-    else: groups = split(n)
-    # une partie seule de plus de 1 650 mots ne se coupe pas : elle ne doit pas forcer à couper tout le reste
-    too_long = lambda gs: any(len(g) > 1 and sum(_words(x) for x in g) > 1650 for g in gs)
-    while not fixed and n < len(units) and too_long(groups) and total / (n + 1) >= 700:
-        n += 1; groups = split(n)
+    else: groups = next(g for g in map(split, range(1, len(units) + 1)) if g)
     cut = [len(g) for g in groups]
     titles = []
     for g in groups:
@@ -210,7 +201,8 @@ def cc_lessons(md, cut=None):
         light.append(g)
     groups = light
     words = [sum(_words(x) for x in g) for g in groups]
-    conv = lambda t: insec(markdown.markdown(re.sub(r'^## ', '### ', t, flags=re.M), extensions=['tables', 'sane_lists']))
+    # une partie = un titre (h3), une sous-partie = un sous-titre (h4) : l'appli sait ainsi où finit une partie
+    conv = lambda t: insec(markdown.markdown(re.sub(r'^## ', '### ', re.sub(r'^### ', '#### ', t, flags=re.M), flags=re.M), extensions=['tables', 'sane_lists']))
     html = '<!--lesson-->'.join(conv(''.join(g)) for g in groups)
     for x in folds + srcs:
         html += f'\n<details class="extra"><summary>{e(folded(x) or "Sources et réserves")}</summary>{conv(x)}</details>'

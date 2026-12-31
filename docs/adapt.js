@@ -145,6 +145,7 @@ function qDone(q, j, ctx) {
   /* reprise juste après une erreur : elle aide à comprendre, elle ne compte ni comme réussite ni comme nouvelle erreur */
   if (!rep || (ok && h.xd !== d)) { h.r = ok ? 1 : 0; h.s = ok ? h.s + 1 : 0; }
   h.l = h.r === 0 && l0 ? Math.min(l0, q.lv) : q.lv;                 // un écart garde le niveau le plus simple où il s'est ouvert
+  if (q.f === 'ord' && !rep) h.os = ok ? (h.os || 0) + 1 : 0;          // liste remise dans l'ordre : la prochaine sera complète
   h.o = q.o; h.d = d; h.f = q.f || 'o'; (h.u = h.u || {})[h.f] = d; h.n = (h.n || 0) + 1;
   if (!ok && !rep) { h.x++; h.p = q.ord ? q.ord[j] : j; h.pf = h.f; h.xd = d; }
   if (key && !rep) qNote(q.id, key, q.lv, ok);
@@ -192,9 +193,20 @@ function pageLevels() {
 
 /* ---------- ce qui a été préparé ce matin : un mot, et parfois une fiche écrite pour lui ---------- */
 const cardNew = () => LIVE.cards.filter(k => !(S.st.cseen || {})[k.i]).pop() || null;
+/* leçon commentée, puis réécrite d'après ce commentaire : relecture proposée, deux au plus, pendant quatre jours (3.5) */
+const avAt = a => parseInt(String(a.id).slice(0, 8), 36) || Date.parse(a.d);
+function rwList() {
+  const D = S.st.rwd || {}, out = [];
+  for (const c of S.idx.courses) for (const [ts, ls] of c.rw || []) {
+    const d = ymd(new Date(ts)); if (diffDays(d, today()) > 4 || (D[c.key + '|' + ls] || 0) >= ts) continue;
+    const at = Math.max(0, ...(S.st.avis || []).filter(a => a.k === c.key && (a.ls === ls || a.ls === -1)).map(avAt).filter(x => x < ts)); if (at) out.push({c, ls, ts, at});
+  }
+  return out.sort((a, b) => b.ts - a.ts || b.at - a.at).slice(0, 2);            // la plus récente d'abord ; à égalité, son dernier avis
+}
+function rwAct(el, open) { const c = course(el.dataset.id), ls = Number(el.dataset.ls); if (!c) return; (S.st.rwd = S.st.rwd || {})[c.key + '|' + ls] = Date.now(); save(); if (open) openDoc(c.id, 'cc', '', ls); else render(); }
 function liveCard() {
-  const m = LIVE.msg && LIVE.msg.d === today() ? LIVE.msg : null, k = cardNew(); if (!m && !k) return '';
-  return `<section class="card live"><h3>${t('lc_t')}</h3>${m ? `<p class="small">${esc(m[lang()] || m.fr)}</p>` : ''}${k ? `<button class="btn primary wide" data-act="mycard" data-id="${esc(k.i)}">${t('lc_card', esc(k.t))}</button>` : ''}</section>`;
+  const m = LIVE.msg && LIVE.msg.d === today() ? LIVE.msg : null, k = cardNew(), R = rwList(); if (!m && !k && !R.length) return '';
+  return `<section class="card live"><h3>${t('lc_t')}</h3>${m ? `<p class="small">${esc(m[lang()] || m.fr)}</p>` : ''}${R.map(x => `<p class="small">✎ ${t('rw_l', esc(x.c.key), x.ls + 1)}</p><div class="row2"><button class="btn" data-act="rwgo" data-id="${x.c.id}" data-ls="${x.ls}">${t('rw_go', lsMin(x.c, x.ls))}</button><button class="btn" data-act="rwno" data-id="${x.c.id}" data-ls="${x.ls}">${t('rw_no')}</button></div>`).join('')}${k ? `<button class="btn primary wide" data-act="mycard" data-id="${esc(k.i)}">${t('lc_card', esc(k.t))}</button>` : ''}</section>`;
 }
 function openMycard(id) { const k = LIVE.cards.find(x => x.i === id); if (!k) return; if (S.over) { S.over = {kind: 'mycard', id}; renderOver(); overTop(); } else openOver('mycard', {id}); (S.st.cseen = S.st.cseen || {})[id] = today(); save(); }
 function pageMycard() {

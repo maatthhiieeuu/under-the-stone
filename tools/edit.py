@@ -16,7 +16,10 @@ Commandes (mot de passe dans SP_PASS, registre privé dans SP_REG) :
   edit.py quiz FICHIER.json ["pourquoi"]      réécrit des questions de base : {"Cours|n": {"q", "a", "ex", "no", "neuf": 1}} (champs changés seulement ;
                                                l'historique et les autres formulations restent, sauf avec « neuf » : autre question)
   edit.py modeles FICHIER.json                 publie les modèles du métier (docs/data/live/mod.enc)
-  edit.py lint [COURS]                         phrases à reprendre (règle « lecture claire »)
+  edit.py refaire COURS DOSSIER ["pourquoi"]   cours entier au gabarit : COURS.md, et FICHE.json {"cut": [1, 2, 4], "one", "cards": [... "p": n° de partie],
+                                               "quiz": {"3": {"q", "a", "ex", "no", "neuf"}}} ; tout est contrôlé avant d'être enregistré
+  edit.py recouper COURS...                    recalcule les leçons (850 mots au plus) ; jamais sur un cours commencé
+  edit.py lint [COURS]                         phrases à reprendre (règle « lecture claire »), leçons hors gabarit, schémas absents du texte
   edit.py phrases COURS [FICHIER.txt]          les numérote ; avec un fichier « n| nouvelle phrase » par ligne, les remplace (« n| » : la supprime)
   edit.py diag JOURNAL.json                    notions qui résistent, changements déjà faits et leur effet
 Après une modification de cours : python3 tools/audio.py --only COURS (PIPER_VOICES=…), puis prepush et publication.
@@ -61,7 +64,7 @@ def put_md(c, md, why, force=False):
     for x in c.get('chg') or []: x['p'] = ren.get(x['p'], x['p'])
     was = {head(x): x for x in A}; ch = [h for h, x in zip(new, B) if x.strip() != was.get(next((a for a, b in ren.items() if b == h), h), '').strip() and not render.folded(x)]
     if why:
-        for h in ch: c['chg'] = [x for x in c.get('chg') or [] if x['p'] != h] + [{'p': h, 'd': day(), 'w': why}]
+        for h in ch: c['chg'] = [x for x in c.get('chg') or [] if x['p'] != h] + [{'p': h, 'd': day(), 'w': why, 't': int(datetime.datetime.now().timestamp() * 1000)}]
         note(c['key'], 'cours', [x['id'] for x in c['fiche']['cards'] if x['p'] in ch], why)
     c['md'] = md; return ch
 
@@ -103,6 +106,36 @@ def cmd_card(key, meta, a):
     C[n] = {**json.load(open(f, encoding='utf-8')), 'id': i, 'p': C[n]['p']}; bad = drop.check_fiche(c['fiche'])
     if bad: sys.exit('\n'.join(bad))
     note(k, 'fiche', [i], why); save(key, meta, s)
+
+
+def cmd_refaire(key, meta, a):
+    import drop
+    k, d = a[:2]; why = a[2] if len(a) > 2 else ''; s = src(key); c = find(s, k); md = open(os.path.join(d, 'COURS.md'), encoding='utf-8').read(); F = json.load(open(os.path.join(d, 'FICHE.json'), encoding='utf-8'))
+    ch = put_md(c, md, why); T = [head(x) for x in secs(md)[1]]; c['cut'] = F.get('cut')
+    if F.get('one'): c['fiche']['one'] = F['one']
+    old = {x['id'] for x in c['fiche']['cards']}
+    if F.get('cards'):
+        for x in F['cards']: x['p'] = T[int(x['p']) - 1]
+        c['fiche']['cards'] = F['cards']; notions.ids(c['fiche'])
+    gone = old - {x['id'] for x in c['fiche']['cards']}; fix = {f'{k}|{n}': v for n, v in (F.get('quiz') or {}).items()}
+    left = [i for i, q in enumerate(c['fiche']['quiz']) if q.get('no') in gone and not fix.get(f'{k}|{i}', {}).get('no')]
+    for i in list(gone): print('notion retirée :', i)
+    bad = drop.check_fiche(c['fiche']) + ['passage superflu : ' + x for x in render.superflu(md)] + ['schéma absent du texte : ' + x for x in notions.coherence(md, c['fiche'])] + ['étiquette fausse trop facile : ' + x for x in notions.faciles(k, c['fiche'])]
+    bad += [f'question {i} : sa notion « {c["fiche"]["quiz"][i]["no"]} » n’existe plus, lui en donner une' for i in left] + [f'leçon {n} : ' + ', '.join(E) for n, _, E in render.gabarit(md, c['cut']) if E]
+    if bad: sys.exit('rien n’est enregistré :\n- ' + '\n- '.join(bad))
+    if why: note(k, 'fiche', [x['id'] for x in c['fiche']['cards']], why)
+    save(key, meta, s); print(f"{k} : {len(ch)} partie(s) changée(s), leçons de {', '.join(str(w) for _, w, _ in render.gabarit(md, c['cut']))} mots")
+    if fix:
+        import tempfile
+        with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False, encoding='utf-8') as t: json.dump(fix, t, ensure_ascii=False)
+        cmd_quiz(key, meta, [t.name] + ([why] if why else [])); os.remove(t.name)
+
+
+def cmd_recouper(key, meta, a):
+    s = src(key)
+    for k in a:
+        c = find(s, k); w0 = render.cc_lessons(c['md'], c.get('cut'))[2]; c['cut'] = None; _, _, w, _, c['cut'] = render.cc_lessons(c['md'], None); print(k, w0, '→', w)
+    save(key, meta, s)
 
 
 def sig(s):
@@ -157,13 +190,15 @@ def cmd_modeles(key, meta, a):
 
 
 def cmd_lint(key, meta, a):
-    n = 0
+    n = hors = 0
     for c in src(key)['courses']:
         if a and c['key'] not in a: continue
         L = render.lourd(c['md']); n += len(L); print(f"{c['key']} : {len(L)} phrase(s) à reprendre")
-        F = notions.faciles(c['key'], c['fiche']); n += len(F); print('\n'.join('- étiquette fausse trop facile : ' + x for x in F), end='\n' if F else '')
+        F = ['étiquette fausse trop facile : ' + x for x in notions.faciles(c['key'], c['fiche'])] + ['schéma absent du texte : ' + x for x in notions.coherence(c['md'], c['fiche'])]; n += len(F); print('\n'.join('- ' + x for x in F), end='\n' if F else '')
+        G = [f"leçon {i} : {', '.join(E)}" for i, _, E in render.gabarit(c['md'], c.get('cut')) if E]; hors += len(G) > 0
+        if G: print('  hors gabarit : ' + ' ; '.join(G))
         if a: print('\n'.join(f'- [{r}] {t}' for r, t in L))
-    print('total', n)
+    print(f'{hors} cours hors gabarit, à réécrire avant qu’il les lise'); print('total', n)
 
 
 def cmd_phrases(key, meta, a):
