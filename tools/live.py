@@ -234,6 +234,15 @@ def openj(key, body):
     return json.loads(gzip.decompress(pt) if u[0] else pt)
 
 
+EXO = ('d:', 'o:', 's:')
+
+
+def juste(e):
+    """ligne du journal juste ou non ; exercice : un texte (ce qu'il a répondu) termine la ligne seulement quand c'est faux.
+    Jusqu'à la 3.4.2, le 4e champ d'un exercice donnait la place du bouton touché, pas 0 ou 1 : ne jamais s'y fier."""
+    return len(e) < 8 if e[1].split('|', 1)[1][:2] in EXO else e[3] == 0
+
+
 def cmd_journal(key, meta, a):
     it = fetch()
     if not it: print('Aucun journal reçu : la clé d’envoi n’est pas encore créée dans l’appli.'); return
@@ -247,14 +256,14 @@ def cmd_journal(key, meta, a):
     hm = lambda m: datetime.datetime.fromtimestamp(m * 60, datetime.timezone(datetime.timedelta(hours=1))).strftime('%d/%m %H:%M')
     print(f"Journal envoyé le {J['at'][:16].replace('T', ' ')} (UTC), appli {J['app']}, questions connues du téléphone : {J.get('q')} ; publiées : {meta.get('q')}")
     new = [e for e in J['jr'] if e[0] > since]
-    ok = sum(e[3] == 0 for e in new); print(f"\n{len(new)} réponse(s) nouvelle(s), {ok} juste(s)")
+    ok = sum(map(juste, new)); print(f"\n{len(new)} réponse(s) nouvelle(s), {ok} juste(s)")
     by = {}
     for e in new: by.setdefault(e[1].split('|')[0], []).append(e)
-    for k, L in sorted(by.items()): print(f"- {k} : {sum(e[3] == 0 for e in L)} sur {len(L)}, {sum(e[4] for e in L) // len(L)} s en moyenne")
-    wrong = [e for e in new if e[3]]
+    for k, L in sorted(by.items()): print(f"- {k} : {sum(map(juste, L))} sur {len(L)}, {sum(e[4] for e in L) // len(L)} s en moyenne")
+    wrong = [e for e in new if not juste(e)]
     if wrong: print('\n# Erreurs nouvelles')
     for e in wrong:
-        if e[1].split('|', 1)[1][:2] in ('d:', 'o:', 's:'): print(f"- {hm(e[0])}, {CTX.get(e[5], e[5])}, exercice {e[1]} ({KIND.get(e[2], e[2])}), {e[4]} s\n    réponse de Matt : {e[7] if len(e) > 7 else '?'}"); continue
+        if e[1].split('|', 1)[1][:2] in EXO: print(f"- {hm(e[0])}, {CTX.get(e[5], e[5])}, exercice {e[1]} ({KIND.get(e[2], e[2])}), {e[4]} s\n    réponse de Matt : {e[7] if len(e) > 7 else '?'}"); continue
         v, q = f_of(e[1], e[2]), q_of(e[1])
         if not q: print(f'- {e[1]} : question inconnue'); continue
         print(f"- {hm(e[0])}, {CTX.get(e[5], e[5])}, {e[1]} ({e[2]}), niveau {e[6]}, {e[4]} s\n    ? {v['q']}\n    réponse de Matt : {v['a'][e[3]] if e[3] is not None and e[3] < len(v['a']) else '?'}\n    juste : {v['a'][0]}")

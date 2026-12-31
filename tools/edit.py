@@ -199,14 +199,14 @@ def cmd_diag(key, meta, a):
         return k, more.get(i, '')
     for e in J['jr']:
         k, n = no_of(e[1])
-        if n: N.setdefault((k, n), []).append((dn(e[0]), e[3] == 0, e))
+        if n: N.setdefault((k, n), []).append((dn(e[0]), live.juste(e), e))
     st = J.get('no') or {}; print(f"{len(N)} notion(s) travaillée(s) ; états : " + ', '.join(f"{w} {sum(1 for v in st.values() if v[4] == s)}" for s, w in (('bad', 'à éclaircir'), ('mid', 'en cours'), ('ok', 'acquises'), ('top', 'solides'))))
     for (k, n), L in sorted(N.items(), key=lambda x: -sum(not ok for _, ok, _ in x[1])):
         ko = [x for x in L if not x[1] and x[2][5] != 'c']
         if not ko: continue
         card = next((x for x in C[k]['fiche']['cards'] if x['id'] == n), None) if k in C else None; tr = [r for r in R if r['k'] == k and n in (r['no'] or [])]
         print(f"\n## {k} · {card['title'] if card else n} ({n}) : {len(ko)} erreur(s) sur {len([x for x in L if x[2][5] != 'c'])}, état {(st.get(f'{k}|{n}') or ['', '', '', '', '?'])[4]}" + (f" ; cours : « {card['p']} »" if card else ''))
-        for d, _, e in ko[-4:]: print(f"   {d} {e[1]} ({e[2]}) réponse n° {e[3]}" + (f" : {e[7]}" if len(e) > 7 else ''))
+        for d, _, e in ko[-4:]: print(f"   {d} {e[1]} ({e[2]}) : " + (e[7] if len(e) > 7 else f'réponse n° {e[3]}'))
         done = sorted({r['d'] for r in tr})
         for d in done:
             b, f = [x for x in L if x[0] < d or (x[0] == d and not x[1])], [x for x in L if x[0] > d and x[2][5] != 'c']

@@ -13,7 +13,7 @@ const jrNow = () => typeof gNow === 'function' ? gNow() : Date.now();
    et la ligne se termine par ce qu'il a répondu */
 function jrAdd(q, j, ctx) {
   const J = S.st.jr || (S.st.jr = []);
-  J.push([Math.round(jrNow() / 6e4), q.id, q.f || 'o', q.ord ? q.ord[j] : j, Math.max(0, Math.min(999, Math.round((Date.now() - (S.qAt || Date.now())) / 1000))), ctx, q.lv].concat(q.dr && j !== q.good && q.mine ? [String(q.mine).slice(0, 120)] : []));
+  J.push([Math.round(jrNow() / 6e4), q.id, q.f || 'o', q.dr ? +(j !== q.good) : q.ord ? q.ord[j] : j, Math.max(0, Math.min(999, Math.round((Date.now() - (S.qAt || Date.now())) / 1000))), ctx, q.lv].concat(q.dr && j !== q.good && q.mine ? [String(q.mine).slice(0, 120)] : []));
   if (J.length > JR.max) J.splice(0, J.length - JR.max);
   S.st.jn = (S.st.jn || 0) + 1;                                       // nombre total de réponses : ce qui reste à envoyer s'en déduit
 }
