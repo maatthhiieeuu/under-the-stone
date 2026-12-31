@@ -26,7 +26,7 @@ def cc_html(md):
 
 
 LESSON_W = 1400   # mots visés par leçon : environ 10 minutes de lecture attentive (demande de Matt du 19/12 : cours trop longs)
-TAIL = ('liens avec les autres cours', 'ce qu’il faut retenir', "ce qu'il faut retenir", 'glossaire', 'à retenir')
+TAIL = ('liens avec les autres cours', 'ce qu’il faut retenir', "ce qu'il faut retenir", 'glossaire', 'à retenir', 'pour aller plus loin')
 
 
 def _words(t):
@@ -80,8 +80,8 @@ BAVARD = re.compile(r"\b(selon|d’après|dans|de|par|que) (la fiche|cette fiche
 
 
 def phrases(t):
-    t = re.sub(r'\n(?!\n)', ' ', '\n\n'.join(p for p in re.split(r'\n\s*\n', t) if not p.lstrip().startswith(('|', '#'))))
-    return [s.strip() for p in t.split('\n\n') for s in re.split(r'(?:(?<=[.!?])|(?<=[.!?] »))\s+(?=[A-ZÀÂÉÈÊÎÔ«*—])', p) if s.strip()]
+    t = re.sub(r'\n(?=[ \t]*(?:[-*]|\d+\.) )', '\n\n', t)                      # un élément de liste = une phrase à part
+    return [s.strip() for p in (re.sub(r'\s*\n\s*', ' ', p) for p in re.split(r'\n\s*\n', t) if not p.lstrip().startswith(('|', '#'))) for s in re.split(r'(?:(?<=[.!?])|(?<=[.!?] »))\s+(?=[A-ZÀÂÉÈÊÎÔ«*—])', p) if s.strip()]
 
 
 def mots(s):
@@ -98,11 +98,31 @@ def lourd(md):
     return out
 
 
+# gabarit d'une leçon, d'après les avis de Matt (31/12/2026) : celle qu'il a trouvée « très bien » faisait 685 mots, 39 mots par paragraphe,
+# 12 mots par phrase et 3 faits pour 100 mots ; celle qu'il n'arrivait pas à lire, 1 079 mots, 96, 15 et 8. Il lit environ 77 mots par minute.
+GABARIT = {'mots': 850, 'paragraphe': 60, 'phrase': 15, 'faits': 5}
+
+
+def gabarit(md, cut=None):
+    """leçon par leçon, ce qui sort du gabarit : [(n°, mots, [écarts])] ; les tableaux comptent dans la longueur, pas dans la densité"""
+    _, htm, words, _, _ = cc_lessons(md, cut); out = []
+    for i, x in enumerate(htm.split('<!--lesson-->')):
+        x = re.sub(r'<details class="extra">.*?</details>', ' ', x, flags=re.S); t = lambda h: re.sub(r'\s+', ' ', html.unescape(re.sub(r'<[^>]+>', ' ', h))).strip()
+        P = [t(p) for p in re.findall(r'<(?:p|li)[^>]*>(.*?)</(?:p|li)>', x, flags=re.S)]; T = ' '.join(P); n = max(1, mots(T)); S = [mots(s) for p in P for s in re.split(r'(?<=[.!?])\s+', p) if mots(s) > 2]
+        faits = len(re.findall(r'\b\d[\d\u202f\u00a0,.]*', T)) + len(set(re.findall(r'\b[A-Z]{2,}[A-Z0-9]*\b', T))) + len(re.findall(r'\b(?:articles?|lois?|décrets?|directives?|règlements?|ordonnances?|conventions?|arrêtés?)\b', T, re.I))
+        E = ([f'{words[i]} mots'] if words[i] > GABARIT['mots'] else []) + ([f"{sum(mots(p) > GABARIT['paragraphe'] for p in P)} paragraphe(s) de plus de {GABARIT['paragraphe']} mots"] if any(mots(p) > GABARIT['paragraphe'] for p in P) else [])
+        if S and sum(S) / len(S) > GABARIT['phrase']: E.append(f'phrases de {sum(S) / len(S):.0f} mots')
+        if faits / n * 100 > GABARIT['faits'] and n > 150: E.append(f'{faits / n * 100:.0f} faits pour 100 mots')
+        out.append((i + 1, words[i], E))
+    return out
+
+
 def folded(x):
     """volet où ranger une partie, ou None si elle se lit"""
     h = x.split('\n', 1)[0][3:].strip().lower().replace("'", '’') if x.startswith('## ') else ''
     if h.startswith(('sources', 'références', 'réserves et sources')): return 'Sources et réserves'
     if h.startswith('glossaire'): return 'Glossaire'
+    if h.startswith('pour aller plus loin'): return 'Pour aller plus loin (facultatif)'
     if h.startswith('liens avec les autres cours'): return 'Liens avec les autres cours'
     if h and HWK.search(x[:500]): return 'Pour ton devoir'
     return None

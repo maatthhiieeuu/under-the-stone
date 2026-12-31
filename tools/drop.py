@@ -70,7 +70,7 @@ def check_fiche(fiche):
     one, cards, quiz = fiche.get('one') or '', fiche.get('cards') or [], fiche.get('quiz') or []
     if not one.strip(): bad.append('« Le cours en une phrase » (one) manque')
     elif len(one.split()) > 70: bad.append(f'« Le cours en une phrase » trop long ({len(one.split())} mots, 70 au plus)')
-    if not 7 <= len(cards) <= 9: bad.append(f'{len(cards)} petites fiches (il en faut 7 à 9)')
+    if not 7 <= len(cards) <= 11: bad.append(f'{len(cards)} petites fiches (il en faut 7 à 11)')
     for i, c in enumerate(cards, 1):
         n = card_words(c)
         if not (c.get('title') or '').strip(): bad.append(f'fiche {i} : titre manquant')
